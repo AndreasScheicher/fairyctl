@@ -8,13 +8,10 @@ Every packet we know of fits this frame (see docs/protocol.md):
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
 START_BYTE = 0xAA
-
-Checksum = Callable[[bytes], int]
 
 
 def checksum(data: bytes) -> int:
@@ -22,14 +19,14 @@ def checksum(data: bytes) -> int:
     return sum(data) & 0xFF
 
 
-def frame(command: int, payload: bytes = b"", checksum_fn: Checksum = checksum) -> bytes:
+def frame(command: int, payload: bytes = b"") -> bytes:
     """Wrap a payload in the AA/command/length header and append the checksum."""
     if not 0 <= command <= 0xFF:
         raise ValueError(f"command must fit in one byte, got {command}")
     if len(payload) > 0xFF:
         raise ValueError(f"payload too long ({len(payload)} bytes, max 255)")
     body = bytes([START_BYTE, command, len(payload)]) + payload
-    return body + bytes([checksum_fn(body)])
+    return body + bytes([checksum(body)])
 
 
 def u16be(value: int) -> bytes:

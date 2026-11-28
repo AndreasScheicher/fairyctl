@@ -21,10 +21,6 @@ def test_frame_adds_header_length_and_checksum():
     assert frame(0x02) == bytes.fromhex("aa 02 00 ac")
 
 
-def test_frame_uses_custom_checksum():
-    assert frame(0x02, b"\x01", checksum_fn=lambda _: 0x42)[-1] == 0x42
-
-
 @pytest.mark.parametrize("command", [-1, 256])
 def test_frame_rejects_bad_command(command):
     with pytest.raises(ValueError):

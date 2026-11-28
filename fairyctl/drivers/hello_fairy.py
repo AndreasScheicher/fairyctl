@@ -26,10 +26,6 @@ BRIGHTNESS_STEP = 100
 PRESET_MIN = 1
 PRESET_MAX = 58
 
-# Power and colour checksums are confirmed on real lights; presets are untested.
-# If the lights ignore preset packets, try changing this one line.
-COLOR_PRESET_CHECKSUM: protocol.Checksum = protocol.checksum
-
 
 def power(on: bool) -> bytes:
     return protocol.frame(CMD_POWER, bytes([1 if on else 0]))
@@ -45,14 +41,14 @@ def color(hue: int, saturation: int = SATURATION_MAX, brightness: int = BRIGHTNE
         + protocol.u16be(saturation)
         + protocol.u16be(brightness)
     )
-    return protocol.frame(CMD_LIGHT, payload, checksum_fn=COLOR_PRESET_CHECKSUM)
+    return protocol.frame(CMD_LIGHT, payload)
 
 
 def preset(number: int, brightness: int = BRIGHTNESS_MAX) -> bytes:
     _check_range("preset", number, PRESET_MIN, PRESET_MAX)
     _check_brightness(brightness)
     payload = bytes([MODE_PRESET, number]) + protocol.u16be(brightness)
-    return protocol.frame(CMD_LIGHT, payload, checksum_fn=COLOR_PRESET_CHECKSUM)
+    return protocol.frame(CMD_LIGHT, payload)
 
 
 def snap_brightness(value: float) -> int:

@@ -23,12 +23,10 @@ def test_color(args, expected):
     assert hf.color(*args) == bytes.fromhex(expected)
 
 
-# Preset packets follow the community spec but are not yet tested on real lights.
-@pytest.mark.unconfirmed
 @pytest.mark.parametrize(
     ("args", "expected"),
     [
-        ((1, 1000), "aa 03 04 02 01 03 e8 9f"),
+        ((1, 1000), "aa 03 04 02 01 03 e8 9f"),  # tested: starts the Santa animation
         ((58, 500), "aa 03 04 02 3a 01 f4 e2"),
     ],
 )

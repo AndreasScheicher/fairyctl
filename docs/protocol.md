@@ -67,20 +67,22 @@ Example: full red is `AA 03 07 01 00 00 03 E8 03 E8 8B`. I tested this one:
 the light turned red and replied with the ACK `AA 03 00 AD`. So colour packets use
 the same simple checksum as power.
 
-### Preset ⚠️
+### Preset ✅
 
 ```
 AA 03 04 02 <preset:1> <brightness:2> <checksum>
 ```
 
 `preset` is 1–58 and brightness works the same way as for colour.
-Example: preset 1 at full brightness is `AA 03 04 02 01 03 E8 9F`.
+Example: preset 1 at full brightness is `AA 03 04 02 01 03 E8 9F`. I tested this
+one: it starts a Santa animation and the light replies with `AA 03 00 AD`, the
+same ACK as for colour.
 
-⚠️ I haven't tested presets on real lights yet. They use the same command byte
-(`03`) as colour, so the same checksum very likely applies. If presets don't work,
-the checksum is defined in one place, `COLOR_PRESET_CHECKSUM` in
-`fairyctl/drivers/hello_fairy.py`. The matching tests are marked `unconfirmed`,
-so `pytest -m unconfirmed` lists them.
+Presets I've identified so far:
+
+| Preset | Effect          |
+|--------|-----------------|
+| 1      | Santa animation |
 
 ## Notifications
 
@@ -95,6 +97,7 @@ so `pytest -m unconfirmed` lists them.
 |----------------|---------------|
 | power (`02`)   | `AA 02 00 AC` |
 | colour (`03`)  | `AA 03 00 AD` |
+| preset (`03`)  | `AA 03 00 AD` |
 
 💭 The ACK seems to be an empty frame (`AA <command> 00 <checksum>`) that echoes
 the command byte of the packet it acknowledges.
@@ -105,5 +108,5 @@ checksum is valid. Use it to collect status packets for decoding.
 ## Open questions
 
 - What do the status packets contain (power, mode, colour)?
-- Do preset numbers mean the same thing on every Hello Fairy model?
+- What do presets 2–58 look like, and are they the same on every Hello Fairy model?
 - Are there commands for speed, timers or music mode?

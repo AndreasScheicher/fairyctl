@@ -31,4 +31,3 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["unconfirmed: packet format not yet confirmed on real hardware"]

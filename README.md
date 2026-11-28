@@ -4,9 +4,8 @@
 
 Control and automate Hello Fairy Bluetooth LED lights from Python.
 
-> **Early days.** Power and colour commands are tested on real lights. Preset
-> commands follow community notes and haven't been verified yet. See
-> [docs/protocol.md](docs/protocol.md).
+> **Early days.** Power, colour and preset commands are tested on real lights.
+> Status notifications aren't decoded yet. See [docs/protocol.md](docs/protocol.md).
 
 ## Install
 
@@ -87,7 +86,7 @@ docs/protocol.md           protocol notes
 
 ```sh
 pip install -e ".[dev]"
-pytest                      # pytest -m unconfirmed lists tests awaiting hardware checks
+pytest
 ruff check . && ruff format --check .
 ```
 
