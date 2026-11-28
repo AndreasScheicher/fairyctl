@@ -13,6 +13,7 @@ from fairyctl import protocol
 WRITE_CHAR = "49535343-8841-43f4-a8d4-ecbe34729bb3"
 NOTIFY_CHAR = "49535343-1e4d-4bd9-ba61-23c647249616"
 
+CMD_INFO = 0x00
 CMD_POWER = 0x02
 CMD_LIGHT = 0x03
 MODE_COLOR = 0x01
@@ -25,6 +26,11 @@ BRIGHTNESS_MAX = 1000
 BRIGHTNESS_STEP = 100
 PRESET_MIN = 1
 PRESET_MAX = 58
+
+
+def info_request() -> bytes:
+    """Ask the light to describe itself (LED count, layout, DIY support)."""
+    return protocol.frame(CMD_INFO)
 
 
 def power(on: bool) -> bytes:

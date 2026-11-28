@@ -3,6 +3,10 @@ import pytest
 from fairyctl.drivers import hello_fairy as hf
 
 
+def test_info_request():
+    assert hf.info_request() == bytes.fromhex("aa 00 00 aa")
+
+
 def test_power_on():
     assert hf.power(True) == bytes.fromhex("aa 02 01 01 ae")
 

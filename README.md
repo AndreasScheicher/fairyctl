@@ -39,6 +39,7 @@ Then:
 
 | Command                          | What it does                                    |
 |----------------------------------|-------------------------------------------------|
+| `fairyctl info`                  | Ask the light for its size and DIY support      |
 | `fairyctl on` / `off`            | Power on or off                                 |
 | `fairyctl color 240 -s 80 -b 50` | Hue 0–359, saturation and brightness in percent |
 | `fairyctl rgb 255 120 0`         | Colour from RGB, optional `-b` brightness       |

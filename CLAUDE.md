@@ -19,7 +19,7 @@ good docs, and avoid over-engineering.
 - `fairyctl/drivers/hello_fairy.py`: brand-specific UUIDs, packet builders and value ranges.
   Code for any other brand of light goes in its own driver module.
 - `fairyctl/device.py`: bleak scanning and connection. Knows nothing about packet contents.
-- `fairyctl/cli.py`: argparse CLI with the commands scan, on, off, color, rgb, preset,
+- `fairyctl/cli.py`: argparse CLI with the commands scan, info, on, off, color, rgb, preset,
   demo, listen and raw.
 - `scenes/`: placeholder for stage 3.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
