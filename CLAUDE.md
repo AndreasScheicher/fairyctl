@@ -7,8 +7,9 @@ good docs, and avoid over-engineering.
 
 ## Roadmap
 
-1. **Play on the laptop.** We are here. The CLI works, the protocol is partly verified.
-2. Clean up into a library with tests and CI.
+1. Play on the laptop. Done: power, colour, presets, pictures and animations all work.
+2. **Library with tests and CI.** We are here: `display`, `render` and the weather and
+   tram scenes exist, and CI runs ruff and pytest.
 3. Always-on automation on a Raspberry Pi that auto-updates from a `stable` branch.
 4. Showcase docs.
 
@@ -30,7 +31,11 @@ good docs, and avoid over-engineering.
   `grid[y][x]` of RGB tuples.
 - `fairyctl/cli.py`: argparse CLI with the commands scan, info, on, off, color, rgb, preset,
   picture, demo, listen and raw.
-- `scenes/`: placeholder for stage 3.
+- `fairyctl/render.py`: `Canvas`, pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
+  the terminal. Pixels can only be a full hue, white or off, so design bold pixel art.
+- `fairyctl/scenes/`: `weather` (Open-Meteo) and `tram` (OVapi, plain HTTP because its
+  certificate is broken). Each has pure `parse` + drawing functions and a small `fetch`.
+- `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
   Update it when hardware testing confirms or disproves something.
 
@@ -68,6 +73,8 @@ CI (`.github/workflows/ci.yml`) runs ruff and pytest on Python 3.11 (oldest supp
 
 - Personal project, separate from the owner's employer. Never add anything work-related.
 - Config and secrets live outside the repo in `~/.config/fairyctl/`. Never commit them.
+  The owner's location, stop and light address are personal: they belong in the config
+  file only, never in code, tests, docs or commit messages. Tests use made-up data.
 - Commits use the GitHub noreply address
   `56432089+AndreasScheicher@users.noreply.github.com` (set in the repo-local git config).
   Before committing, check `git config user.email` and stop if it is anything else.

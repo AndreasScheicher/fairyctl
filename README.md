@@ -46,6 +46,9 @@ Then:
 | `fairyctl info`                  | Ask the light for its size and DIY support      |
 | `fairyctl picture rainbow`       | Show a test picture on a 20×20 curtain          |
 | `fairyctl animation heartbeat`   | Two-picture animation, played by the light      |
+| `fairyctl weather`               | Current weather with an animated icon           |
+| `fairyctl tram`                  | Minutes to the next departures at your stop     |
+| `fairyctl dashboard`             | The light alternates between weather and tram   |
 | `fairyctl on` / `off`            | Power on or off                                 |
 | `fairyctl color 240 -s 80 -b 50` | Hue 0–359, saturation and brightness in percent |
 | `fairyctl rgb 255 120 0`         | Colour from RGB, optional `-b` brightness       |
@@ -59,6 +62,35 @@ Every command prints the bytes it sends (`->`) and the replies it gets back
 `--yes`. `picture` takes `orientation` or `rainbow`, plus an optional
 `--effect` such as `blink` or `loop_left`.
 Run `fairyctl <command> --help` for all options.
+
+## Weather and departures
+
+`weather`, `tram` and `dashboard` draw live data on a 20×20 curtain. Add `--preview`
+to see the picture in your terminal instead, without a light.
+
+- **weather**: the current temperature (blue when cold, red when warm), the
+  feels-like temperature, the wind in Beaufort, and the chance of rain in the next
+  two hours. The icon is animated: rays twinkle, clouds drift, rain and snow fall.
+  Data from [Open-Meteo](https://open-meteo.com), which needs no API key.
+- **tram**: the line badge and minutes to the next departure, plus the two after it.
+  Data from [OVapi](https://v0.ovapi.nl), the Dutch open public transport feed.
+  OVapi's HTTPS certificate doesn't match its host name, so fairyctl fetches it over
+  plain HTTP. It's public timetable data.
+
+Both need a section in the config file:
+
+```toml
+[weather]
+latitude = 52.37   # two decimals is plenty
+longitude = 4.90
+
+[tram]
+stop = "30001234"   # OVapi timing point code
+```
+
+`http://v0.ovapi.nl/tpc/<code>` shows the departures for a timing point code, so
+you can check a code before using it. For HTM stops, `3200` followed by the stop
+number from htm.nl's departure page worked.
 
 ## Using it from Python
 
@@ -92,10 +124,12 @@ fairyctl/
     hello_fairy.py         UUIDs, power, colour, presets, info request
     hello_fairy_curtain.py curtain pictures and animations (DIY mode)
   display.py               show pictures and animations on a connected curtain
+  render.py                draw text and pixel art on 20x20 pictures, terminal preview
+  scenes/                  weather and tram pictures from live data
+  web.py                   fetch JSON from web APIs
   patterns.py              test pictures and animations for 20x20 curtains
   config.py                reads ~/.config/fairyctl/config.toml
   cli.py                   the fairyctl command
-scenes/                    lighting scenes (planned)
 tests/                     pytest suite, runs without hardware
 docs/protocol.md           protocol notes
 ```
@@ -110,8 +144,8 @@ ruff check . && ruff format --check .
 
 ## Roadmap
 
-1. Play around on a laptop ← *we are here*
-2. Clean library with tests and CI
+1. Play around on a laptop
+2. Clean library with tests and CI ← *we are here*
 3. Always-on automation on a Raspberry Pi
 4. Showcase docs
 
