@@ -1,0 +1,3 @@
+# Runtime dependencies, for running from a checkout without installing.
+# For development use: pip install -e ".[dev]"
+bleak>=0.22
