@@ -1,0 +1,96 @@
+# Hello Fairy Bluetooth protocol
+
+These are my notes on how the Hello Fairy lights talk over Bluetooth Low Energy.
+Most of this comes from community reverse-engineering. Each section says how much
+of it I've checked on my own lights.
+
+| Status          | Meaning                                   |
+|-----------------|-------------------------------------------|
+| ✅ confirmed    | Tested on real hardware                   |
+| ⚠️ unconfirmed  | From community notes, not yet tested      |
+| 💭 my guess     | Inferred from patterns in the known packets |
+
+## Connection
+
+The light exposes a serial-style GATT service with two characteristics:
+
+| Role   | UUID                                   |
+|--------|----------------------------------------|
+| Write  | `49535343-8841-43f4-a8d4-ecbe34729bb3` |
+| Notify | `49535343-1e4d-4bd9-ba61-23c647249616` |
+
+To control the light, write packets to the write characteristic. Subscribe to
+the notify characteristic to see its replies.
+
+## Packet format
+
+Every packet starts with `0xAA` and ends with a checksum byte. The checksum is
+the sum of all the bytes before it, modulo 256.
+
+💭 All the known packets fit this frame:
+
+```
+AA  <command>  <length>  <payload: length bytes>  <checksum>
+```
+
+The second byte looks like a command group. The third is the number of payload
+bytes. `fairyctl.protocol.frame()` builds packets this way. If a packet turns up
+that doesn't fit, this is the first assumption to revisit.
+
+Multi-byte numbers are unsigned 16-bit big-endian (high byte first).
+
+## Commands
+
+### Power ✅
+
+```
+AA 02 01 01 AE    on
+AA 02 01 00 AD    off
+```
+
+### Colour ⚠️
+
+```
+AA 03 07 01 <hue:2> <saturation:2> <brightness:2> <checksum>
+```
+
+| Field      | Range    | Notes                                      |
+|------------|----------|--------------------------------------------|
+| hue        | 0–359    | degrees on the colour wheel, 0 = red       |
+| saturation | 0–1000   | 0 = white, 1000 = full colour              |
+| brightness | 100–1000 | steps of 100, so ten levels                |
+
+Example: full red is `AA 03 07 01 00 00 03 E8 03 E8 8B`.
+
+### Preset ⚠️
+
+```
+AA 03 04 02 <preset:1> <brightness:2> <checksum>
+```
+
+`preset` is 1–58 and brightness works the same way as for colour.
+Example: preset 1 at full brightness is `AA 03 04 02 01 03 E8 9F`.
+
+⚠️ The colour and preset checksum hasn't been tested on real lights yet. If the
+lights ignore these packets but power works, the checksum is the first thing to
+suspect. It's defined in one place, `COLOR_PRESET_CHECKSUM` in
+`fairyctl/drivers/hello_fairy.py`, and the matching tests are marked
+`unconfirmed`, so `pytest -m unconfirmed` lists them.
+
+## Notifications
+
+| Starts with | Length | Meaning                         |
+|-------------|--------|---------------------------------|
+| `AA 01`     | varies | status packet, not decoded yet  |
+| `AA ..`     | 4      | ACK, for example `AA 02 00 AC`  |
+
+The ACK `AA 02 00 AC` also fits the frame above: command `02`, no payload,
+checksum `AC`. `fairyctl listen` prints every notification with its type and
+whether the checksum is valid. Use it to collect status packets for decoding.
+
+## Open questions
+
+- Is the colour/preset checksum the same simple sum as for power?
+- What do the status packets contain (power, mode, colour)?
+- Do preset numbers mean the same thing on every Hello Fairy model?
+- Are there commands for speed, timers or music mode?
