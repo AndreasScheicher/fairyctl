@@ -1,5 +1,7 @@
 """CLI tests that never open a Bluetooth connection."""
 
+from datetime import datetime
+
 import pytest
 from bleak.exc import BleakDeviceNotFoundError
 
@@ -81,8 +83,12 @@ def test_bluetooth_errors_are_never_blank(monkeypatch, capsys, error, expected):
     assert expected in capsys.readouterr().err
 
 
-def test_timed_printer_shows_elapsed_seconds(capsys):
-    times = iter([100.0, 105.0])
-    handler = cli.timed_printer(clock=lambda: next(times))
-    handler(bytes.fromhex("aa 04 04 00 00 15 8b 52"))
-    assert capsys.readouterr().out == "    5.0s <- unknown aa 04 04 00 00 15 8b 52\n"
+def test_timed_notification_has_time_of_day(monkeypatch, capsys):
+    class FixedClock:
+        @staticmethod
+        def now():
+            return datetime(2026, 11, 28, 14, 5, 9, 730000)
+
+    monkeypatch.setattr(cli, "datetime", FixedClock)
+    cli.print_timed_notification(bytes.fromhex("aa 02 00 ac"))
+    assert capsys.readouterr().out == "14:05:09.7 <- ack       aa 02 00 ac\n"

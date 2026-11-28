@@ -6,8 +6,8 @@ import argparse
 import asyncio
 import os
 import sys
-import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
+from datetime import datetime
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
@@ -17,20 +17,17 @@ from fairyctl.drivers import hello_fairy as hf
 
 ADDRESS_ENV = "FAIRYCTL_ADDRESS"
 REPLY_WAIT = 0.5  # seconds to wait for ACKs before disconnecting
+INFO_WAIT = 2.0  # the info reply may be long, so wait a little more
 
 
 def print_notification(data: bytes) -> None:
     print(f"<- {protocol.parse_notification(data)}")
 
 
-def timed_printer(clock: Callable[[], float] = time.monotonic) -> NotificationHandler:
-    """A notification handler that prefixes each line with seconds since it was created."""
-    start = clock()
-
-    def handler(data: bytes) -> None:
-        print(f"{clock() - start:7.1f}s <- {protocol.parse_notification(data)}")
-
-    return handler
+def print_timed_notification(data: bytes) -> None:
+    """Like print_notification, prefixed with the time of day (to 0.1 s)."""
+    stamp = datetime.now().strftime("%H:%M:%S.%f")[:-5]
+    print(f"{stamp} <- {protocol.parse_notification(data)}")
 
 
 def connect(address: str, on_notification: NotificationHandler = print_notification) -> Light:
@@ -42,11 +39,11 @@ async def send(light: Light, packet: bytes) -> None:
     await light.send(packet)
 
 
-async def send_packets(address: str, *packets: bytes) -> None:
+async def send_packets(address: str, *packets: bytes, wait: float = REPLY_WAIT) -> None:
     async with connect(address) as light:
         for packet in packets:
             await send(light, packet)
-        await asyncio.sleep(REPLY_WAIT)
+        await asyncio.sleep(wait)
 
 
 def percent(text: str) -> int:
@@ -73,6 +70,10 @@ async def cmd_scan(args: argparse.Namespace) -> None:
     for d in shown:
         marker = "*" if d.name and "fairy" in d.name.lower() else " "
         print(f"{marker} {d.address}  {d.rssi:>4} dBm  {d.name or '?'}")
+
+
+async def cmd_info(args: argparse.Namespace) -> None:
+    await send_packets(args.address, hf.info_request(), wait=INFO_WAIT)
 
 
 async def cmd_on(args: argparse.Namespace) -> None:
@@ -114,7 +115,7 @@ async def cmd_demo(args: argparse.Namespace) -> None:
 
 
 async def cmd_listen(args: argparse.Namespace) -> None:
-    async with connect(args.address, timed_printer()):
+    async with connect(args.address, print_timed_notification):
         print("Listening for notifications, Ctrl+C to stop.")
         if args.seconds:
             await asyncio.sleep(args.seconds)
@@ -165,6 +166,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-t", "--timeout", type=float, default=5.0, help="seconds (default: 5)")
     p.add_argument("--all", action="store_true", help="include devices without a name")
 
+    add("info", cmd_info, "ask the light to describe itself (size, DIY support)")
     add("on", cmd_on, "turn the light on")
     add("off", cmd_off, "turn the light off")
 
