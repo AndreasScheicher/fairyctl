@@ -33,9 +33,9 @@ good docs, and avoid over-engineering.
   power, `aa 03 00 ad` for colour and preset).
 - Also confirmed: the info request/reply (the owner's light is a 20x20 curtain, 400 LEDs,
   DIY type 3, firmware 4.7.2) and countdown notifications (`aa 04 04` + seconds, every 5 s).
-- DIY picture upload (`D0`/`DA`) is implemented from community notes (fairycurtain, MIT)
-  but **not yet tested** on this light. The fairycurtain setup packets (`AA 20 ...`,
-  `AA 0C ...`, `AA AF ...`) are deliberately left out. Ask before adding them.
+- DIY picture upload (`D0`/`DA`, from fairycurtain's notes, MIT) works on this light.
+  It doesn't need fairycurtain's setup packets (`AA 20 ...`, `AA 0C ...`, `AA AF ...`),
+  so those are deliberately left out. Ask before adding them.
 - Not yet decoded: status notifications (`aa 01 ...`) and what most presets look like.
 - The `AA <cmd> <len> <payload> <checksum>` frame is inferred, not documented anywhere,
   but every packet seen so far fits it.

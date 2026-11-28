@@ -165,13 +165,13 @@ characters each because the community saw model 25025 with firmware 4.6.0.
 The community has verified picture uploads only on this profile: 400 LEDs,
 20 × 20, DIY type 3. `fairyctl info` sends the request and decodes the reply.
 
-## DIY pictures (curtain lights) ⚠️
+## DIY pictures (curtain lights) ✅
 
 Curtain lights can show a picture with a colour per LED. This section is based on
 [fairycurtain](https://github.com/ekoppen/fairycurtain) (MIT) and hello_fairy_ble.
 They worked it out from a Bluetooth capture of the official app on a 20×20
-curtain. I haven't tested it on mine yet, and my firmware (4.7.2) is newer than
-theirs (4.6.0).
+curtain. ✅ `fairyctl picture` works on my curtain too, which has newer firmware
+(4.7.2, theirs was 4.6.0).
 
 ### Pixels
 
@@ -222,8 +222,8 @@ mention any ACKs for `D0` or `DA`.
 
 fairycurtain also sends five setup packets once per connection
 (`AA 00 00 AA`, `AA 01 00 AB`, `AA 20 03 00 01 00 CE`, `AA 0C 00 B6`, `AA AF 00 59`)
-and a clock sync (`05`). Most of these aren't understood, so `fairyctl` leaves them
-out unless it turns out they're needed.
+and a clock sync (`05`). Most of these aren't understood. ✅ My curtain shows pictures without them,
+so `fairyctl` doesn't send them.
 
 ## Open questions
 

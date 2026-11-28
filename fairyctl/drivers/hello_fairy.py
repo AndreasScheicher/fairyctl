@@ -110,7 +110,7 @@ def rgb_to_hsb(red: int, green: int, blue: int) -> tuple[int, int, int]:
 # DIY pictures (curtain lights) -------------------------------------------------
 #
 # Per-pixel pictures, as captured from the official app by the community (see
-# docs/protocol.md). Verified only on the 20x20 curtain: 400 LEDs, DIY type 3.
+# docs/protocol.md). Verified on the 20x20 curtain (400 LEDs, DIY type 3) only.
 #
 # A picture is a grid of (r, g, b) tuples indexed grid[y][x], with (0, 0) at the
 # top left as seen from the front. Each strand hangs top to bottom, so the light
