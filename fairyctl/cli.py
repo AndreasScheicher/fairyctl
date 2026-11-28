@@ -11,13 +11,14 @@ from datetime import datetime
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
-from fairyctl import protocol
+from fairyctl import patterns, protocol
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 
 ADDRESS_ENV = "FAIRYCTL_ADDRESS"
 REPLY_WAIT = 0.5  # seconds to wait for ACKs before disconnecting
 INFO_WAIT = 2.0  # the info reply may be long, so wait a little more
+HEX_PREVIEW = 16  # print at most this many bytes of a long packet
 
 
 def print_notification(data: bytes) -> None:
@@ -34,18 +35,19 @@ def connect(address: str, on_notification: NotificationHandler = print_notificat
     return Light(address, hf.WRITE_CHAR, hf.NOTIFY_CHAR, on_notification=on_notification)
 
 
+def short_hex(packet: bytes) -> str:
+    if len(packet) <= HEX_PREVIEW:
+        return protocol.to_hex(packet)
+    return f"{protocol.to_hex(packet[:HEX_PREVIEW])} ... ({len(packet)} bytes)"
+
+
 async def send(light: Light, packet: bytes) -> None:
-    print(f"-> {protocol.to_hex(packet)}")
+    print(f"-> {short_hex(packet)}")
     await light.send(packet)
 
 
-async def send_packets(
-    address: str,
-    *packets: bytes,
-    wait: float = REPLY_WAIT,
-    on_notification: NotificationHandler = print_notification,
-) -> None:
-    async with connect(address, on_notification) as light:
+async def send_packets(address: str, *packets: bytes, wait: float = REPLY_WAIT) -> None:
+    async with connect(address) as light:
         for packet in packets:
             await send(light, packet)
         await asyncio.sleep(wait)
@@ -86,7 +88,10 @@ def print_info(data: bytes) -> None:
 
 
 async def cmd_info(args: argparse.Namespace) -> None:
-    await send_packets(args.address, hf.info_request(), wait=INFO_WAIT, on_notification=print_info)
+    async with connect(args.address, print_info) as light:
+        print(f"MTU       {light.mtu_size}")
+        await send(light, hf.info_request())
+        await asyncio.sleep(INFO_WAIT)
 
 
 async def cmd_on(args: argparse.Namespace) -> None:
@@ -127,6 +132,32 @@ async def cmd_demo(args: argparse.Namespace) -> None:
         await asyncio.sleep(REPLY_WAIT)
 
 
+async def cmd_picture(args: argparse.Namespace) -> None:
+    grid = patterns.PATTERNS[args.pattern]()
+    effect = hf.Effect[args.effect.upper()]
+    steps = hf.picture_upload(grid, effect, args.brightness, args.speed)
+    duration = sum(pause for _, pause in steps)
+    question = (
+        f"Upload picture '{args.pattern}' ({len(steps)} packets, about {duration:.1f} s) "
+        f"to {args.address}?"
+    )
+    if not args.yes and not confirm(question):
+        print("Not sent.")
+        return
+    async with connect(args.address) as light:
+        if light.mtu_size < hf.MIN_MTU:
+            print(
+                f"Bluetooth MTU is {light.mtu_size}, but picture packets need {hf.MIN_MTU}. "
+                "Nothing was sent.",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        for packet, pause in steps:
+            await send(light, packet)
+            await asyncio.sleep(pause)
+        await asyncio.sleep(REPLY_WAIT)
+
+
 async def cmd_listen(args: argparse.Namespace) -> None:
     async with connect(args.address, print_timed_notification):
         print("Listening for notifications, Ctrl+C to stop.")
@@ -148,7 +179,7 @@ async def cmd_raw(args: argparse.Namespace) -> None:
 
 def confirm(question: str) -> bool:
     if not sys.stdin.isatty():
-        print("Refusing to send raw bytes without a terminal; pass --yes.", file=sys.stderr)
+        print("Refusing to send without a terminal to confirm; pass --yes.", file=sys.stderr)
         return False
     return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
 
@@ -196,6 +227,21 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("preset", cmd_preset, "start a built-in preset")
     p.add_argument("number", type=int, help=f"{hf.PRESET_MIN}-{hf.PRESET_MAX}")
     p.add_argument("-b", "--brightness", type=percent, default=100, help="percent (default: 100)")
+
+    p = add("picture", cmd_picture, "show a test picture on a 20x20 curtain (asks first)")
+    p.add_argument("pattern", choices=sorted(patterns.PATTERNS))
+    p.add_argument(
+        "-e",
+        "--effect",
+        choices=[effect.name.lower() for effect in hf.Effect],
+        default="still",
+        metavar="EFFECT",
+        help="still (default), up, down, left, right, blink, breathe, "
+        "loop_up, loop_down, loop_left or loop_right",
+    )
+    p.add_argument("-b", "--brightness", type=percent, default=100, help="percent (default: 100)")
+    p.add_argument("-s", "--speed", type=percent, default=100, help="effect speed, percent")
+    p.add_argument("-y", "--yes", action="store_true", help="send without asking")
 
     p = add("demo", cmd_demo, "cycle through some colours")
     p.add_argument("-i", "--interval", type=float, default=0.7, help="seconds between steps")

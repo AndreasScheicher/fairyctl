@@ -92,3 +92,62 @@ def test_timed_notification_has_time_of_day(monkeypatch, capsys):
     monkeypatch.setattr(cli, "datetime", FixedClock)
     cli.print_timed_notification(bytes.fromhex("aa 02 00 ac"))
     assert capsys.readouterr().out == "14:05:09.7 <- ack       aa 02 00 ac\n"
+
+
+def test_short_hex_truncates_long_packets():
+    assert cli.short_hex(bytes.fromhex("aa 02 00 ac")) == "aa 02 00 ac"
+    assert cli.short_hex(bytes(242)).endswith(" ... (242 bytes)")
+
+
+class RecordingLight:
+    """Stands in for Light: records sent packets and reports a fixed MTU."""
+
+    mtu = 247
+    sent: list = []
+
+    def __init__(self, *args, **kwargs):
+        RecordingLight.sent = []
+
+    @property
+    def mtu_size(self):
+        return RecordingLight.mtu
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc_info):
+        pass
+
+    async def send(self, packet):
+        RecordingLight.sent.append(packet)
+
+
+@pytest.fixture
+def recording_light(monkeypatch):
+    async def no_sleep(_seconds):
+        pass
+
+    monkeypatch.setattr(cli, "Light", RecordingLight)
+    monkeypatch.setattr(cli.asyncio, "sleep", no_sleep)
+    RecordingLight.mtu = 247
+    return RecordingLight
+
+
+def test_picture_is_not_sent_without_confirmation(capsys):
+    # stdin is not a terminal under pytest, and the autouse fixture forbids connecting.
+    assert cli.main(["picture", "orientation", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    assert "Not sent." in capsys.readouterr().out
+
+
+def test_picture_sends_the_whole_upload(recording_light):
+    assert cli.main(["picture", "rainbow", "--yes", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    expected = [packet for packet, _ in cli.hf.picture_upload(cli.patterns.rainbow())]
+    assert recording_light.sent == expected
+
+
+def test_picture_refuses_small_mtu(recording_light, capsys):
+    recording_light.mtu = 23
+    with pytest.raises(SystemExit):
+        cli.main(["picture", "rainbow", "--yes", "-a", "AA:BB:CC:DD:EE:FF"])
+    assert recording_light.sent == []
+    assert "MTU is 23" in capsys.readouterr().err
