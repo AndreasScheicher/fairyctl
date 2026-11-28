@@ -50,7 +50,7 @@ def test_to_hex():
     assert to_hex(bytes.fromhex("aa0201 01ae")) == "aa 02 01 01 ae"
 
 
-def test_parse_ack():
+def test_parse_power_ack():
     note = parse_notification(bytearray.fromhex("aa 02 00 ac"))
     assert note.kind is NotificationKind.ACK
     assert note.raw == bytes.fromhex("aa 02 00 ac")
@@ -80,3 +80,10 @@ def test_bad_checksum_is_flagged():
 
 def test_notification_str():
     assert str(parse_notification(bytes.fromhex("aa 02 00 ac"))) == "ack     aa 02 00 ac"
+
+
+def test_parse_color_ack():
+    # Seen on real hardware after sending a colour packet.
+    note = parse_notification(bytes.fromhex("aa 03 00 ad"))
+    assert note.kind is NotificationKind.ACK
+    assert note.checksum_ok

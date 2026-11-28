@@ -11,15 +11,10 @@ def test_power_off():
     assert hf.power(False) == bytes.fromhex("aa 02 01 00 ad")
 
 
-# Expected checksums below follow the community spec but are not yet
-# confirmed on real hardware.
-
-
-@pytest.mark.unconfirmed
 @pytest.mark.parametrize(
     ("args", "expected"),
     [
-        ((0, 1000, 1000), "aa 03 07 01 00 00 03 e8 03 e8 8b"),
+        ((0, 1000, 1000), "aa 03 07 01 00 00 03 e8 03 e8 8b"),  # tested: light turns red
         ((240, 500, 300), "aa 03 07 01 00 f0 01 f4 01 2c c7"),
         ((359, 0, 100), "aa 03 07 01 01 67 00 00 00 64 81"),
     ],
@@ -28,6 +23,7 @@ def test_color(args, expected):
     assert hf.color(*args) == bytes.fromhex(expected)
 
 
+# Preset packets follow the community spec but are not yet tested on real lights.
 @pytest.mark.unconfirmed
 @pytest.mark.parametrize(
     ("args", "expected"),

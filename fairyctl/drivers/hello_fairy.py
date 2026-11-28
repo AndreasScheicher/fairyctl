@@ -26,8 +26,8 @@ BRIGHTNESS_STEP = 100
 PRESET_MIN = 1
 PRESET_MAX = 58
 
-# The power packet checksum is confirmed on real lights; the colour and preset
-# checksum is not yet. If the lights ignore those packets, change this one line.
+# Power and colour checksums are confirmed on real lights; presets are untested.
+# If the lights ignore preset packets, try changing this one line.
 COLOR_PRESET_CHECKSUM: protocol.Checksum = protocol.checksum
 
 

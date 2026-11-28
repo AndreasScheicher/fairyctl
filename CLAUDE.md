@@ -27,11 +27,15 @@ good docs, and avoid over-engineering.
 
 ## Protocol status
 
-- Power packets (`aa 02 01 01|00` + checksum) are confirmed on hardware.
-- The colour/preset checksum is **not** confirmed. It is the single constant
-  `COLOR_PRESET_CHECKSUM` in the driver. Tests that depend on it are marked
+- Confirmed on hardware: power packets, colour packets (including their checksum), and
+  ACKs, which echo the command byte (`aa 02 00 ac` for power, `aa 03 00 ad` for colour).
+- Presets are **not** tested yet. Their checksum is still the single constant
+  `COLOR_PRESET_CHECKSUM` in the driver, and the tests that depend on it are marked
   `@pytest.mark.unconfirmed`.
-- The `AA <cmd> <len> <payload> <checksum>` frame is inferred, not documented anywhere.
+- The `AA <cmd> <len> <payload> <checksum>` frame is inferred, not documented anywhere,
+  but every packet seen so far fits it.
+- Reconnecting right after a command usually times out once on Windows. `Light.connect`
+  retries this, so a retry warning is expected.
 
 ## Development
 

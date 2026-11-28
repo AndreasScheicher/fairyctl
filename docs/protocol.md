@@ -51,7 +51,7 @@ AA 02 01 01 AE    on
 AA 02 01 00 AD    off
 ```
 
-### Colour ⚠️
+### Colour ✅
 
 ```
 AA 03 07 01 <hue:2> <saturation:2> <brightness:2> <checksum>
@@ -63,7 +63,9 @@ AA 03 07 01 <hue:2> <saturation:2> <brightness:2> <checksum>
 | saturation | 0–1000   | 0 = white, 1000 = full colour              |
 | brightness | 100–1000 | steps of 100, so ten levels                |
 
-Example: full red is `AA 03 07 01 00 00 03 E8 03 E8 8B`.
+Example: full red is `AA 03 07 01 00 00 03 E8 03 E8 8B`. I tested this one:
+the light turned red and replied with the ACK `AA 03 00 AD`. So colour packets use
+the same simple checksum as power.
 
 ### Preset ⚠️
 
@@ -74,11 +76,11 @@ AA 03 04 02 <preset:1> <brightness:2> <checksum>
 `preset` is 1–58 and brightness works the same way as for colour.
 Example: preset 1 at full brightness is `AA 03 04 02 01 03 E8 9F`.
 
-⚠️ The colour and preset checksum hasn't been tested on real lights yet. If the
-lights ignore these packets but power works, the checksum is the first thing to
-suspect. It's defined in one place, `COLOR_PRESET_CHECKSUM` in
-`fairyctl/drivers/hello_fairy.py`, and the matching tests are marked
-`unconfirmed`, so `pytest -m unconfirmed` lists them.
+⚠️ I haven't tested presets on real lights yet. They use the same command byte
+(`03`) as colour, so the same checksum very likely applies. If presets don't work,
+the checksum is defined in one place, `COLOR_PRESET_CHECKSUM` in
+`fairyctl/drivers/hello_fairy.py`. The matching tests are marked `unconfirmed`,
+so `pytest -m unconfirmed` lists them.
 
 ## Notifications
 
@@ -87,13 +89,21 @@ suspect. It's defined in one place, `COLOR_PRESET_CHECKSUM` in
 | `AA 01`     | varies | status packet, not decoded yet  |
 | `AA ..`     | 4      | ACK, for example `AA 02 00 AC`  |
 
-✅ My light replies to a power command with the ACK `AA 02 00 AC`. That ACK also fits the frame above: command `02`, no payload,
-checksum `AC`. `fairyctl listen` prints every notification with its type and
-whether the checksum is valid. Use it to collect status packets for decoding.
+✅ My light acknowledges every command I've tested with a 4-byte ACK:
+
+| Sent           | ACK received  |
+|----------------|---------------|
+| power (`02`)   | `AA 02 00 AC` |
+| colour (`03`)  | `AA 03 00 AD` |
+
+💭 The ACK seems to be an empty frame (`AA <command> 00 <checksum>`) that echoes
+the command byte of the packet it acknowledges.
+
+`fairyctl listen` prints every notification with its type and whether the
+checksum is valid. Use it to collect status packets for decoding.
 
 ## Open questions
 
-- Is the colour/preset checksum the same simple sum as for power?
 - What do the status packets contain (power, mode, colour)?
 - Do preset numbers mean the same thing on every Hello Fairy model?
 - Are there commands for speed, timers or music mode?

@@ -4,7 +4,7 @@
 
 Control and automate Hello Fairy Bluetooth LED lights from Python.
 
-> **Early days.** Power on/off is tested on real lights. Colour and preset
+> **Early days.** Power and colour commands are tested on real lights. Preset
 > commands follow community notes and haven't been verified yet. See
 > [docs/protocol.md](docs/protocol.md).
 
