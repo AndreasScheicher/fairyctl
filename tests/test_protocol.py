@@ -75,7 +75,7 @@ def test_bad_checksum_is_flagged():
 
 
 def test_notification_str():
-    assert str(parse_notification(bytes.fromhex("aa 02 00 ac"))) == "ack     aa 02 00 ac"
+    assert str(parse_notification(bytes.fromhex("aa 02 00 ac"))) == "ack       aa 02 00 ac"
 
 
 def test_parse_color_ack():
@@ -83,3 +83,16 @@ def test_parse_color_ack():
     note = parse_notification(bytes.fromhex("aa 03 00 ad"))
     assert note.kind is NotificationKind.ACK
     assert note.checksum_ok
+
+
+def test_parse_countdown():
+    # Seen on real hardware: sent every 5 s while a power countdown is running.
+    note = parse_notification(bytes.fromhex("aa 04 04 00 00 0d 89 48"))
+    assert note.kind is NotificationKind.COUNTDOWN
+    assert note.checksum_ok
+    assert note.countdown_seconds == 3465
+    assert str(note) == "countdown aa 04 04 00 00 0d 89 48  (0:57:45 left)"
+
+
+def test_countdown_seconds_is_none_for_other_kinds():
+    assert parse_notification(bytes.fromhex("aa 02 00 ac")).countdown_seconds is None

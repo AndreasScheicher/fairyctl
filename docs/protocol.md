@@ -112,24 +112,36 @@ AA 04 04 00 00 15 86 4D    payload 0x00001586 = 5510
 AA 04 04 00 00 15 81 48    payload 0x00001581 = 5505
 ```
 
-They fit the frame (command `04`, 4-byte payload, valid checksum), and the payload
-goes down by 5 with every packet.
+They fit the frame (command `04`, 4-byte payload, valid checksum).
+
+✅ A timestamped capture shows one packet exactly every 5 seconds, with the
+payload dropping by 5 each time. So the payload is the countdown's remaining
+time in seconds, as a 4-byte big-endian number. `fairyctl listen` shows it as
+`(0:57:45 left)`.
 
 ⚠️ The community notes for the
 [hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble/blob/main/PROTOCOL.md)
 Home Assistant integration describe `04` as a power countdown. You *write* it with
 4 bytes of seconds and the power state to switch to when it runs out, and `0`
-cancels it. That fits a timer counting down from 5515 s (about 92 minutes). The
-notifications I receive, though, carry only 4 bytes, with no target power byte.
-
-💭 So the light probably reports a running timer about every 5 seconds.
-`fairyctl listen` timestamps each line, so the interval can be measured.
+cancels it. The notifications I receive carry only the 4 bytes of seconds, with no target
+power byte.
 
 `fairyctl listen` prints every notification with its type and whether the
 checksum is valid.
 
 ✅ The light accepts only one connection at a time. While the phone app is
 connected it stops advertising, and `fairyctl` can't find it.
+
+## Info request ⚠️
+
+```
+AA 00 00 AA
+```
+
+According to the hello_fairy_ble notes, this asks the light to describe itself.
+The reply includes the LED count, columns, rows and DIY type. A 20×20 curtain
+should report 400 LEDs, 20 × 20 and DIY type 3. `fairyctl info` sends it and
+prints the reply.
 
 ## Open questions
 

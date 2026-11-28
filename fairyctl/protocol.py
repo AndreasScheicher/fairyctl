@@ -51,6 +51,7 @@ def from_hex(text: str) -> bytes:
 class NotificationKind(Enum):
     ACK = "ack"
     STATUS = "status"
+    COUNTDOWN = "countdown"
     UNKNOWN = "unknown"
 
 
@@ -63,18 +64,32 @@ class Notification:
     def checksum_ok(self) -> bool:
         return len(self.raw) >= 2 and checksum(self.raw[:-1]) == self.raw[-1]
 
+    @property
+    def countdown_seconds(self) -> int | None:
+        """Seconds left on the power countdown, for COUNTDOWN notifications."""
+        if self.kind is not NotificationKind.COUNTDOWN:
+            return None
+        return int.from_bytes(self.raw[3:7], "big")
+
     def __str__(self) -> str:
-        note = "" if self.checksum_ok else "  (bad checksum)"
-        return f"{self.kind.value:<7} {to_hex(self.raw)}{note}"
+        text = f"{self.kind.value:<9} {to_hex(self.raw)}"
+        if self.countdown_seconds is not None:
+            hours, rest = divmod(self.countdown_seconds, 3600)
+            text += f"  ({hours}:{rest // 60:02}:{rest % 60:02} left)"
+        if not self.checksum_ok:
+            text += "  (bad checksum)"
+        return text
 
 
 def parse_notification(data: bytes) -> Notification:
-    """Classify a notification from the light: status packet, ACK, or unknown."""
+    """Classify a notification from the light."""
     raw = bytes(data)
     if raw[:2] == bytes([START_BYTE, 0x01]):
         kind = NotificationKind.STATUS
     elif len(raw) == 4 and raw[0] == START_BYTE:
         kind = NotificationKind.ACK
+    elif raw[:3] == bytes([START_BYTE, 0x04, 0x04]) and len(raw) == 8:
+        kind = NotificationKind.COUNTDOWN
     else:
         kind = NotificationKind.UNKNOWN
     return Notification(kind, raw)
