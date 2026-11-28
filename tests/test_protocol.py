@@ -1,0 +1,82 @@
+import pytest
+
+from fairyctl.protocol import (
+    NotificationKind,
+    checksum,
+    frame,
+    from_hex,
+    parse_notification,
+    to_hex,
+)
+
+
+def test_checksum_is_sum_mod_256():
+    assert checksum(bytes.fromhex("aa 02 01 01")) == 0xAE
+    assert checksum(bytes([0xFF, 0x02])) == 0x01
+    assert checksum(b"") == 0
+
+
+def test_frame_adds_header_length_and_checksum():
+    assert frame(0x02, b"\x01") == bytes.fromhex("aa 02 01 01 ae")
+    assert frame(0x02) == bytes.fromhex("aa 02 00 ac")
+
+
+def test_frame_uses_custom_checksum():
+    assert frame(0x02, b"\x01", checksum_fn=lambda _: 0x42)[-1] == 0x42
+
+
+@pytest.mark.parametrize("command", [-1, 256])
+def test_frame_rejects_bad_command(command):
+    with pytest.raises(ValueError):
+        frame(command)
+
+
+def test_frame_rejects_long_payload():
+    with pytest.raises(ValueError):
+        frame(0x03, bytes(256))
+
+
+@pytest.mark.parametrize("text", ["aa 02 01 01", "AA:02:01:01", "aa020101", "0xaa 0x02 0x01 0x01"])
+def test_from_hex_accepts_common_formats(text):
+    assert from_hex(text) == bytes.fromhex("aa 02 01 01")
+
+
+def test_from_hex_rejects_garbage():
+    with pytest.raises(ValueError):
+        from_hex("aa 0")
+
+
+def test_to_hex():
+    assert to_hex(bytes.fromhex("aa0201 01ae")) == "aa 02 01 01 ae"
+
+
+def test_parse_ack():
+    note = parse_notification(bytearray.fromhex("aa 02 00 ac"))
+    assert note.kind is NotificationKind.ACK
+    assert note.raw == bytes.fromhex("aa 02 00 ac")
+    assert note.checksum_ok
+
+
+def test_parse_status():
+    note = parse_notification(bytes.fromhex("aa 01 02 01 00 ae"))
+    assert note.kind is NotificationKind.STATUS
+    assert note.checksum_ok
+
+
+def test_short_status_is_not_mistaken_for_ack():
+    assert parse_notification(bytes.fromhex("aa 01 00 ab")).kind is NotificationKind.STATUS
+
+
+@pytest.mark.parametrize("hex_text", ["", "00 01 02 03", "aa 05 00 00 00"])
+def test_parse_unknown(hex_text):
+    assert parse_notification(bytes.fromhex(hex_text)).kind is NotificationKind.UNKNOWN
+
+
+def test_bad_checksum_is_flagged():
+    note = parse_notification(bytes.fromhex("aa 02 00 ad"))
+    assert not note.checksum_ok
+    assert "bad checksum" in str(note)
+
+
+def test_notification_str():
+    assert str(parse_notification(bytes.fromhex("aa 02 00 ac"))) == "ack     aa 02 00 ac"
