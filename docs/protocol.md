@@ -126,6 +126,12 @@ Home Assistant integration describe `04` as a power countdown. You *write* it wi
 cancels it. The notifications I receive carry only the 4 bytes of seconds, with no target
 power byte.
 
+✅ Where my countdown came from: switching the light off in the phone app
+starts a 1-hour countdown, and when it runs out the light switches again. Once
+it has run out, `fairyctl listen` shows no more countdown packets. My curtain
+also switched off in the middle of an animation, at about the time the
+countdown should have run out.
+
 `fairyctl listen` prints every notification with its type and whether the
 checksum is valid.
 
@@ -254,12 +260,12 @@ was physically confirmed on an earlier build. ✅ It works on my curtain
 - `D0` action `02` plays the animation.
 - The leading `05` and action `07` aren't understood, so they're kept exactly as captured.
 - Only two pictures are known to work, and no packet sets how long each one is shown.
+- ⚠️ At the captured speed (`64` = 100) the switching is very fast.
+  `fairyctl animation --speed` puts a lower value in all three `D0` packets.
+  I haven't tested whether that slows it down yet.
 
 ## Open questions
 
 - What do the status packets contain (power, mode, colour)? I haven't seen an `AA 01` yet.
-- Who set the `04` countdown? 💭 My curtain switched off in the middle of an
-  animation, about when the countdown should have run out, so reaching zero
-  probably turns it off.
 - What do presets 2–58 look like, and are they the same on every Hello Fairy model?
 - Are there commands for speed, timers or music mode?
