@@ -197,6 +197,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     except (BleakError, OSError, TimeoutError, LookupError) as exc:
-        print(f"Bluetooth error: {exc or type(exc).__name__}", file=sys.stderr)
+        print(f"Bluetooth error: {describe_error(exc)}", file=sys.stderr)
         return 1
     return 0
+
+
+def describe_error(exc: BaseException) -> str:
+    if isinstance(exc, TimeoutError):
+        return "timed out connecting. Is the light on, in range, and not connected to the app?"
+    message = str(exc)
+    return f"{type(exc).__name__}: {message}" if message else type(exc).__name__

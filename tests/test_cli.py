@@ -53,3 +53,27 @@ def test_percent_options_are_range_checked(capsys):
     with pytest.raises(SystemExit):
         cli.main(["color", "0", "-b", "150", "-a", "AA:BB:CC:DD:EE:FF"])
     assert "between 0 and 100" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (TimeoutError(), "timed out connecting"),
+        (OSError(), "OSError"),
+        (LookupError("no such characteristic"), "LookupError: no such characteristic"),
+    ],
+)
+def test_bluetooth_errors_are_never_blank(monkeypatch, capsys, error, expected):
+    class BrokenLight:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            raise error
+
+        async def __aexit__(self, *exc_info):
+            pass
+
+    monkeypatch.setattr(cli, "Light", BrokenLight)
+    assert cli.main(["off", "-a", "AA:BB:CC:DD:EE:FF"]) == 1
+    assert expected in capsys.readouterr().err
