@@ -226,13 +226,14 @@ fairycurtain also sends five setup packets once per connection
 and a clock sync (`05`). Most of these aren't understood. ✅ My curtain shows pictures without them,
 so `fairyctl` doesn't send them.
 
-## Two-picture animations ⚠️
+## Two-picture animations ✅
 
 The light can store two pictures and switch between them by itself. The
 [hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble) notes document the
 packets from an Android capture of the official app. They report that playback
-was physically confirmed on an earlier build. `fairyctl animation` sends the
-captured sequence exactly as recorded:
+was physically confirmed on an earlier build. ✅ It works on my curtain
+(firmware 4.7.2) too, and keeps playing until told otherwise.
+`fairyctl animation` sends the captured sequence exactly as recorded:
 
 | Step | Packet                              | Pause after |
 |------|-------------------------------------|-------------|
@@ -257,6 +258,8 @@ captured sequence exactly as recorded:
 ## Open questions
 
 - What do the status packets contain (power, mode, colour)? I haven't seen an `AA 01` yet.
-- Who set the `04` countdown, and what happens when it reaches zero?
+- Who set the `04` countdown? 💭 My curtain switched off in the middle of an
+  animation, about when the countdown should have run out, so reaching zero
+  probably turns it off.
 - What do presets 2–58 look like, and are they the same on every Hello Fairy model?
 - Are there commands for speed, timers or music mode?

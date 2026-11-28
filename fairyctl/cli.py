@@ -142,10 +142,6 @@ async def cmd_picture(args: argparse.Namespace) -> None:
 async def cmd_animation(args: argparse.Namespace) -> None:
     first, second = patterns.ANIMATIONS[args.pattern]()
     steps = hf.animation_upload(first, second)
-    print(
-        "Experimental: this sends commands not yet tested on your light "
-        "(D7, DC, and D0 with captured settings)."
-    )
     await upload(args, steps, f"animation '{args.pattern}'")
 
 
@@ -255,7 +251,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-s", "--speed", type=percent, default=100, help="effect speed, percent")
     p.add_argument("-y", "--yes", action="store_true", help="send without asking")
 
-    p = add("animation", cmd_animation, "play a two-picture animation (experimental, asks first)")
+    p = add(
+        "animation", cmd_animation, "play a two-picture animation on a 20x20 curtain (asks first)"
+    )
     p.add_argument("pattern", choices=sorted(patterns.ANIMATIONS))
     p.add_argument("-y", "--yes", action="store_true", help="send without asking")
 

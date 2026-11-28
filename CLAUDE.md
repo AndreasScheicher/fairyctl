@@ -38,8 +38,8 @@ good docs, and avoid over-engineering.
   It doesn't need fairycurtain's setup packets (`AA 20 ...`, `AA 0C ...`, `AA AF ...`),
   so those are deliberately left out. Ask before adding them.
 - Two-picture animation (`D7` slots, `DC` style, `D0` action `02`) copies a capture
-  documented by hello_fairy_ble byte for byte. It is **experimental** until tested on
-  this light. hello_fairy_ble has no licence, so describe its findings in your own
+  documented by hello_fairy_ble byte for byte. It works on this light (heartbeat and
+  checker tested). hello_fairy_ble has no licence, so describe its findings in your own
   words and never copy its code.
 - Not yet decoded: status notifications (`aa 01 ...`) and what most presets look like.
 - The `AA <cmd> <len> <payload> <checksum>` frame is inferred, not documented anywhere,

@@ -155,9 +155,7 @@ def test_picture_refuses_small_mtu(recording_light, capsys):
 
 def test_animation_is_not_sent_without_confirmation(capsys):
     assert cli.main(["animation", "heartbeat", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
-    out = capsys.readouterr().out
-    assert "Experimental" in out
-    assert "Not sent." in out
+    assert "Not sent." in capsys.readouterr().out
 
 
 def test_animation_sends_the_whole_upload(recording_light):

@@ -227,7 +227,7 @@ def picture_upload(
     ]
 
 
-# Two-picture animations (experimental) --------------------------------------------
+# Two-picture animations ------------------------------------------------------------
 #
 # The light stores two pictures and switches between them by itself. This copies
 # a capture of the official app byte for byte, as documented by hello_fairy_ble.
