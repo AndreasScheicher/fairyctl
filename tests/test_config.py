@@ -46,3 +46,24 @@ def test_light_address():
     assert config.light_address({}) is None
     with pytest.raises(config.ConfigError):
         config.light_address({"address": 42})
+
+
+def test_weather_location():
+    settings = {"weather": {"latitude": 52, "longitude": 4.5}}
+    assert config.weather_location(settings) == (52.0, 4.5)
+
+
+@pytest.mark.parametrize("settings", [{}, {"weather": {"latitude": 52}}, {"weather": "here"}])
+def test_weather_location_errors(settings):
+    with pytest.raises(config.ConfigError, match=r"\[weather\]"):
+        config.weather_location(settings)
+
+
+def test_tram_stop():
+    assert config.tram_stop({"tram": {"stop": "30001234"}}) == "30001234"
+
+
+@pytest.mark.parametrize("settings", [{}, {"tram": {}}, {"tram": {"stop": 30001234}}])
+def test_tram_stop_errors(settings):
+    with pytest.raises(config.ConfigError, match=r"\[tram\]"):
+        config.tram_stop(settings)

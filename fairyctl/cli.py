@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import io
 import os
 import sys
 from collections.abc import Sequence
@@ -11,10 +12,12 @@ from datetime import datetime
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
-from fairyctl import config, display, patterns, protocol
+from fairyctl import config, display, patterns, protocol, render
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
+from fairyctl.scenes import tram, weather
+from fairyctl.web import FetchError
 
 ADDRESS_ENV = "FAIRYCTL_ADDRESS"
 REPLY_WAIT = 0.5  # seconds to wait for ACKs before disconnecting
@@ -163,6 +166,44 @@ async def upload(args: argparse.Namespace, steps: list[tuple[bytes, float]], wha
         await asyncio.sleep(REPLY_WAIT)
 
 
+async def cmd_weather(args: argparse.Namespace) -> None:
+    latitude, longitude = config.weather_location(args.config)
+    now = await asyncio.to_thread(weather.fetch, latitude, longitude)
+    await show(args, weather.frames(now))
+
+
+async def cmd_tram(args: argparse.Namespace) -> None:
+    departures = await asyncio.to_thread(tram.fetch, config.tram_stop(args.config))
+    await show(args, [tram.picture(departures, datetime.now())])
+
+
+async def cmd_dashboard(args: argparse.Namespace) -> None:
+    """Weather and tram as an animation: the light switches between the two."""
+    latitude, longitude = config.weather_location(args.config)
+    now, departures = await asyncio.gather(
+        asyncio.to_thread(weather.fetch, latitude, longitude),
+        asyncio.to_thread(tram.fetch, config.tram_stop(args.config)),
+    )
+    weather_picture, _ = weather.frames(now)
+    await show(args, [weather_picture, tram.picture(departures, datetime.now())])
+
+
+async def show(args: argparse.Namespace, frames: Sequence[curtain.Grid]) -> None:
+    """Show one picture, or animate two, on the light or (with --preview) in the terminal."""
+    if args.preview:
+        if isinstance(sys.stdout, io.TextIOWrapper):
+            sys.stdout.reconfigure(encoding="utf-8")  # Windows pipes default to cp1252
+        for frame in frames:
+            print(render.preview(frame))
+        return
+    async with connect(args.address) as light:
+        if len(frames) == 1:
+            await display.show_picture(light, frames[0])
+        else:
+            await display.play_animation(light, *frames)
+        await asyncio.sleep(REPLY_WAIT)
+
+
 async def cmd_listen(args: argparse.Namespace) -> None:
     async with connect(args.address, print_timed_notification):
         print("Listening for notifications, Ctrl+C to stop.")
@@ -259,6 +300,16 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
     )
     p.add_argument("-y", "--yes", action="store_true", help="send without asking")
 
+    for name, func, summary in (
+        ("weather", cmd_weather, "show the current weather (animated) on a 20x20 curtain"),
+        ("tram", cmd_tram, "show the next departures on a 20x20 curtain"),
+        ("dashboard", cmd_dashboard, "alternate between weather and departures"),
+    ):
+        p = add(name, func, summary)
+        p.add_argument(
+            "-p", "--preview", action="store_true", help="draw it in the terminal instead"
+        )
+
     p = add("demo", cmd_demo, "cycle through some colours")
     p.add_argument("-i", "--interval", type=float, default=0.7, help="seconds between steps")
 
@@ -273,20 +324,24 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
     return parser
 
 
-def default_address() -> str | None:
+def default_address(settings: dict | None = None) -> str | None:
     """The light address from $FAIRYCTL_ADDRESS, or else from the config file."""
-    return os.environ.get(ADDRESS_ENV) or config.light_address(config.load_config())
+    if settings is None:
+        settings = config.load_config()
+    return os.environ.get(ADDRESS_ENV) or config.light_address(settings)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     try:
-        address = default_address()
+        settings = config.load_config()
+        address = default_address(settings)
     except config.ConfigError as exc:
         print(f"Config error: {exc}", file=sys.stderr)
         return 2
     parser = build_parser(address)
     args = parser.parse_args(argv)
-    if args.needs_light and not args.address:
+    args.config = settings
+    if args.needs_light and not args.address and not getattr(args, "preview", False):
         parser.error(
             f"no light address: pass --address, set {ADDRESS_ENV}, or set `address` "
             f"in {config.config_path()} (see `scan`)"
@@ -299,6 +354,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 130
     except display.MtuTooSmallError as exc:
         print(exc, file=sys.stderr)
+        return 1
+    except config.ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+    except FetchError as exc:
+        print(f"Could not fetch data: {exc}", file=sys.stderr)
         return 1
     except (BleakError, OSError, TimeoutError, LookupError) as exc:
         print(f"Bluetooth error: {describe_error(exc)}", file=sys.stderr)

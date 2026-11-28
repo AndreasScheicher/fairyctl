@@ -1,6 +1,7 @@
 """CLI tests that never open a Bluetooth connection."""
 
-from datetime import datetime
+import textwrap
+from datetime import datetime, timedelta
 
 import pytest
 from bleak.exc import BleakDeviceNotFoundError
@@ -188,3 +189,61 @@ def test_animation_sends_the_whole_upload(recording_light):
     assert cli.main(["animation", "heartbeat", "--yes", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
     expected = [packet for packet, _ in cli.curtain.animation_upload(*cli.patterns.heartbeat())]
     assert recording_light.sent == expected
+
+
+@pytest.fixture
+def scene_config(monkeypatch, tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        textwrap.dedent(
+            """
+            [weather]
+            latitude = 52.0
+            longitude = 4.0
+
+            [tram]
+            stop = "30001234"
+            """
+        )
+    )
+    monkeypatch.setenv(cli.config.CONFIG_ENV, str(path))
+
+
+def fake_weather(latitude, longitude):
+    assert (latitude, longitude) == (52.0, 4.0)
+    return cli.weather.Weather(7.6, 3.2, 9.1, 75, 61, True)
+
+
+def fake_departures(stop):
+    assert stop == "30001234"
+    soon = datetime.now() + timedelta(minutes=5)
+    return [cli.tram.Departure("3", "Centrum", soon)]
+
+
+@pytest.mark.parametrize(("command", "pictures"), [("weather", 2), ("tram", 1), ("dashboard", 2)])
+def test_scene_preview_needs_no_light(monkeypatch, capsys, scene_config, command, pictures):
+    monkeypatch.setattr(cli.weather, "fetch", fake_weather)
+    monkeypatch.setattr(cli.tram, "fetch", fake_departures)
+    assert cli.main([command, "--preview"]) == 0
+    assert capsys.readouterr().out.count("┘") == pictures
+
+
+def test_weather_is_uploaded_as_an_animation(monkeypatch, recording_light, scene_config):
+    monkeypatch.setattr(cli.weather, "fetch", fake_weather)
+    assert cli.main(["weather", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    frames = cli.weather.frames(fake_weather(52.0, 4.0))
+    assert recording_light.sent == [p for p, _ in cli.curtain.animation_upload(*frames)]
+
+
+def test_missing_scene_config_is_reported(capsys):
+    assert cli.main(["tram", "--preview"]) == 2
+    assert "[tram]" in capsys.readouterr().err
+
+
+def test_fetch_errors_are_reported(monkeypatch, capsys, scene_config):
+    def broken(stop):
+        raise cli.FetchError("could not reach v0.ovapi.nl")
+
+    monkeypatch.setattr(cli.tram, "fetch", broken)
+    assert cli.main(["tram", "--preview"]) == 1
+    assert "Could not fetch data" in capsys.readouterr().err

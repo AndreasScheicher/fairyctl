@@ -4,6 +4,13 @@ The file lives at ~/.config/fairyctl/config.toml (or under $XDG_CONFIG_HOME), an
 $FAIRYCTL_CONFIG can point somewhere else. For example:
 
     address = "AA:BB:CC:DD:EE:FF"
+
+    [weather]
+    latitude = 52.37
+    longitude = 4.90
+
+    [tram]
+    stop = "30001234"   # OVapi timing point code
 """
 
 from __future__ import annotations
@@ -45,3 +52,26 @@ def light_address(config: dict[str, Any]) -> str | None:
     if address is not None and not isinstance(address, str):
         raise ConfigError(f"'address' must be a string, got {address!r}")
     return address
+
+
+def weather_location(config: dict[str, Any]) -> tuple[float, float]:
+    section = _section(config, "weather", "latitude = ... and longitude = ...")
+    try:
+        return float(section["latitude"]), float(section["longitude"])
+    except (KeyError, TypeError, ValueError):
+        raise ConfigError("[weather] needs numbers for latitude and longitude") from None
+
+
+def tram_stop(config: dict[str, Any]) -> str:
+    section = _section(config, "tram", 'stop = "<OVapi timing point code>"')
+    stop = section.get("stop")
+    if not isinstance(stop, str) or not stop:
+        raise ConfigError('[tram] needs stop = "<OVapi timing point code>", as a string')
+    return stop
+
+
+def _section(config: dict[str, Any], name: str, example: str) -> dict[str, Any]:
+    section = config.get(name)
+    if not isinstance(section, dict):
+        raise ConfigError(f"add a [{name}] section with {example} to {config_path()}")
+    return section
