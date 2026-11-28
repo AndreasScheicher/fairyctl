@@ -229,21 +229,30 @@ def picture_upload(
 
 # Two-picture animations ------------------------------------------------------------
 #
-# The light stores two pictures and switches between them by itself. This copies
-# a capture of the official app byte for byte, as documented by hello_fairy_ble.
-# Several values are not understood, so they are kept exactly as captured.
+# The light stores two pictures and switches between them by itself. This follows
+# a capture of the official app, as documented by hello_fairy_ble. Values that are
+# not understood are kept exactly as captured. With the default brightness and
+# speed (100, as captured), the packets match the capture byte for byte.
 
 CMD_DIY_SLOT = 0xD7
 CMD_DIY_ANIMATION_STYLE = 0xDC
 
 SLOT_BEGIN = 0x00
 SLOT_END = 0x02
-# Captured D0 payloads for the animation, as [settings, brightness, speed, action].
-# The meaning of 0x05 and of action 0x07 is unknown.
-ANIMATION_INIT = bytes([0x05, 100, 100, 0x07])
-ANIMATION_UPLOAD = bytes([0x05, 100, 100, 0x00])
-ANIMATION_PLAY = bytes([0x05, 100, 100, 0x02])
+# The animation's D0 payloads are [settings, brightness, speed, action].
+# The meaning of the settings byte (0x05) and of action 0x07 is unknown.
+ANIMATION_SETTINGS = 0x05
+ANIMATION_ACTION_INIT = 0x07
+ANIMATION_ACTION_UPLOAD = 0x00
+ANIMATION_ACTION_PLAY = 0x02
 ANIMATION_STYLE_CAPTURED = 0x00  # documented elsewhere as "blink"
+
+
+def animation_mode(action: int, brightness: int = 100, speed: int = 100) -> bytes:
+    """A D0 packet for the animation. Brightness and speed are percentages."""
+    _check_range("brightness", brightness, 0, 100)
+    _check_range("speed", speed, 0, 100)
+    return protocol.frame(CMD_DIY_MODE, bytes([ANIMATION_SETTINGS, brightness, speed, action]))
 
 
 def slot_marker(slot: int, mark: int) -> bytes:
@@ -252,20 +261,29 @@ def slot_marker(slot: int, mark: int) -> bytes:
     return protocol.frame(CMD_DIY_SLOT, bytes([slot, mark]))
 
 
-def animation_upload(first: Grid, second: Grid) -> list[tuple[bytes, float]]:
-    """Every packet needed to play a two-picture animation, each with its pause after."""
+def animation_upload(
+    first: Grid, second: Grid, brightness: int = 100, speed: int = 100
+) -> list[tuple[bytes, float]]:
+    """Every packet needed to play a two-picture animation, each with its pause after.
+
+    Lower speed should slow the switching down. The capture only shows speed 100.
+    """
+
+    def mode(action: int) -> bytes:
+        return animation_mode(action, brightness, speed)
+
     sequence: list[tuple[bytes, float]] = [
         (power(True), 0.1),
-        (protocol.frame(CMD_DIY_MODE, ANIMATION_INIT), 0.025),
+        (mode(ANIMATION_ACTION_INIT), 0.025),
     ]
     for slot, grid in ((1, first), (2, second)):
         sequence.append((slot_marker(slot, SLOT_BEGIN), 0.025))
         if slot == 1:
-            sequence.append((protocol.frame(CMD_DIY_MODE, ANIMATION_UPLOAD), 0.25))
+            sequence.append((mode(ANIMATION_ACTION_UPLOAD), 0.25))
         sequence += [(packet, 0.3) for packet in picture_packets(grid, slot)]
         sequence.append((slot_marker(slot, SLOT_END), 0.025))
     sequence += [
-        (protocol.frame(CMD_DIY_MODE, ANIMATION_PLAY), 0.025),
+        (mode(ANIMATION_ACTION_PLAY), 0.025),
         (protocol.frame(CMD_DIY_ANIMATION_STYLE, bytes([ANIMATION_STYLE_CAPTURED])), 0.2),
     ]
     return sequence

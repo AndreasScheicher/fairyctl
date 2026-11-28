@@ -188,3 +188,21 @@ def test_from_text_rejects_wrong_size():
 def test_hearts_are_symmetric():
     for rows in (patterns.BIG_HEART, patterns.SMALL_HEART):
         assert all(row == row[::-1] for row in rows)
+
+
+def test_animation_speed_and_brightness_go_into_every_d0_packet():
+    first, second = solid((255, 0, 0)), solid((0, 0, 255))
+    packets = [packet for packet, _ in hf.animation_upload(first, second, brightness=60, speed=20)]
+    d0 = [p for p in packets if p[1] == hf.CMD_DIY_MODE]
+    assert [p[3:7] for p in d0] == [
+        bytes([0x05, 60, 20, 0x07]),
+        bytes([0x05, 60, 20, 0x00]),
+        bytes([0x05, 60, 20, 0x02]),
+    ]
+    assert all(p[-1] == checksum(p[:-1]) for p in d0)
+
+
+@pytest.mark.parametrize("kwargs", [{"speed": 101}, {"brightness": -1}])
+def test_animation_rejects_out_of_range(kwargs):
+    with pytest.raises(ValueError):
+        hf.animation_upload(solid((255, 0, 0)), solid((0, 0, 255)), **kwargs)

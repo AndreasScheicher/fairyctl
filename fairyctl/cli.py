@@ -141,7 +141,7 @@ async def cmd_picture(args: argparse.Namespace) -> None:
 
 async def cmd_animation(args: argparse.Namespace) -> None:
     first, second = patterns.ANIMATIONS[args.pattern]()
-    steps = hf.animation_upload(first, second)
+    steps = hf.animation_upload(first, second, args.brightness, args.speed)
     await upload(args, steps, f"animation '{args.pattern}'")
 
 
@@ -255,6 +255,10 @@ def build_parser() -> argparse.ArgumentParser:
         "animation", cmd_animation, "play a two-picture animation on a 20x20 curtain (asks first)"
     )
     p.add_argument("pattern", choices=sorted(patterns.ANIMATIONS))
+    p.add_argument("-b", "--brightness", type=percent, default=100, help="percent (default: 100)")
+    p.add_argument(
+        "-s", "--speed", type=percent, default=100, help="percent, lower is slower (default: 100)"
+    )
     p.add_argument("-y", "--yes", action="store_true", help="send without asking")
 
     p = add("demo", cmd_demo, "cycle through some colours")
