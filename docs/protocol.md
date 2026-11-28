@@ -165,6 +165,66 @@ characters each because the community saw model 25025 with firmware 4.6.0.
 The community has verified picture uploads only on this profile: 400 LEDs,
 20 × 20, DIY type 3. `fairyctl info` sends the request and decodes the reply.
 
+## DIY pictures (curtain lights) ⚠️
+
+Curtain lights can show a picture with a colour per LED. This section is based on
+[fairycurtain](https://github.com/ekoppen/fairycurtain) (MIT) and hello_fairy_ble.
+They worked it out from a Bluetooth capture of the official app on a 20×20
+curtain. I haven't tested it on mine yet, and my firmware (4.7.2) is newer than
+theirs (4.6.0).
+
+### Pixels
+
+Each LED takes a single byte:
+
+| Byte    | Meaning                                  |
+|---------|------------------------------------------|
+| 0–180   | hue in steps of 2° (0 = red, 60 = green) |
+| `FE`    | off                                      |
+| `FF`    | white                                    |
+
+There's no per-pixel brightness or saturation. `fairyctl` turns very dark
+colours off and very pale ones white.
+
+Each strand hangs top to bottom, and the light numbers the LEDs strand by strand.
+Seen from the front with (0, 0) at the top left, pixel (x, y) has index `x × 20 + y`.
+
+### Commands
+
+`D0` controls DIY mode. Its 4-byte payload is `<effect> <brightness 0–100> <speed 0–100> <action>`:
+
+| Effect | Meaning                    |
+|--------|----------------------------|
+| 0      | still                      |
+| 1–4    | move up, down, left, right |
+| 5, 6   | blink, breathe             |
+| 7–10   | loop up, down, left, right |
+
+`DA` carries pixel data: `01` followed by up to 79 entries of
+`<index: 2 bytes> <pixel byte>`. A full packet is 242 bytes, which needs a
+Bluetooth MTU of at least 245. The notes say smaller packets don't work, so
+`fairyctl picture` checks the MTU first. `fairyctl info` prints it too.
+
+### Upload sequence
+
+| Step | Packet                     | Pause after |
+|------|----------------------------|-------------|
+| 1    | power on                   | 0.1 s       |
+| 2    | `D0`, action `03`          | 0.05 s      |
+| 3    | `D0`, action `00`          | 0.28 s      |
+| 4–9  | six `DA` packets (5 × 79 + 5 pixels) | 0.3 s, 1.2 s after the last |
+| 10   | `D0`, action `04`          | 0.05 s      |
+| 11   | `D0`, action `01` (show)   | –           |
+
+The meanings of actions `03`, `00` and `04` aren't known. They're simply what the
+app sends. Changing the effect later only needs step 11 again. The notes don't
+mention any ACKs for `D0` or `DA`.
+
+fairycurtain also sends five setup packets once per connection
+(`AA 00 00 AA`, `AA 01 00 AB`, `AA 20 03 00 01 00 CE`, `AA 0C 00 B6`, `AA AF 00 59`)
+and a clock sync (`05`). Most of these aren't understood, so `fairyctl` leaves them
+out unless it turns out they're needed.
+
 ## Open questions
 
 - What do the status packets contain (power, mode, colour)? I haven't seen an `AA 01` yet.

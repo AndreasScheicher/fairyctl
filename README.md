@@ -40,6 +40,7 @@ Then:
 | Command                          | What it does                                    |
 |----------------------------------|-------------------------------------------------|
 | `fairyctl info`                  | Ask the light for its size and DIY support      |
+| `fairyctl picture rainbow`       | Show a test picture on a 20×20 curtain          |
 | `fairyctl on` / `off`            | Power on or off                                 |
 | `fairyctl color 240 -s 80 -b 50` | Hue 0–359, saturation and brightness in percent |
 | `fairyctl rgb 255 120 0`         | Colour from RGB, optional `-b` brightness       |
@@ -49,7 +50,9 @@ Then:
 | `fairyctl raw aa 02 01 01 -c`    | Send raw bytes (`-c` appends the checksum)      |
 
 Every command prints the bytes it sends (`->`) and the replies it gets back
-(`<-`). `raw` asks for confirmation before sending unless you pass `--yes`.
+(`<-`). `raw` and `picture` ask for confirmation before sending unless you pass
+`--yes`. `picture` takes `orientation` or `rainbow`, plus an optional
+`--effect` such as `blink` or `loop_left`.
 Run `fairyctl <command> --help` for all options.
 
 ## Using it from Python
@@ -77,6 +80,7 @@ fairyctl/
   protocol.py              framing, checksums, notification parsing (no Bluetooth)
   device.py                scanning and connections via bleak
   drivers/hello_fairy.py   Hello Fairy UUIDs and packet builders
+  patterns.py              test pictures for 20x20 curtains
   cli.py                   the fairyctl command
 scenes/                    lighting scenes (planned)
 tests/                     pytest suite, runs without hardware

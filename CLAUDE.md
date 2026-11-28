@@ -19,8 +19,9 @@ good docs, and avoid over-engineering.
 - `fairyctl/drivers/hello_fairy.py`: brand-specific UUIDs, packet builders and value ranges.
   Code for any other brand of light goes in its own driver module.
 - `fairyctl/device.py`: bleak scanning and connection. Knows nothing about packet contents.
+- `fairyctl/patterns.py`: built-in 20x20 test pictures as `grid[y][x]` of RGB tuples.
 - `fairyctl/cli.py`: argparse CLI with the commands scan, info, on, off, color, rgb, preset,
-  demo, listen and raw.
+  picture, demo, listen and raw.
 - `scenes/`: placeholder for stage 3.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
   Update it when hardware testing confirms or disproves something.
@@ -30,6 +31,11 @@ good docs, and avoid over-engineering.
 - Confirmed on hardware: power, colour and preset packets, all with the same
   sum-mod-256 checksum, and ACKs, which echo the command byte (`aa 02 00 ac` for
   power, `aa 03 00 ad` for colour and preset).
+- Also confirmed: the info request/reply (the owner's light is a 20x20 curtain, 400 LEDs,
+  DIY type 3, firmware 4.7.2) and countdown notifications (`aa 04 04` + seconds, every 5 s).
+- DIY picture upload (`D0`/`DA`) is implemented from community notes (fairycurtain, MIT)
+  but **not yet tested** on this light. The fairycurtain setup packets (`AA 20 ...`,
+  `AA 0C ...`, `AA AF ...`) are deliberately left out. Ask before adding them.
 - Not yet decoded: status notifications (`aa 01 ...`) and what most presets look like.
 - The `AA <cmd> <len> <payload> <checksum>` frame is inferred, not documented anywhere,
   but every packet seen so far fits it.
