@@ -11,7 +11,7 @@ from datetime import datetime
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
-from fairyctl import display, patterns, protocol
+from fairyctl import config, display, patterns, protocol
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
@@ -192,7 +192,7 @@ def confirm(question: str) -> bool:
 # Argument parsing ------------------------------------------------------------
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fairyctl", description="Control Hello Fairy Bluetooth LED lights."
     )
@@ -202,8 +202,9 @@ def build_parser() -> argparse.ArgumentParser:
     light.add_argument(
         "-a",
         "--address",
-        default=os.environ.get(ADDRESS_ENV),
-        help=f"Bluetooth address of the light (default: ${ADDRESS_ENV})",
+        default=default_address,
+        help=f"Bluetooth address of the light (default: ${ADDRESS_ENV}, "
+        "then `address` in the config file)",
     )
 
     def add(name: str, func, summary: str, needs_light: bool = True) -> argparse.ArgumentParser:
@@ -272,11 +273,24 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def default_address() -> str | None:
+    """The light address from $FAIRYCTL_ADDRESS, or else from the config file."""
+    return os.environ.get(ADDRESS_ENV) or config.light_address(config.load_config())
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_parser()
+    try:
+        address = default_address()
+    except config.ConfigError as exc:
+        print(f"Config error: {exc}", file=sys.stderr)
+        return 2
+    parser = build_parser(address)
     args = parser.parse_args(argv)
     if args.needs_light and not args.address:
-        parser.error(f"no light address: pass --address or set {ADDRESS_ENV} (see `scan`)")
+        parser.error(
+            f"no light address: pass --address, set {ADDRESS_ENV}, or set `address` "
+            f"in {config.config_path()} (see `scan`)"
+        )
     try:
         asyncio.run(args.func(args))
     except ValueError as exc:

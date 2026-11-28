@@ -9,12 +9,14 @@ from fairyctl import cli
 
 
 @pytest.fixture(autouse=True)
-def no_bluetooth(monkeypatch):
+def no_bluetooth(monkeypatch, tmp_path):
     def fail(*args, **kwargs):
         raise AssertionError("test tried to connect to a light")
 
     monkeypatch.setattr(cli, "Light", fail)
     monkeypatch.delenv(cli.ADDRESS_ENV, raising=False)
+    # Never read the real user's config file.
+    monkeypatch.setenv(cli.config.CONFIG_ENV, str(tmp_path / "missing.toml"))
 
 
 def test_missing_address_is_an_error(capsys):
@@ -26,8 +28,29 @@ def test_missing_address_is_an_error(capsys):
 
 def test_address_from_environment(monkeypatch):
     monkeypatch.setenv(cli.ADDRESS_ENV, "AA:BB:CC:DD:EE:FF")
-    args = cli.build_parser().parse_args(["off"])
+    assert cli.default_address() == "AA:BB:CC:DD:EE:FF"
+
+
+def test_address_from_config_file(monkeypatch, tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text('address = "11:22:33:44:55:66"')
+    monkeypatch.setenv(cli.config.CONFIG_ENV, str(path))
+    assert cli.default_address() == "11:22:33:44:55:66"
+    monkeypatch.setenv(cli.ADDRESS_ENV, "AA:BB:CC:DD:EE:FF")
+    assert cli.default_address() == "AA:BB:CC:DD:EE:FF"  # the environment wins
+
+
+def test_command_line_address_wins():
+    args = cli.build_parser("11:22:33:44:55:66").parse_args(["off", "-a", "AA:BB:CC:DD:EE:FF"])
     assert args.address == "AA:BB:CC:DD:EE:FF"
+
+
+def test_broken_config_is_reported(monkeypatch, tmp_path, capsys):
+    path = tmp_path / "config.toml"
+    path.write_text("address = ")
+    monkeypatch.setenv(cli.config.CONFIG_ENV, str(path))
+    assert cli.main(["off"]) == 2
+    assert "Config error" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
