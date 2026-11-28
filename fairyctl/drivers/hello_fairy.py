@@ -2,12 +2,15 @@
 
 Builds the packets to write to WRITE_CHAR. Values use the light's own units:
 hue 0-359, saturation 0-1000, brightness 100-1000 in steps of 100.
+Curtain lights can also show pictures; see the DIY section at the end.
 """
 
 from __future__ import annotations
 
 import colorsys
+from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import IntEnum
 
 from fairyctl import protocol
 
@@ -102,6 +105,121 @@ def rgb_to_hsb(red: int, green: int, blue: int) -> tuple[int, int, int]:
         _check_range(name, value, 0, 255)
     h, s, v = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)
     return round(h * 360) % 360, round(s * SATURATION_MAX), snap_brightness(v * BRIGHTNESS_MAX)
+
+
+# DIY pictures (curtain lights) -------------------------------------------------
+#
+# Per-pixel pictures, as captured from the official app by the community (see
+# docs/protocol.md). Verified only on the 20x20 curtain: 400 LEDs, DIY type 3.
+#
+# A picture is a grid of (r, g, b) tuples indexed grid[y][x], with (0, 0) at the
+# top left as seen from the front. Each strand hangs top to bottom, so the light
+# numbers its pixels column by column: index = x * rows + y.
+
+CMD_DIY_MODE = 0xD0
+CMD_DIY_DATA = 0xDA
+
+DIY_ACTION_SHOW = 0x01
+# The app sends these actions around every upload. What they mean exactly is unknown.
+DIY_ACTION_PREPARE = 0x03
+DIY_ACTION_BEGIN = 0x00
+DIY_ACTION_END = 0x04
+
+CURTAIN_COLUMNS = 20
+CURTAIN_ROWS = 20
+PIXEL_OFF = 0xFE
+PIXEL_WHITE = 0xFF
+PIXEL_HUE_MAX = 180  # one step per 2 degrees of hue
+PIXELS_PER_PACKET = 79
+MIN_MTU = 245  # the largest pixel packet is 242 bytes, plus 3 bytes of ATT header
+
+RGB = tuple[int, int, int]
+Grid = Sequence[Sequence[RGB]]
+
+
+class Effect(IntEnum):
+    """How the light shows an uploaded picture."""
+
+    STILL = 0
+    UP = 1
+    DOWN = 2
+    LEFT = 3
+    RIGHT = 4
+    BLINK = 5
+    BREATHE = 6
+    LOOP_UP = 7
+    LOOP_DOWN = 8
+    LOOP_LEFT = 9
+    LOOP_RIGHT = 10
+
+
+def diy_mode(
+    action: int, effect: Effect = Effect.STILL, brightness: int = 100, speed: int = 100
+) -> bytes:
+    """A DIY control packet. Brightness and speed are percentages."""
+    _check_range("brightness", brightness, 0, 100)
+    _check_range("speed", speed, 0, 100)
+    return protocol.frame(CMD_DIY_MODE, bytes([effect, brightness, speed, action]))
+
+
+def pixel_byte(red: int, green: int, blue: int) -> int:
+    """Encode a colour as one pixel byte: a hue, white, or off.
+
+    Pixels have no brightness or saturation of their own, so dark colours turn
+    off and pale colours turn white.
+    """
+    for name, value in (("red", red), ("green", green), ("blue", blue)):
+        _check_range(name, value, 0, 255)
+    h, s, v = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)
+    if v <= 0.05:
+        return PIXEL_OFF
+    if s <= 0.10:
+        return PIXEL_WHITE
+    return min(round(h * PIXEL_HUE_MAX), PIXEL_HUE_MAX)
+
+
+def pixel_index(x: int, y: int, rows: int = CURTAIN_ROWS) -> int:
+    return x * rows + y
+
+
+def picture_packets(grid: Grid) -> list[bytes]:
+    """The pixel data packets for a 20x20 picture: five of 79 pixels, then one of 5."""
+    if len(grid) != CURTAIN_ROWS or any(len(row) != CURTAIN_COLUMNS for row in grid):
+        raise ValueError(f"picture must be {CURTAIN_COLUMNS}x{CURTAIN_ROWS} pixels")
+    pixels = [PIXEL_OFF] * (CURTAIN_COLUMNS * CURTAIN_ROWS)
+    for y, row in enumerate(grid):
+        for x, rgb in enumerate(row):
+            pixels[pixel_index(x, y)] = pixel_byte(*rgb)
+
+    packets = []
+    for start in range(0, len(pixels), PIXELS_PER_PACKET):
+        indexes = range(start, min(start + PIXELS_PER_PACKET, len(pixels)))
+        entries = b"".join(protocol.u16be(i) + bytes([pixels[i]]) for i in indexes)
+        packets.append(protocol.frame(CMD_DIY_DATA, b"\x01" + entries))
+    return packets
+
+
+def picture_upload(
+    grid: Grid, effect: Effect = Effect.STILL, brightness: int = 100, speed: int = 100
+) -> list[tuple[bytes, float]]:
+    """Every packet needed to show a picture, each with the pause (seconds) after it.
+
+    The order and pauses follow the community's capture of the official app.
+    """
+    data = picture_packets(grid)
+
+    def mode(action: int) -> bytes:
+        return diy_mode(action, effect, brightness, speed)
+
+    return [
+        (power(True), 0.1),
+        (mode(DIY_ACTION_PREPARE), 0.05),
+        (mode(DIY_ACTION_BEGIN), 0.28),
+        *[(packet, 0.3) for packet in data[:-1]],
+        (data[-1], 1.2),
+        (mode(DIY_ACTION_END), 0.05),
+        (mode(DIY_ACTION_SHOW), 0.25),
+    ]
 
 
 def _check_range(name: str, value: int, low: int, high: int) -> None:

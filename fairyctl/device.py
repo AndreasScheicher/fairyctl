@@ -86,6 +86,11 @@ class Light:
     async def disconnect(self) -> None:
         await self._client.disconnect()
 
+    @property
+    def mtu_size(self) -> int:
+        """The negotiated Bluetooth MTU; a write can carry at most mtu_size - 3 bytes."""
+        return self._client.mtu_size
+
     async def send(self, packet: bytes) -> None:
         char = self._client.services.get_characteristic(self._write_char)
         if char is None:
