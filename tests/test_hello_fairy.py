@@ -91,3 +91,22 @@ def test_rgb_to_hsb(rgb, expected):
 def test_rgb_rejects_out_of_range():
     with pytest.raises(ValueError):
         hf.rgb_to_hsb(256, 0, 0)
+
+
+# The reply of a real 20x20 curtain to info_request(), payload only.
+CURTAIN_INFO = bytes.fromhex(
+    "34 2e 37 2e 32 32 35 30 32 35 00 00 00 00 00 00 00 00 00 00 01 90 14 01 14 02 03 02 07 08 03"
+)
+
+
+def test_parse_info_from_real_curtain():
+    info = hf.parse_info(CURTAIN_INFO)
+    assert info == hf.DeviceInfo(
+        firmware="4.7.2", model="25025", led_count=400, columns=20, rows=20, diy_type=3
+    )
+    assert "400 (20 columns x 20 rows)" in str(info)
+
+
+def test_parse_info_rejects_short_payload():
+    with pytest.raises(ValueError):
+        hf.parse_info(CURTAIN_INFO[:26])

@@ -52,6 +52,7 @@ class NotificationKind(Enum):
     ACK = "ack"
     STATUS = "status"
     COUNTDOWN = "countdown"
+    INFO = "info"
     UNKNOWN = "unknown"
 
 
@@ -63,6 +64,13 @@ class Notification:
     @property
     def checksum_ok(self) -> bool:
         return len(self.raw) >= 2 and checksum(self.raw[:-1]) == self.raw[-1]
+
+    @property
+    def payload(self) -> bytes:
+        """The bytes between the header and the checksum, if the frame is well formed."""
+        if len(self.raw) < 4 or self.raw[0] != START_BYTE or len(self.raw) != 4 + self.raw[2]:
+            return b""
+        return self.raw[3:-1]
 
     @property
     def countdown_seconds(self) -> int | None:
@@ -90,6 +98,8 @@ def parse_notification(data: bytes) -> Notification:
         kind = NotificationKind.ACK
     elif raw[:3] == bytes([START_BYTE, 0x04, 0x04]) and len(raw) == 8:
         kind = NotificationKind.COUNTDOWN
+    elif raw[:2] == bytes([START_BYTE, 0x00]):
+        kind = NotificationKind.INFO
     else:
         kind = NotificationKind.UNKNOWN
     return Notification(kind, raw)

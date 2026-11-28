@@ -7,6 +7,7 @@ hue 0-359, saturation 0-1000, brightness 100-1000 in steps of 100.
 from __future__ import annotations
 
 import colorsys
+from dataclasses import dataclass
 
 from fairyctl import protocol
 
@@ -31,6 +32,38 @@ PRESET_MAX = 58
 def info_request() -> bytes:
     """Ask the light to describe itself (LED count, layout, DIY support)."""
     return protocol.frame(CMD_INFO)
+
+
+@dataclass(frozen=True)
+class DeviceInfo:
+    firmware: str
+    model: str
+    led_count: int
+    columns: int
+    rows: int
+    diy_type: int
+
+    def __str__(self) -> str:
+        return (
+            f"firmware  {self.firmware}\n"
+            f"model     {self.model}\n"
+            f"LEDs      {self.led_count} ({self.columns} columns x {self.rows} rows)\n"
+            f"DIY type  {self.diy_type}"
+        )
+
+
+def parse_info(payload: bytes) -> DeviceInfo:
+    """Decode the payload of the reply to info_request()."""
+    if len(payload) < 27:
+        raise ValueError(f"info reply too short ({len(payload)} bytes, need 27)")
+    return DeviceInfo(
+        firmware=payload[0:5].decode("ascii", "replace"),
+        model=payload[5:10].decode("ascii", "replace"),
+        led_count=int.from_bytes(payload[20:22], "big"),
+        columns=payload[22],
+        rows=payload[24],
+        diy_type=payload[26],
+    )
 
 
 def power(on: bool) -> bytes:

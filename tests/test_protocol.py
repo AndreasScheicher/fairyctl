@@ -96,3 +96,21 @@ def test_parse_countdown():
 
 def test_countdown_seconds_is_none_for_other_kinds():
     assert parse_notification(bytes.fromhex("aa 02 00 ac")).countdown_seconds is None
+
+
+INFO_REPLY = bytes.fromhex(
+    "aa 00 1f 34 2e 37 2e 32 32 35 30 32 35 00 00 00 00 00 00 00 00 00 00 "
+    "01 90 14 01 14 02 03 02 07 08 03 93"
+)
+
+
+def test_parse_info_reply():
+    note = parse_notification(INFO_REPLY)
+    assert note.kind is NotificationKind.INFO
+    assert note.checksum_ok
+    assert note.payload == INFO_REPLY[3:-1]
+
+
+@pytest.mark.parametrize("hex_text", ["", "aa 00", "aa 05 00 00 00", "00 01 02 03"])
+def test_payload_is_empty_for_malformed_frames(hex_text):
+    assert parse_notification(bytes.fromhex(hex_text)).payload == b""

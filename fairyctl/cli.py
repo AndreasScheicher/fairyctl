@@ -39,8 +39,13 @@ async def send(light: Light, packet: bytes) -> None:
     await light.send(packet)
 
 
-async def send_packets(address: str, *packets: bytes, wait: float = REPLY_WAIT) -> None:
-    async with connect(address) as light:
+async def send_packets(
+    address: str,
+    *packets: bytes,
+    wait: float = REPLY_WAIT,
+    on_notification: NotificationHandler = print_notification,
+) -> None:
+    async with connect(address, on_notification) as light:
         for packet in packets:
             await send(light, packet)
         await asyncio.sleep(wait)
@@ -72,8 +77,16 @@ async def cmd_scan(args: argparse.Namespace) -> None:
         print(f"{marker} {d.address}  {d.rssi:>4} dBm  {d.name or '?'}")
 
 
+def print_info(data: bytes) -> None:
+    """Print a notification, and decode it if it is the info reply."""
+    print_notification(data)
+    note = protocol.parse_notification(data)
+    if note.kind is protocol.NotificationKind.INFO:
+        print(hf.parse_info(note.payload))
+
+
 async def cmd_info(args: argparse.Namespace) -> None:
-    await send_packets(args.address, hf.info_request(), wait=INFO_WAIT)
+    await send_packets(args.address, hf.info_request(), wait=INFO_WAIT, on_notification=print_info)
 
 
 async def cmd_on(args: argparse.Namespace) -> None:

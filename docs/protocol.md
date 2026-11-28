@@ -132,16 +132,38 @@ checksum is valid.
 ✅ The light accepts only one connection at a time. While the phone app is
 connected it stops advertising, and `fairyctl` can't find it.
 
-## Info request ⚠️
+## Info request ✅
 
 ```
 AA 00 00 AA
 ```
 
-According to the hello_fairy_ble notes, this asks the light to describe itself.
-The reply includes the LED count, columns, rows and DIY type. A 20×20 curtain
-should report 400 LEDs, 20 × 20 and DIY type 3. `fairyctl info` sends it and
-prints the reply.
+This asks the light to describe itself. I found it in the hello_fairy_ble notes.
+My 20×20 curtain replies with command `00` and a 31-byte payload:
+
+```
+AA 00 1F 34 2E 37 2E 32 32 35 30 32 35 00 00 00 00 00 00 00 00 00 00
+         01 90 14 01 14 02 03 02 07 08 03 93
+```
+
+| Payload bytes | Value here         | Meaning                          |
+|---------------|--------------------|----------------------------------|
+| 0–4           | `"4.7.2"` (ASCII)  | firmware version 💭              |
+| 5–9           | `"25025"` (ASCII)  | model number 💭                  |
+| 10–19         | zeros              | unknown                          |
+| 20–21         | `01 90` = 400      | number of LEDs                   |
+| 22            | `14` = 20          | columns                          |
+| 23            | `01`               | unknown                          |
+| 24            | `14` = 20          | rows                             |
+| 25            | `02`               | unknown                          |
+| 26            | `03`               | DIY type (3 = per-pixel curtain) |
+| 27–30         | `02 07 08 03`      | unknown                          |
+
+💭 The ASCII text could be one string, `"4.7.225025"`. I split it into five
+characters each because the community saw model 25025 with firmware 4.6.0.
+
+The community has verified picture uploads only on this profile: 400 LEDs,
+20 × 20, DIY type 3. `fairyctl info` sends the request and decodes the reply.
 
 ## Open questions
 
