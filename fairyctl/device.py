@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from bleak import BleakClient, BleakScanner
+from bleak.exc import BleakError
+
+log = logging.getLogger(__name__)
 
 NotificationHandler = Callable[[bytes], None]
 
@@ -37,7 +43,13 @@ class Light:
         notify_char: str | None = None,
         on_notification: NotificationHandler | None = None,
         timeout: float = 10.0,
+        attempts: int = 3,
+        retry_delay: float = 1.5,
     ) -> None:
+        self._address = address
+        self._timeout = timeout
+        self._attempts = attempts
+        self._retry_delay = retry_delay
         self._client = BleakClient(address, timeout=timeout)
         self._write_char = write_char
         self._notify_char = notify_char
@@ -51,6 +63,22 @@ class Light:
         await self.disconnect()
 
     async def connect(self) -> None:
+        # Reconnecting right after a disconnect often fails (especially on Windows)
+        # while the light is still settling, so retry a few times with a short pause.
+        for attempt in range(1, self._attempts + 1):
+            try:
+                await self._connect_once()
+                return
+            except (BleakError, TimeoutError) as exc:
+                if attempt == self._attempts:
+                    raise
+                log.warning("connect attempt %d failed (%r), retrying", attempt, exc)
+                with contextlib.suppress(BleakError, OSError):
+                    await self._client.disconnect()
+                await asyncio.sleep(self._retry_delay)
+                self._client = BleakClient(self._address, timeout=self._timeout)
+
+    async def _connect_once(self) -> None:
         await self._client.connect()
         if self._notify_char and self._on_notification:
             await self._client.start_notify(self._notify_char, self._handle_notification)
