@@ -257,7 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("pattern", choices=sorted(patterns.ANIMATIONS))
     p.add_argument("-b", "--brightness", type=percent, default=100, help="percent (default: 100)")
     p.add_argument(
-        "-s", "--speed", type=percent, default=100, help="percent, lower is slower (default: 100)"
+        "-s", "--speed", type=percent, default=0, help="percent, lower is slower (default: 0)"
     )
     p.add_argument("-y", "--yes", action="store_true", help="send without asking")
 

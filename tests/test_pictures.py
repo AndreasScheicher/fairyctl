@@ -146,7 +146,7 @@ def test_picture_packets_rejects_bad_slot(slot):
 
 def test_animation_upload_matches_the_capture():
     first, second = solid((255, 0, 0)), solid((0, 0, 255))
-    packets = [packet for packet, _ in hf.animation_upload(first, second)]
+    packets = [packet for packet, _ in hf.animation_upload(first, second, speed=100)]
     captured = {  # documented by hello_fairy_ble from a capture of the official app
         "init": "aa d0 04 05 64 64 07 52",
         "slot1_begin": "aa d7 02 01 00 84",
@@ -206,3 +206,8 @@ def test_animation_speed_and_brightness_go_into_every_d0_packet():
 def test_animation_rejects_out_of_range(kwargs):
     with pytest.raises(ValueError):
         hf.animation_upload(solid((255, 0, 0)), solid((0, 0, 255)), **kwargs)
+
+
+def test_animation_defaults_to_the_slowest_speed():
+    packets = [p for p, _ in hf.animation_upload(solid((255, 0, 0)), solid((0, 0, 255)))]
+    assert all(p[5] == 0 for p in packets if p[1] == hf.CMD_DIY_MODE)

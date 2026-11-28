@@ -231,8 +231,8 @@ def picture_upload(
 #
 # The light stores two pictures and switches between them by itself. This follows
 # a capture of the official app, as documented by hello_fairy_ble. Values that are
-# not understood are kept exactly as captured. With the default brightness and
-# speed (100, as captured), the packets match the capture byte for byte.
+# not understood are kept exactly as captured. With brightness and speed at 100,
+# the packets match the capture byte for byte.
 
 CMD_DIY_SLOT = 0xD7
 CMD_DIY_ANIMATION_STYLE = 0xDC
@@ -262,11 +262,12 @@ def slot_marker(slot: int, mark: int) -> bytes:
 
 
 def animation_upload(
-    first: Grid, second: Grid, brightness: int = 100, speed: int = 100
+    first: Grid, second: Grid, brightness: int = 100, speed: int = 0
 ) -> list[tuple[bytes, float]]:
     """Every packet needed to play a two-picture animation, each with its pause after.
 
-    Lower speed should slow the switching down. The capture only shows speed 100.
+    Lower speed switches more slowly. The app captured 100, which is very fast;
+    0, the slowest, is a calmer default.
     """
 
     def mode(action: int) -> bytes:

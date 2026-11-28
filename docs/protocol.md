@@ -260,9 +260,10 @@ was physically confirmed on an earlier build. ✅ It works on my curtain
 - `D0` action `02` plays the animation.
 - The leading `05` and action `07` aren't understood, so they're kept exactly as captured.
 - Only two pictures are known to work, and no packet sets how long each one is shown.
-- ⚠️ At the captured speed (`64` = 100) the switching is very fast.
-  `fairyctl animation --speed` puts a lower value in all three `D0` packets.
-  I haven't tested whether that slows it down yet.
+- ✅ The third byte of the animation's `D0` packets sets the speed. At the
+  captured value (`64` = 100) the switching is very fast. Lower values are
+  slower, and 0 looks best on my curtain, so `fairyctl animation` uses 0 unless
+  you pass `--speed`.
 
 ## Open questions
 
