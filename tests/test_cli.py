@@ -141,7 +141,7 @@ def test_picture_is_not_sent_without_confirmation(capsys):
 
 def test_picture_sends_the_whole_upload(recording_light):
     assert cli.main(["picture", "rainbow", "--yes", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
-    expected = [packet for packet, _ in cli.hf.picture_upload(cli.patterns.rainbow())]
+    expected = [packet for packet, _ in cli.curtain.picture_upload(cli.patterns.rainbow())]
     assert recording_light.sent == expected
 
 
@@ -160,5 +160,5 @@ def test_animation_is_not_sent_without_confirmation(capsys):
 
 def test_animation_sends_the_whole_upload(recording_light):
     assert cli.main(["animation", "heartbeat", "--yes", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
-    expected = [packet for packet, _ in cli.hf.animation_upload(*cli.patterns.heartbeat())]
+    expected = [packet for packet, _ in cli.curtain.animation_upload(*cli.patterns.heartbeat())]
     assert recording_light.sent == expected

@@ -1,9 +1,10 @@
-"""DIY picture packets for 20x20 curtains, and the built-in test patterns."""
+"""Curtain picture and animation packets, and the built-in test patterns."""
 
 import pytest
 
 from fairyctl import patterns
 from fairyctl.drivers import hello_fairy as hf
+from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.protocol import checksum
 
 
@@ -14,22 +15,22 @@ def solid(rgb):
 @pytest.mark.parametrize(
     ("action", "effect", "brightness", "speed", "expected"),
     [
-        (0x03, hf.Effect.STILL, 100, 100, "aa d0 04 00 64 64 03 49"),
-        (0x00, hf.Effect.STILL, 100, 100, "aa d0 04 00 64 64 00 46"),
-        (0x04, hf.Effect.STILL, 100, 100, "aa d0 04 00 64 64 04 4a"),
-        (0x01, hf.Effect.STILL, 100, 100, "aa d0 04 00 64 64 01 47"),
-        (0x01, hf.Effect.BLINK, 100, 100, "aa d0 04 05 64 64 01 4c"),
-        (0x01, hf.Effect.STILL, 50, 20, "aa d0 04 00 32 14 01 c5"),
+        (0x03, curtain.Effect.STILL, 100, 100, "aa d0 04 00 64 64 03 49"),
+        (0x00, curtain.Effect.STILL, 100, 100, "aa d0 04 00 64 64 00 46"),
+        (0x04, curtain.Effect.STILL, 100, 100, "aa d0 04 00 64 64 04 4a"),
+        (0x01, curtain.Effect.STILL, 100, 100, "aa d0 04 00 64 64 01 47"),
+        (0x01, curtain.Effect.BLINK, 100, 100, "aa d0 04 05 64 64 01 4c"),
+        (0x01, curtain.Effect.STILL, 50, 20, "aa d0 04 00 32 14 01 c5"),
     ],
 )
 def test_diy_mode(action, effect, brightness, speed, expected):
-    assert hf.diy_mode(action, effect, brightness, speed) == bytes.fromhex(expected)
+    assert curtain.diy_mode(action, effect, brightness, speed) == bytes.fromhex(expected)
 
 
 @pytest.mark.parametrize("kwargs", [{"brightness": 101}, {"speed": -1}])
 def test_diy_mode_rejects_out_of_range(kwargs):
     with pytest.raises(ValueError):
-        hf.diy_mode(0x01, **kwargs)
+        curtain.diy_mode(0x01, **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -39,30 +40,30 @@ def test_diy_mode_rejects_out_of_range(kwargs):
         ((0, 255, 0), 60),
         ((0, 0, 255), 120),
         ((255, 0, 1), 180),  # hue 359.8 degrees: the top of the range, not 0
-        ((0, 0, 0), hf.PIXEL_OFF),
-        ((10, 0, 0), hf.PIXEL_OFF),  # too dark to show
-        ((255, 255, 255), hf.PIXEL_WHITE),
-        ((255, 240, 240), hf.PIXEL_WHITE),  # too pale for a hue
+        ((0, 0, 0), curtain.PIXEL_OFF),
+        ((10, 0, 0), curtain.PIXEL_OFF),  # too dark to show
+        ((255, 255, 255), curtain.PIXEL_WHITE),
+        ((255, 240, 240), curtain.PIXEL_WHITE),  # too pale for a hue
     ],
 )
 def test_pixel_byte(rgb, expected):
-    assert hf.pixel_byte(*rgb) == expected
+    assert curtain.pixel_byte(*rgb) == expected
 
 
 def test_pixel_byte_rejects_out_of_range():
     with pytest.raises(ValueError):
-        hf.pixel_byte(0, 256, 0)
+        curtain.pixel_byte(0, 256, 0)
 
 
 @pytest.mark.parametrize(
     ("x", "y", "expected"), [(0, 0, 0), (0, 19, 19), (1, 0, 20), (19, 19, 399)]
 )
 def test_pixel_index_is_column_by_column(x, y, expected):
-    assert hf.pixel_index(x, y) == expected
+    assert curtain.pixel_index(x, y) == expected
 
 
 def test_picture_packets_sizes_and_framing():
-    packets = hf.picture_packets(solid((255, 0, 0)))
+    packets = curtain.picture_packets(solid((255, 0, 0)))
     assert [len(p) for p in packets] == [242] * 5 + [20]
     for packet in packets:
         assert packet[:2] == bytes([0xAA, 0xDA])
@@ -72,7 +73,7 @@ def test_picture_packets_sizes_and_framing():
 
 
 def test_picture_packets_cover_every_pixel_once():
-    packets = hf.picture_packets(solid((0, 0, 255)))
+    packets = curtain.picture_packets(solid((0, 0, 255)))
     seen = []
     for packet in packets:
         entries = packet[4:-1]
@@ -86,26 +87,28 @@ def test_picture_packets_cover_every_pixel_once():
 def test_picture_packets_place_pixels_by_column():
     grid = solid((0, 0, 0))
     grid[0][1] = (255, 0, 0)  # x=1, y=0: index 20
-    first = hf.picture_packets(grid)[0]
-    assert first[4 : 4 + 3] == bytes([0x00, 0x00, hf.PIXEL_OFF])  # index 0
+    first = curtain.picture_packets(grid)[0]
+    assert first[4 : 4 + 3] == bytes([0x00, 0x00, curtain.PIXEL_OFF])  # index 0
     assert first[4 + 20 * 3 : 4 + 21 * 3] == bytes([0x00, 20, 0])  # index 20, red
 
 
 @pytest.mark.parametrize("grid", [solid((0, 0, 0))[:19], [row[:19] for row in solid((0, 0, 0))]])
 def test_picture_packets_rejects_wrong_size(grid):
     with pytest.raises(ValueError):
-        hf.picture_packets(grid)
+        curtain.picture_packets(grid)
 
 
 def test_picture_upload_order():
-    steps = hf.picture_upload(solid((255, 0, 0)), hf.Effect.BREATHE, 80, 30)
+    steps = curtain.picture_upload(solid((255, 0, 0)), curtain.Effect.BREATHE, 80, 30)
     packets = [packet for packet, _ in steps]
     assert packets[0] == hf.power(True)
-    assert packets[1] == hf.diy_mode(hf.DIY_ACTION_PREPARE, hf.Effect.BREATHE, 80, 30)
-    assert packets[2] == hf.diy_mode(hf.DIY_ACTION_BEGIN, hf.Effect.BREATHE, 80, 30)
-    assert packets[3:9] == hf.picture_packets(solid((255, 0, 0)))
-    assert packets[9] == hf.diy_mode(hf.DIY_ACTION_END, hf.Effect.BREATHE, 80, 30)
-    assert packets[10] == hf.diy_mode(hf.DIY_ACTION_SHOW, hf.Effect.BREATHE, 80, 30)
+    assert packets[1] == curtain.diy_mode(
+        curtain.DIY_ACTION_PREPARE, curtain.Effect.BREATHE, 80, 30
+    )
+    assert packets[2] == curtain.diy_mode(curtain.DIY_ACTION_BEGIN, curtain.Effect.BREATHE, 80, 30)
+    assert packets[3:9] == curtain.picture_packets(solid((255, 0, 0)))
+    assert packets[9] == curtain.diy_mode(curtain.DIY_ACTION_END, curtain.Effect.BREATHE, 80, 30)
+    assert packets[10] == curtain.diy_mode(curtain.DIY_ACTION_SHOW, curtain.Effect.BREATHE, 80, 30)
     assert len(steps) == 11
     assert 3 < sum(pause for _, pause in steps) < 4
 
@@ -115,7 +118,7 @@ def test_patterns_are_20_by_20(name):
     grid = patterns.PATTERNS[name]()
     assert len(grid) == 20
     assert all(len(row) == 20 for row in grid)
-    hf.picture_packets(grid)  # encodes without errors
+    curtain.picture_packets(grid)  # encodes without errors
 
 
 def test_orientation_corners():
@@ -134,19 +137,19 @@ def test_rainbow_starts_red_on_the_left():
 
 
 def test_picture_packets_carry_the_slot_number():
-    assert all(p[3] == 0x01 for p in hf.picture_packets(solid((255, 0, 0))))
-    assert all(p[3] == 0x02 for p in hf.picture_packets(solid((255, 0, 0)), slot=2))
+    assert all(p[3] == 0x01 for p in curtain.picture_packets(solid((255, 0, 0))))
+    assert all(p[3] == 0x02 for p in curtain.picture_packets(solid((255, 0, 0)), slot=2))
 
 
 @pytest.mark.parametrize("slot", [0, 3])
 def test_picture_packets_rejects_bad_slot(slot):
     with pytest.raises(ValueError):
-        hf.picture_packets(solid((255, 0, 0)), slot=slot)
+        curtain.picture_packets(solid((255, 0, 0)), slot=slot)
 
 
 def test_animation_upload_matches_the_capture():
     first, second = solid((255, 0, 0)), solid((0, 0, 255))
-    packets = [packet for packet, _ in hf.animation_upload(first, second, speed=100)]
+    packets = [packet for packet, _ in curtain.animation_upload(first, second, speed=100)]
     captured = {  # documented by hello_fairy_ble from a capture of the official app
         "init": "aa d0 04 05 64 64 07 52",
         "slot1_begin": "aa d7 02 01 00 84",
@@ -162,10 +165,10 @@ def test_animation_upload_matches_the_capture():
         bytes.fromhex(captured["init"]),
         bytes.fromhex(captured["slot1_begin"]),
         bytes.fromhex(captured["upload"]),
-        *hf.picture_packets(first, slot=1),
+        *curtain.picture_packets(first, slot=1),
         bytes.fromhex(captured["slot1_end"]),
         bytes.fromhex(captured["slot2_begin"]),
-        *hf.picture_packets(second, slot=2),
+        *curtain.picture_packets(second, slot=2),
         bytes.fromhex(captured["slot2_end"]),
         bytes.fromhex(captured["play"]),
         bytes.fromhex(captured["style"]),
@@ -177,7 +180,7 @@ def test_animation_upload_matches_the_capture():
 def test_animations_have_two_different_frames(name):
     first, second = patterns.ANIMATIONS[name]()
     assert first != second
-    hf.animation_upload(first, second)  # encodes without errors
+    curtain.animation_upload(first, second)  # encodes without errors
 
 
 def test_from_text_rejects_wrong_size():
@@ -192,8 +195,10 @@ def test_hearts_are_symmetric():
 
 def test_animation_speed_and_brightness_go_into_every_d0_packet():
     first, second = solid((255, 0, 0)), solid((0, 0, 255))
-    packets = [packet for packet, _ in hf.animation_upload(first, second, brightness=60, speed=20)]
-    d0 = [p for p in packets if p[1] == hf.CMD_DIY_MODE]
+    packets = [
+        packet for packet, _ in curtain.animation_upload(first, second, brightness=60, speed=20)
+    ]
+    d0 = [p for p in packets if p[1] == curtain.CMD_DIY_MODE]
     assert [p[3:7] for p in d0] == [
         bytes([0x05, 60, 20, 0x07]),
         bytes([0x05, 60, 20, 0x00]),
@@ -205,9 +210,9 @@ def test_animation_speed_and_brightness_go_into_every_d0_packet():
 @pytest.mark.parametrize("kwargs", [{"speed": 101}, {"brightness": -1}])
 def test_animation_rejects_out_of_range(kwargs):
     with pytest.raises(ValueError):
-        hf.animation_upload(solid((255, 0, 0)), solid((0, 0, 255)), **kwargs)
+        curtain.animation_upload(solid((255, 0, 0)), solid((0, 0, 255)), **kwargs)
 
 
 def test_animation_defaults_to_the_slowest_speed():
-    packets = [p for p, _ in hf.animation_upload(solid((255, 0, 0)), solid((0, 0, 255)))]
-    assert all(p[5] == 0 for p in packets if p[1] == hf.CMD_DIY_MODE)
+    packets = [p for p, _ in curtain.animation_upload(solid((255, 0, 0)), solid((0, 0, 255)))]
+    assert all(p[5] == 0 for p in packets if p[1] == curtain.CMD_DIY_MODE)

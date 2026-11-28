@@ -5,7 +5,7 @@ from __future__ import annotations
 import colorsys
 from collections.abc import Callable
 
-from fairyctl.drivers.hello_fairy import CURTAIN_COLUMNS, CURTAIN_ROWS, RGB
+from fairyctl.drivers.hello_fairy_curtain import CURTAIN_COLUMNS, CURTAIN_ROWS, RGB
 
 OFF: RGB = (0, 0, 0)
 RED: RGB = (255, 0, 0)

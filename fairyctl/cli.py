@@ -14,6 +14,7 @@ from bleak.exc import BleakDeviceNotFoundError, BleakError
 from fairyctl import patterns, protocol
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
+from fairyctl.drivers import hello_fairy_curtain as curtain
 
 ADDRESS_ENV = "FAIRYCTL_ADDRESS"
 REPLY_WAIT = 0.5  # seconds to wait for ACKs before disconnecting
@@ -134,14 +135,14 @@ async def cmd_demo(args: argparse.Namespace) -> None:
 
 async def cmd_picture(args: argparse.Namespace) -> None:
     grid = patterns.PATTERNS[args.pattern]()
-    effect = hf.Effect[args.effect.upper()]
-    steps = hf.picture_upload(grid, effect, args.brightness, args.speed)
+    effect = curtain.Effect[args.effect.upper()]
+    steps = curtain.picture_upload(grid, effect, args.brightness, args.speed)
     await upload(args, steps, f"picture '{args.pattern}'")
 
 
 async def cmd_animation(args: argparse.Namespace) -> None:
     first, second = patterns.ANIMATIONS[args.pattern]()
-    steps = hf.animation_upload(first, second, args.brightness, args.speed)
+    steps = curtain.animation_upload(first, second, args.brightness, args.speed)
     await upload(args, steps, f"animation '{args.pattern}'")
 
 
@@ -153,9 +154,9 @@ async def upload(args: argparse.Namespace, steps: list[tuple[bytes, float]], wha
         print("Not sent.")
         return
     async with connect(args.address) as light:
-        if light.mtu_size < hf.MIN_MTU:
+        if light.mtu_size < curtain.MIN_MTU:
             print(
-                f"Bluetooth MTU is {light.mtu_size}, but picture packets need {hf.MIN_MTU}. "
+                f"Bluetooth MTU is {light.mtu_size}, but picture packets need {curtain.MIN_MTU}. "
                 "Nothing was sent.",
                 file=sys.stderr,
             )
@@ -241,7 +242,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "-e",
         "--effect",
-        choices=[effect.name.lower() for effect in hf.Effect],
+        choices=[effect.name.lower() for effect in curtain.Effect],
         default="still",
         metavar="EFFECT",
         help="still (default), up, down, left, right, blink, breathe, "

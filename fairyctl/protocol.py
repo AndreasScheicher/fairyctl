@@ -29,6 +29,12 @@ def frame(command: int, payload: bytes = b"") -> bytes:
     return body + bytes([checksum(body)])
 
 
+def check_range(name: str, value: int, low: int, high: int) -> None:
+    """Raise ValueError unless low <= value <= high. Used before packing values."""
+    if not low <= value <= high:
+        raise ValueError(f"{name} must be between {low} and {high}, got {value}")
+
+
 def u16be(value: int) -> bytes:
     """Encode an unsigned 16-bit integer, big-endian."""
     return value.to_bytes(2, "big")
