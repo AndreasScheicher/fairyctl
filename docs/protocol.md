@@ -102,7 +102,7 @@ Presets I've identified so far:
 💭 The ACK seems to be an empty frame (`AA <command> 00 <checksum>`) that echoes
 the command byte of the packet it acknowledges.
 
-### Command `04`: a countdown?
+### Command `04`: power countdown
 
 ✅ While connected (without the phone app), my light keeps sending packets like these:
 
@@ -115,9 +115,15 @@ AA 04 04 00 00 15 81 48    payload 0x00001581 = 5505
 They fit the frame (command `04`, 4-byte payload, valid checksum), and the payload
 goes down by 5 with every packet.
 
-💭 If one arrives every 5 seconds, this is a countdown in seconds (5515 s is about
-92 minutes), perhaps the light's built-in timer. `fairyctl listen` timestamps each
-line, so the interval can be measured.
+⚠️ The community notes for the
+[hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble/blob/main/PROTOCOL.md)
+Home Assistant integration describe `04` as a power countdown. You *write* it with
+4 bytes of seconds and the power state to switch to when it runs out, and `0`
+cancels it. That fits a timer counting down from 5515 s (about 92 minutes). The
+notifications I receive, though, carry only 4 bytes, with no target power byte.
+
+💭 So the light probably reports a running timer about every 5 seconds.
+`fairyctl listen` timestamps each line, so the interval can be measured.
 
 `fairyctl listen` prints every notification with its type and whether the
 checksum is valid.
@@ -128,6 +134,6 @@ connected it stops advertising, and `fairyctl` can't find it.
 ## Open questions
 
 - What do the status packets contain (power, mode, colour)? I haven't seen an `AA 01` yet.
-- What is the `04` countdown, and what happens when it reaches zero?
+- Who set the `04` countdown, and what happens when it reaches zero?
 - What do presets 2–58 look like, and are they the same on every Hello Fairy model?
 - Are there commands for speed, timers or music mode?
