@@ -1,6 +1,7 @@
 """CLI tests that never open a Bluetooth connection."""
 
 import pytest
+from bleak.exc import BleakDeviceNotFoundError
 
 from fairyctl import cli
 
@@ -59,6 +60,7 @@ def test_percent_options_are_range_checked(capsys):
     ("error", "expected"),
     [
         (TimeoutError(), "timed out connecting"),
+        (BleakDeviceNotFoundError("AA:BB:CC:DD:EE:FF"), "phone app is connected"),
         (OSError(), "OSError"),
         (LookupError("no such characteristic"), "LookupError: no such characteristic"),
     ],
@@ -77,3 +79,10 @@ def test_bluetooth_errors_are_never_blank(monkeypatch, capsys, error, expected):
     monkeypatch.setattr(cli, "Light", BrokenLight)
     assert cli.main(["off", "-a", "AA:BB:CC:DD:EE:FF"]) == 1
     assert expected in capsys.readouterr().err
+
+
+def test_timed_printer_shows_elapsed_seconds(capsys):
+    times = iter([100.0, 105.0])
+    handler = cli.timed_printer(clock=lambda: next(times))
+    handler(bytes.fromhex("aa 04 04 00 00 15 8b 52"))
+    assert capsys.readouterr().out == "    5.0s <- unknown aa 04 04 00 00 15 8b 52\n"

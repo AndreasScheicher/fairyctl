@@ -6,12 +6,13 @@ import argparse
 import asyncio
 import os
 import sys
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 
-from bleak.exc import BleakError
+from bleak.exc import BleakDeviceNotFoundError, BleakError
 
 from fairyctl import protocol
-from fairyctl.device import Light, scan
+from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 
 ADDRESS_ENV = "FAIRYCTL_ADDRESS"
@@ -22,8 +23,18 @@ def print_notification(data: bytes) -> None:
     print(f"<- {protocol.parse_notification(data)}")
 
 
-def connect(address: str) -> Light:
-    return Light(address, hf.WRITE_CHAR, hf.NOTIFY_CHAR, on_notification=print_notification)
+def timed_printer(clock: Callable[[], float] = time.monotonic) -> NotificationHandler:
+    """A notification handler that prefixes each line with seconds since it was created."""
+    start = clock()
+
+    def handler(data: bytes) -> None:
+        print(f"{clock() - start:7.1f}s <- {protocol.parse_notification(data)}")
+
+    return handler
+
+
+def connect(address: str, on_notification: NotificationHandler = print_notification) -> Light:
+    return Light(address, hf.WRITE_CHAR, hf.NOTIFY_CHAR, on_notification=on_notification)
 
 
 async def send(light: Light, packet: bytes) -> None:
@@ -103,7 +114,7 @@ async def cmd_demo(args: argparse.Namespace) -> None:
 
 
 async def cmd_listen(args: argparse.Namespace) -> None:
-    async with connect(args.address):
+    async with connect(args.address, timed_printer()):
         print("Listening for notifications, Ctrl+C to stop.")
         if args.seconds:
             await asyncio.sleep(args.seconds)
@@ -205,5 +216,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 def describe_error(exc: BaseException) -> str:
     if isinstance(exc, TimeoutError):
         return "timed out connecting. Is the light on, in range, and not connected to the app?"
+    if isinstance(exc, BleakDeviceNotFoundError):
+        return (
+            "light not found. It stops advertising while the phone app is connected, "
+            "so close the app or turn off the phone's Bluetooth."
+        )
     message = str(exc)
     return f"{type(exc).__name__}: {message}" if message else type(exc).__name__
