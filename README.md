@@ -29,11 +29,15 @@ Find your light. Devices with "fairy" in their name are marked `*`:
 fairyctl scan
 ```
 
-Save its address so you don't have to pass `--address` every time:
+Save its address in `~/.config/fairyctl/config.toml` so you don't have to pass
+`--address` every time:
 
-```sh
-export FAIRYCTL_ADDRESS=AA:BB:CC:DD:EE:FF        # PowerShell: $env:FAIRYCTL_ADDRESS = "..."
+```toml
+address = "AA:BB:CC:DD:EE:FF"
 ```
+
+The `FAIRYCTL_ADDRESS` environment variable works too, and takes priority over
+the file. `FAIRYCTL_CONFIG` points fairyctl at a different config file.
 
 Then:
 
@@ -61,14 +65,18 @@ Run `fairyctl <command> --help` for all options.
 ```python
 import asyncio
 
+from fairyctl import display, patterns
 from fairyctl.device import Light
 from fairyctl.drivers import hello_fairy as hf
 
 
 async def main():
-    async with Light("AA:BB:CC:DD:EE:FF", hf.WRITE_CHAR) as light:
-        await light.send(hf.power(True))
+    async with Light("AA:BB:CC:DD:EE:FF", hf.WRITE_CHAR, hf.NOTIFY_CHAR) as light:
         await light.send(hf.color(hue=30, saturation=600, brightness=800))
+
+        # Curtain lights: a picture is grid[y][x] of (r, g, b), 20x20.
+        await display.show_picture(light, patterns.rainbow())
+        await display.play_animation(light, *patterns.heartbeat())
 
 
 asyncio.run(main())
@@ -80,8 +88,12 @@ asyncio.run(main())
 fairyctl/
   protocol.py              framing, checksums, notification parsing (no Bluetooth)
   device.py                scanning and connections via bleak
-  drivers/hello_fairy.py   Hello Fairy UUIDs and packet builders
+  drivers/
+    hello_fairy.py         UUIDs, power, colour, presets, info request
+    hello_fairy_curtain.py curtain pictures and animations (DIY mode)
+  display.py               show pictures and animations on a connected curtain
   patterns.py              test pictures and animations for 20x20 curtains
+  config.py                reads ~/.config/fairyctl/config.toml
   cli.py                   the fairyctl command
 scenes/                    lighting scenes (planned)
 tests/                     pytest suite, runs without hardware

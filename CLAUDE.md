@@ -16,9 +16,16 @@ good docs, and avoid over-engineering.
 
 - `fairyctl/protocol.py`: pure framing, checksum, hex helpers and notification parsing.
   **No Bluetooth imports.** Everything here must be testable without hardware.
-- `fairyctl/drivers/hello_fairy.py`: brand-specific UUIDs, packet builders and value ranges.
-  Code for any other brand of light goes in its own driver module.
-- `fairyctl/device.py`: bleak scanning and connection. Knows nothing about packet contents.
+- `fairyctl/drivers/hello_fairy.py`: brand-specific UUIDs, packet builders and value ranges
+  for any Hello Fairy light. Code for any other brand goes in its own driver module.
+- `fairyctl/drivers/hello_fairy_curtain.py`: curtain-only DIY pictures and animations,
+  pure packet building plus the upload sequences with their pauses.
+- `fairyctl/device.py`: bleak scanning and connection (`Light`, with `on_send`,
+  `on_notification` and `send_steps`). Knows nothing about packet contents.
+- `fairyctl/display.py`: async `show_picture` / `play_animation` on a connected `Light`,
+  with the MTU check. Scripts (weather, tram, text) should build on this.
+- `fairyctl/config.py`: reads `~/.config/fairyctl/config.toml` (`FAIRYCTL_CONFIG`
+  overrides the path). Address order: `--address`, `FAIRYCTL_ADDRESS`, config file.
 - `fairyctl/patterns.py`: built-in 20x20 test pictures and two-frame animations, as
   `grid[y][x]` of RGB tuples.
 - `fairyctl/cli.py`: argparse CLI with the commands scan, info, on, off, color, rgb, preset,
@@ -61,7 +68,6 @@ CI (`.github/workflows/ci.yml`) runs ruff and pytest on Python 3.11 (oldest supp
 
 - Personal project, separate from the owner's employer. Never add anything work-related.
 - Config and secrets live outside the repo in `~/.config/fairyctl/`. Never commit them.
-  For now the light address comes from `--address` or `FAIRYCTL_ADDRESS`.
 - Commits use the GitHub noreply address
   `56432089+AndreasScheicher@users.noreply.github.com` (set in the repo-local git config).
   Before committing, check `git config user.email` and stop if it is anything else.
