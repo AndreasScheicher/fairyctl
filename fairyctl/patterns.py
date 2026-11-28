@@ -34,6 +34,75 @@ def orientation() -> list[list[RGB]]:
     return grid
 
 
+def from_text(rows: list[str], colour: RGB) -> list[list[RGB]]:
+    """A picture drawn as text: '#' is lit in `colour`, anything else is off."""
+    if len(rows) != CURTAIN_ROWS or any(len(row) != CURTAIN_COLUMNS for row in rows):
+        raise ValueError(f"text picture must be {CURTAIN_COLUMNS}x{CURTAIN_ROWS} characters")
+    return [[colour if char == "#" else OFF for char in row] for row in rows]
+
+
+BIG_HEART = [
+    "....................",
+    "....................",
+    "....................",
+    "....####....####....",
+    "...######..######...",
+    "..################..",
+    "..################..",
+    "..################..",
+    "...##############...",
+    "....############....",
+    ".....##########.....",
+    "......########......",
+    ".......######.......",
+    "........####........",
+    ".........##.........",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+]
+
+SMALL_HEART = [
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "......##....##......",
+    ".....####..####.....",
+    ".....##########.....",
+    ".....##########.....",
+    "......########......",
+    ".......######.......",
+    "........####........",
+    ".........##.........",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+]
+
+
+def heartbeat() -> tuple[list[list[RGB]], list[list[RGB]]]:
+    """A red heart that grows and shrinks."""
+    return from_text(BIG_HEART, RED), from_text(SMALL_HEART, RED)
+
+
+def checker() -> tuple[list[list[RGB]], list[list[RGB]]]:
+    """A red and blue checkerboard whose squares swap colours."""
+    first = [
+        [RED if (x // 2 + y // 2) % 2 == 0 else BLUE for x in range(CURTAIN_COLUMNS)]
+        for y in range(CURTAIN_ROWS)
+    ]
+    second = [[BLUE if rgb == RED else RED for rgb in row] for row in first]
+    return first, second
+
+
 def _hue(degrees: float) -> RGB:
     r, g, b = colorsys.hsv_to_rgb(degrees / 360, 1.0, 1.0)
     return round(r * 255), round(g * 255), round(b * 255)
@@ -42,4 +111,9 @@ def _hue(degrees: float) -> RGB:
 PATTERNS: dict[str, Callable[[], list[list[RGB]]]] = {
     "orientation": orientation,
     "rainbow": rainbow,
+}
+
+ANIMATIONS: dict[str, Callable[[], tuple[list[list[RGB]], list[list[RGB]]]]] = {
+    "checker": checker,
+    "heartbeat": heartbeat,
 }

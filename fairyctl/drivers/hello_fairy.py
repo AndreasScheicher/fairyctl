@@ -131,6 +131,7 @@ PIXEL_OFF = 0xFE
 PIXEL_WHITE = 0xFF
 PIXEL_HUE_MAX = 180  # one step per 2 degrees of hue
 PIXELS_PER_PACKET = 79
+ANIMATION_SLOTS = 2  # picture slots: 1 for a still picture, 1 and 2 for an animation
 MIN_MTU = 245  # the largest pixel packet is 242 bytes, plus 3 bytes of ATT header
 
 RGB = tuple[int, int, int]
@@ -182,8 +183,12 @@ def pixel_index(x: int, y: int, rows: int = CURTAIN_ROWS) -> int:
     return x * rows + y
 
 
-def picture_packets(grid: Grid) -> list[bytes]:
-    """The pixel data packets for a 20x20 picture: five of 79 pixels, then one of 5."""
+def picture_packets(grid: Grid, slot: int = 1) -> list[bytes]:
+    """The pixel data packets for a 20x20 picture: five of 79 pixels, then one of 5.
+
+    A still picture goes in slot 1; an animation uses slots 1 and 2.
+    """
+    _check_range("slot", slot, 1, ANIMATION_SLOTS)
     if len(grid) != CURTAIN_ROWS or any(len(row) != CURTAIN_COLUMNS for row in grid):
         raise ValueError(f"picture must be {CURTAIN_COLUMNS}x{CURTAIN_ROWS} pixels")
     pixels = [PIXEL_OFF] * (CURTAIN_COLUMNS * CURTAIN_ROWS)
@@ -195,7 +200,7 @@ def picture_packets(grid: Grid) -> list[bytes]:
     for start in range(0, len(pixels), PIXELS_PER_PACKET):
         indexes = range(start, min(start + PIXELS_PER_PACKET, len(pixels)))
         entries = b"".join(protocol.u16be(i) + bytes([pixels[i]]) for i in indexes)
-        packets.append(protocol.frame(CMD_DIY_DATA, b"\x01" + entries))
+        packets.append(protocol.frame(CMD_DIY_DATA, bytes([slot]) + entries))
     return packets
 
 
@@ -220,6 +225,50 @@ def picture_upload(
         (mode(DIY_ACTION_END), 0.05),
         (mode(DIY_ACTION_SHOW), 0.25),
     ]
+
+
+# Two-picture animations (experimental) --------------------------------------------
+#
+# The light stores two pictures and switches between them by itself. This copies
+# a capture of the official app byte for byte, as documented by hello_fairy_ble.
+# Several values are not understood, so they are kept exactly as captured.
+
+CMD_DIY_SLOT = 0xD7
+CMD_DIY_ANIMATION_STYLE = 0xDC
+
+SLOT_BEGIN = 0x00
+SLOT_END = 0x02
+# Captured D0 payloads for the animation, as [settings, brightness, speed, action].
+# The meaning of 0x05 and of action 0x07 is unknown.
+ANIMATION_INIT = bytes([0x05, 100, 100, 0x07])
+ANIMATION_UPLOAD = bytes([0x05, 100, 100, 0x00])
+ANIMATION_PLAY = bytes([0x05, 100, 100, 0x02])
+ANIMATION_STYLE_CAPTURED = 0x00  # documented elsewhere as "blink"
+
+
+def slot_marker(slot: int, mark: int) -> bytes:
+    """Marks the beginning or end of a slot's pixel data."""
+    _check_range("slot", slot, 1, ANIMATION_SLOTS)
+    return protocol.frame(CMD_DIY_SLOT, bytes([slot, mark]))
+
+
+def animation_upload(first: Grid, second: Grid) -> list[tuple[bytes, float]]:
+    """Every packet needed to play a two-picture animation, each with its pause after."""
+    sequence: list[tuple[bytes, float]] = [
+        (power(True), 0.1),
+        (protocol.frame(CMD_DIY_MODE, ANIMATION_INIT), 0.025),
+    ]
+    for slot, grid in ((1, first), (2, second)):
+        sequence.append((slot_marker(slot, SLOT_BEGIN), 0.025))
+        if slot == 1:
+            sequence.append((protocol.frame(CMD_DIY_MODE, ANIMATION_UPLOAD), 0.25))
+        sequence += [(packet, 0.3) for packet in picture_packets(grid, slot)]
+        sequence.append((slot_marker(slot, SLOT_END), 0.025))
+    sequence += [
+        (protocol.frame(CMD_DIY_MODE, ANIMATION_PLAY), 0.025),
+        (protocol.frame(CMD_DIY_ANIMATION_STYLE, bytes([ANIMATION_STYLE_CAPTURED])), 0.2),
+    ]
+    return sequence
 
 
 def _check_range(name: str, value: int, low: int, high: int) -> None:

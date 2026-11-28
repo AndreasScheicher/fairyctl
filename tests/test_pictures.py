@@ -131,3 +131,60 @@ def test_rainbow_starts_red_on_the_left():
     assert grid[0][0] == (255, 0, 0)
     assert grid[0][0] == grid[19][0]
     assert grid[0][1] != grid[0][0]
+
+
+def test_picture_packets_carry_the_slot_number():
+    assert all(p[3] == 0x01 for p in hf.picture_packets(solid((255, 0, 0))))
+    assert all(p[3] == 0x02 for p in hf.picture_packets(solid((255, 0, 0)), slot=2))
+
+
+@pytest.mark.parametrize("slot", [0, 3])
+def test_picture_packets_rejects_bad_slot(slot):
+    with pytest.raises(ValueError):
+        hf.picture_packets(solid((255, 0, 0)), slot=slot)
+
+
+def test_animation_upload_matches_the_capture():
+    first, second = solid((255, 0, 0)), solid((0, 0, 255))
+    packets = [packet for packet, _ in hf.animation_upload(first, second)]
+    captured = {  # documented by hello_fairy_ble from a capture of the official app
+        "init": "aa d0 04 05 64 64 07 52",
+        "slot1_begin": "aa d7 02 01 00 84",
+        "upload": "aa d0 04 05 64 64 00 4b",
+        "slot1_end": "aa d7 02 01 02 86",
+        "slot2_begin": "aa d7 02 02 00 85",
+        "slot2_end": "aa d7 02 02 02 87",
+        "play": "aa d0 04 05 64 64 02 4d",
+        "style": "aa dc 01 00 87",
+    }
+    expected = [
+        hf.power(True),
+        bytes.fromhex(captured["init"]),
+        bytes.fromhex(captured["slot1_begin"]),
+        bytes.fromhex(captured["upload"]),
+        *hf.picture_packets(first, slot=1),
+        bytes.fromhex(captured["slot1_end"]),
+        bytes.fromhex(captured["slot2_begin"]),
+        *hf.picture_packets(second, slot=2),
+        bytes.fromhex(captured["slot2_end"]),
+        bytes.fromhex(captured["play"]),
+        bytes.fromhex(captured["style"]),
+    ]
+    assert packets == expected
+
+
+@pytest.mark.parametrize("name", sorted(patterns.ANIMATIONS))
+def test_animations_have_two_different_frames(name):
+    first, second = patterns.ANIMATIONS[name]()
+    assert first != second
+    hf.animation_upload(first, second)  # encodes without errors
+
+
+def test_from_text_rejects_wrong_size():
+    with pytest.raises(ValueError):
+        patterns.from_text(["#" * 20] * 19, patterns.RED)
+
+
+def test_hearts_are_symmetric():
+    for rows in (patterns.BIG_HEART, patterns.SMALL_HEART):
+        assert all(row == row[::-1] for row in rows)
