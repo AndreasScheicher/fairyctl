@@ -1,0 +1,202 @@
+"""Command-line interface. Run `fairyctl --help` or `python -m fairyctl --help`."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import sys
+from collections.abc import Sequence
+
+from bleak.exc import BleakError
+
+from fairyctl import protocol
+from fairyctl.device import Light, scan
+from fairyctl.drivers import hello_fairy as hf
+
+ADDRESS_ENV = "FAIRYCTL_ADDRESS"
+REPLY_WAIT = 0.5  # seconds to wait for ACKs before disconnecting
+
+
+def print_notification(data: bytes) -> None:
+    print(f"<- {protocol.parse_notification(data)}")
+
+
+def connect(address: str) -> Light:
+    return Light(address, hf.WRITE_CHAR, hf.NOTIFY_CHAR, on_notification=print_notification)
+
+
+async def send(light: Light, packet: bytes) -> None:
+    print(f"-> {protocol.to_hex(packet)}")
+    await light.send(packet)
+
+
+async def send_packets(address: str, *packets: bytes) -> None:
+    async with connect(address) as light:
+        for packet in packets:
+            await send(light, packet)
+        await asyncio.sleep(REPLY_WAIT)
+
+
+def percent(text: str) -> int:
+    """argparse type for a whole number from 0 to 100."""
+    value = int(text)
+    if not 0 <= value <= 100:
+        raise argparse.ArgumentTypeError(f"must be between 0 and 100, got {value}")
+    return value
+
+
+def percent_to_brightness(percent: int) -> int:
+    """Map 0-100 % to the light's 100-1000 scale (rounded, never fully off)."""
+    return hf.snap_brightness(percent * 10)
+
+
+# Commands --------------------------------------------------------------------
+
+
+async def cmd_scan(args: argparse.Namespace) -> None:
+    devices = await scan(args.timeout)
+    shown = [d for d in devices if args.all or d.name]
+    if not shown:
+        print("No devices found.")
+    for d in shown:
+        marker = "*" if d.name and "fairy" in d.name.lower() else " "
+        print(f"{marker} {d.address}  {d.rssi:>4} dBm  {d.name or '?'}")
+
+
+async def cmd_on(args: argparse.Namespace) -> None:
+    await send_packets(args.address, hf.power(True))
+
+
+async def cmd_off(args: argparse.Namespace) -> None:
+    await send_packets(args.address, hf.power(False))
+
+
+async def cmd_color(args: argparse.Namespace) -> None:
+    packet = hf.color(args.hue, args.saturation * 10, percent_to_brightness(args.brightness))
+    await send_packets(args.address, packet)
+
+
+async def cmd_rgb(args: argparse.Namespace) -> None:
+    hue, saturation, brightness = hf.rgb_to_hsb(args.red, args.green, args.blue)
+    if args.brightness is not None:
+        brightness = percent_to_brightness(args.brightness)
+    await send_packets(args.address, hf.color(hue, saturation, brightness))
+
+
+async def cmd_preset(args: argparse.Namespace) -> None:
+    await send_packets(args.address, hf.preset(args.number, percent_to_brightness(args.brightness)))
+
+
+async def cmd_demo(args: argparse.Namespace) -> None:
+    async with connect(args.address) as light:
+        await send(light, hf.power(True))
+        for hue in range(0, 360, 30):
+            await asyncio.sleep(args.interval)
+            await send(light, hf.color(hue))
+        for brightness in range(hf.BRIGHTNESS_MAX, 0, -hf.BRIGHTNESS_STEP * 3):
+            await asyncio.sleep(args.interval)
+            await send(light, hf.color(30, 600, brightness))
+        await asyncio.sleep(args.interval)
+        await send(light, hf.color(30, 600, hf.BRIGHTNESS_MAX))
+        await asyncio.sleep(REPLY_WAIT)
+
+
+async def cmd_listen(args: argparse.Namespace) -> None:
+    async with connect(args.address):
+        print("Listening for notifications, Ctrl+C to stop.")
+        if args.seconds:
+            await asyncio.sleep(args.seconds)
+        else:
+            await asyncio.Event().wait()
+
+
+async def cmd_raw(args: argparse.Namespace) -> None:
+    packet = protocol.from_hex(" ".join(args.hex))
+    if args.checksum:
+        packet += bytes([protocol.checksum(packet)])
+    if not args.yes and not confirm(f"Send {protocol.to_hex(packet)} to {args.address}?"):
+        print("Not sent.")
+        return
+    await send_packets(args.address, packet)
+
+
+def confirm(question: str) -> bool:
+    if not sys.stdin.isatty():
+        print("Refusing to send raw bytes without a terminal; pass --yes.", file=sys.stderr)
+        return False
+    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+
+
+# Argument parsing ------------------------------------------------------------
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="fairyctl", description="Control Hello Fairy Bluetooth LED lights."
+    )
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    light = argparse.ArgumentParser(add_help=False)
+    light.add_argument(
+        "-a",
+        "--address",
+        default=os.environ.get(ADDRESS_ENV),
+        help=f"Bluetooth address of the light (default: ${ADDRESS_ENV})",
+    )
+
+    def add(name: str, func, summary: str, needs_light: bool = True) -> argparse.ArgumentParser:
+        sub = commands.add_parser(name, help=summary, parents=[light] if needs_light else [])
+        sub.set_defaults(func=func, needs_light=needs_light)
+        return sub
+
+    p = add("scan", cmd_scan, "list nearby Bluetooth devices (* = name contains 'fairy')", False)
+    p.add_argument("-t", "--timeout", type=float, default=5.0, help="seconds (default: 5)")
+    p.add_argument("--all", action="store_true", help="include devices without a name")
+
+    add("on", cmd_on, "turn the light on")
+    add("off", cmd_off, "turn the light off")
+
+    p = add("color", cmd_color, "set a colour by hue")
+    p.add_argument("hue", type=int, help="0-359 (0 red, 120 green, 240 blue)")
+    p.add_argument("-s", "--saturation", type=percent, default=100, help="percent (default: 100)")
+    p.add_argument("-b", "--brightness", type=percent, default=100, help="percent (default: 100)")
+
+    p = add("rgb", cmd_rgb, "set a colour from RGB values")
+    for channel in ("red", "green", "blue"):
+        p.add_argument(channel, type=int, help="0-255")
+    p.add_argument("-b", "--brightness", type=percent, help="override brightness, percent")
+
+    p = add("preset", cmd_preset, "start a built-in preset")
+    p.add_argument("number", type=int, help=f"{hf.PRESET_MIN}-{hf.PRESET_MAX}")
+    p.add_argument("-b", "--brightness", type=percent, default=100, help="percent (default: 100)")
+
+    p = add("demo", cmd_demo, "cycle through some colours")
+    p.add_argument("-i", "--interval", type=float, default=0.7, help="seconds between steps")
+
+    p = add("listen", cmd_listen, "print notifications from the light")
+    p.add_argument("-s", "--seconds", type=float, default=0, help="stop after N seconds")
+
+    p = add("raw", cmd_raw, "send raw hex bytes (asks for confirmation)")
+    p.add_argument("hex", nargs="+", help="bytes, e.g. aa 02 01 01 ae")
+    p.add_argument("-c", "--checksum", action="store_true", help="append the checksum byte")
+    p.add_argument("-y", "--yes", action="store_true", help="send without asking")
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.needs_light and not args.address:
+        parser.error(f"no light address: pass --address or set {ADDRESS_ENV} (see `scan`)")
+    try:
+        asyncio.run(args.func(args))
+    except ValueError as exc:
+        parser.error(str(exc))
+    except KeyboardInterrupt:
+        return 130
+    except (BleakError, OSError, TimeoutError, asyncio.TimeoutError, LookupError) as exc:
+        print(f"Bluetooth error: {exc or type(exc).__name__}", file=sys.stderr)
+        return 1
+    return 0
