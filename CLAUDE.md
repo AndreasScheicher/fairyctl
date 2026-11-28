@@ -1,0 +1,55 @@
+# fairyctl
+
+A Python library and CLI for controlling and automating Hello Fairy Bluetooth LED
+lights. This is a personal hobby project and portfolio piece in a public repo
+(github.com/AndreasScheicher/fairyctl). Aim for clean, readable code, tests and
+good docs, and avoid over-engineering.
+
+## Roadmap
+
+1. **Play on the laptop.** We are here. The CLI works, the protocol is partly verified.
+2. Clean up into a library with tests and CI.
+3. Always-on automation on a Raspberry Pi that auto-updates from a `stable` branch.
+4. Showcase docs.
+
+## Layout
+
+- `fairyctl/protocol.py`: pure framing, checksum, hex helpers and notification parsing.
+  **No Bluetooth imports.** Everything here must be testable without hardware.
+- `fairyctl/drivers/hello_fairy.py`: brand-specific UUIDs, packet builders and value ranges.
+  Code for any other brand of light goes in its own driver module.
+- `fairyctl/device.py`: bleak scanning and connection. Knows nothing about packet contents.
+- `fairyctl/cli.py`: argparse CLI with the commands scan, on, off, color, rgb, preset,
+  demo, listen and raw.
+- `scenes/`: placeholder for stage 3.
+- `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
+  Update it when hardware testing confirms or disproves something.
+
+## Protocol status
+
+- Power packets (`aa 02 01 01|00` + checksum) are confirmed on hardware.
+- The colour/preset checksum is **not** confirmed. It is the single constant
+  `COLOR_PRESET_CHECKSUM` in the driver. Tests that depend on it are marked
+  `@pytest.mark.unconfirmed`.
+- The `AA <cmd> <len> <payload> <checksum>` frame is inferred, not documented anywhere.
+
+## Development
+
+```
+uv venv && uv pip install -e ".[dev]"   # or: python -m venv .venv && pip install -e ".[dev]"
+pytest
+ruff check . && ruff format --check .
+```
+
+CI (`.github/workflows/ci.yml`) runs ruff and pytest on Python 3.10 and 3.13.
+
+## Rules
+
+- Personal project, separate from the owner's employer. Never add anything work-related.
+- Config and secrets live outside the repo in `~/.config/fairyctl/`. Never commit them.
+  For now the light address comes from `--address` or `FAIRYCTL_ADDRESS`.
+- Before committing, check that `git config user.email` is the owner's personal address
+  or GitHub noreply address.
+- Make small commits with clear messages. Never push without asking.
+- **Never send unknown or experimental byte commands to real lights without asking first.**
+  This includes running `raw`, `demo`, `color` or `preset` against hardware yourself.
