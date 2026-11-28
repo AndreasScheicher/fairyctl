@@ -196,7 +196,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(str(exc))
     except KeyboardInterrupt:
         return 130
-    except (BleakError, OSError, TimeoutError, asyncio.TimeoutError, LookupError) as exc:
+    except (BleakError, OSError, TimeoutError, LookupError) as exc:
         print(f"Bluetooth error: {exc or type(exc).__name__}", file=sys.stderr)
         return 1
     return 0

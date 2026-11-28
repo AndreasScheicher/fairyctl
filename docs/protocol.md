@@ -12,6 +12,9 @@ of it I've checked on my own lights.
 
 ## Connection
 
+✅ My light advertises as `Hello Fairy-` followed by a device-specific suffix,
+so `fairyctl scan` marks it with `*`.
+
 The light exposes a serial-style GATT service with two characteristics:
 
 | Role   | UUID                                   |

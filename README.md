@@ -10,7 +10,7 @@ Control and automate Hello Fairy Bluetooth LED lights from Python.
 
 ## Install
 
-You need Python 3.10+ and a computer with Bluetooth LE.
+You need Python 3.11+ and a computer with Bluetooth LE.
 
 ```sh
 git clone https://github.com/AndreasScheicher/fairyctl.git

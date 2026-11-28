@@ -36,20 +36,22 @@ good docs, and avoid over-engineering.
 ## Development
 
 ```
-uv venv && uv pip install -e ".[dev]"   # or: python -m venv .venv && pip install -e ".[dev]"
+uv venv; uv pip install -e ".[dev]"    # `;` because Windows PowerShell 5.1 has no `&&`
 pytest
 ruff check . && ruff format --check .
 ```
 
-CI (`.github/workflows/ci.yml`) runs ruff and pytest on Python 3.10 and 3.13.
+CI (`.github/workflows/ci.yml`) runs ruff and pytest on Python 3.11 (oldest supported) and 3.14 (newest).
 
 ## Rules
 
 - Personal project, separate from the owner's employer. Never add anything work-related.
 - Config and secrets live outside the repo in `~/.config/fairyctl/`. Never commit them.
   For now the light address comes from `--address` or `FAIRYCTL_ADDRESS`.
-- Before committing, check that `git config user.email` is the owner's personal address
-  or GitHub noreply address.
+- Commits use the GitHub noreply address
+  `56432089+AndreasScheicher@users.noreply.github.com` (set in the repo-local git config).
+  Before committing, check `git config user.email` and stop if it is anything else.
+  Never put a personal email address in files or commit metadata.
 - Make small commits with clear messages. Never push without asking.
 - **Never send unknown or experimental byte commands to real lights without asking first.**
   This includes running `raw`, `demo`, `color` or `preset` against hardware yourself.
