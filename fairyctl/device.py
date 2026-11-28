@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from bleak import BleakClient, BleakScanner
@@ -14,6 +14,7 @@ from bleak.exc import BleakError
 log = logging.getLogger(__name__)
 
 NotificationHandler = Callable[[bytes], None]
+SendHandler = Callable[[bytes], None]
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class Light:
         write_char: str,
         notify_char: str | None = None,
         on_notification: NotificationHandler | None = None,
+        on_send: SendHandler | None = None,
         timeout: float = 10.0,
         attempts: int = 3,
         retry_delay: float = 1.5,
@@ -54,6 +56,7 @@ class Light:
         self._write_char = write_char
         self._notify_char = notify_char
         self._on_notification = on_notification
+        self._on_send = on_send
 
     async def __aenter__(self) -> Light:
         await self.connect()
@@ -95,9 +98,17 @@ class Light:
         char = self._client.services.get_characteristic(self._write_char)
         if char is None:
             raise LookupError(f"device has no characteristic {self._write_char}")
+        if self._on_send:
+            self._on_send(packet)
         # Prefer write-without-response when the light supports it; it is faster.
         response = "write-without-response" not in char.properties
         await self._client.write_gatt_char(char, packet, response=response)
+
+    async def send_steps(self, steps: Iterable[tuple[bytes, float]]) -> None:
+        """Send packets one by one, pausing the given number of seconds after each."""
+        for packet, pause in steps:
+            await self.send(packet)
+            await asyncio.sleep(pause)
 
     def _handle_notification(self, _sender: object, data: bytearray) -> None:
         assert self._on_notification is not None

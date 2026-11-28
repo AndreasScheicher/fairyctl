@@ -11,7 +11,7 @@ from datetime import datetime
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
-from fairyctl import patterns, protocol
+from fairyctl import display, patterns, protocol
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
@@ -32,25 +32,30 @@ def print_timed_notification(data: bytes) -> None:
     print(f"{stamp} <- {protocol.parse_notification(data)}")
 
 
-def connect(address: str, on_notification: NotificationHandler = print_notification) -> Light:
-    return Light(address, hf.WRITE_CHAR, hf.NOTIFY_CHAR, on_notification=on_notification)
-
-
 def short_hex(packet: bytes) -> str:
     if len(packet) <= HEX_PREVIEW:
         return protocol.to_hex(packet)
     return f"{protocol.to_hex(packet[:HEX_PREVIEW])} ... ({len(packet)} bytes)"
 
 
-async def send(light: Light, packet: bytes) -> None:
+def print_sent(packet: bytes) -> None:
     print(f"-> {short_hex(packet)}")
-    await light.send(packet)
+
+
+def connect(address: str, on_notification: NotificationHandler = print_notification) -> Light:
+    return Light(
+        address,
+        hf.WRITE_CHAR,
+        hf.NOTIFY_CHAR,
+        on_notification=on_notification,
+        on_send=print_sent,
+    )
 
 
 async def send_packets(address: str, *packets: bytes, wait: float = REPLY_WAIT) -> None:
     async with connect(address) as light:
         for packet in packets:
-            await send(light, packet)
+            await light.send(packet)
         await asyncio.sleep(wait)
 
 
@@ -91,7 +96,7 @@ def print_info(data: bytes) -> None:
 async def cmd_info(args: argparse.Namespace) -> None:
     async with connect(args.address, print_info) as light:
         print(f"MTU       {light.mtu_size}")
-        await send(light, hf.info_request())
+        await light.send(hf.info_request())
         await asyncio.sleep(INFO_WAIT)
 
 
@@ -121,15 +126,15 @@ async def cmd_preset(args: argparse.Namespace) -> None:
 
 async def cmd_demo(args: argparse.Namespace) -> None:
     async with connect(args.address) as light:
-        await send(light, hf.power(True))
+        await light.send(hf.power(True))
         for hue in range(0, 360, 30):
             await asyncio.sleep(args.interval)
-            await send(light, hf.color(hue))
+            await light.send(hf.color(hue))
         for brightness in range(hf.BRIGHTNESS_MAX, 0, -hf.BRIGHTNESS_STEP * 3):
             await asyncio.sleep(args.interval)
-            await send(light, hf.color(30, 600, brightness))
+            await light.send(hf.color(30, 600, brightness))
         await asyncio.sleep(args.interval)
-        await send(light, hf.color(30, 600, hf.BRIGHTNESS_MAX))
+        await light.send(hf.color(30, 600, hf.BRIGHTNESS_MAX))
         await asyncio.sleep(REPLY_WAIT)
 
 
@@ -147,23 +152,14 @@ async def cmd_animation(args: argparse.Namespace) -> None:
 
 
 async def upload(args: argparse.Namespace, steps: list[tuple[bytes, float]], what: str) -> None:
-    """Send a DIY upload after confirming, checking the MTU before the first packet."""
+    """Send a picture or animation upload after confirming."""
     duration = sum(pause for _, pause in steps)
     question = f"Upload {what} ({len(steps)} packets, about {duration:.1f} s) to {args.address}?"
     if not args.yes and not confirm(question):
         print("Not sent.")
         return
     async with connect(args.address) as light:
-        if light.mtu_size < curtain.MIN_MTU:
-            print(
-                f"Bluetooth MTU is {light.mtu_size}, but picture packets need {curtain.MIN_MTU}. "
-                "Nothing was sent.",
-                file=sys.stderr,
-            )
-            raise SystemExit(1)
-        for packet, pause in steps:
-            await send(light, packet)
-            await asyncio.sleep(pause)
+        await display.upload(light, steps)
         await asyncio.sleep(REPLY_WAIT)
 
 
@@ -287,6 +283,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(str(exc))
     except KeyboardInterrupt:
         return 130
+    except display.MtuTooSmallError as exc:
+        print(exc, file=sys.stderr)
+        return 1
     except (BleakError, OSError, TimeoutError, LookupError) as exc:
         print(f"Bluetooth error: {describe_error(exc)}", file=sys.stderr)
         return 1

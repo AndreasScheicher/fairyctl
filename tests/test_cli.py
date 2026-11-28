@@ -121,6 +121,10 @@ class RecordingLight:
     async def send(self, packet):
         RecordingLight.sent.append(packet)
 
+    async def send_steps(self, steps):
+        for packet, _pause in steps:
+            await self.send(packet)
+
 
 @pytest.fixture
 def recording_light(monkeypatch):
@@ -147,8 +151,7 @@ def test_picture_sends_the_whole_upload(recording_light):
 
 def test_picture_refuses_small_mtu(recording_light, capsys):
     recording_light.mtu = 23
-    with pytest.raises(SystemExit):
-        cli.main(["picture", "rainbow", "--yes", "-a", "AA:BB:CC:DD:EE:FF"])
+    assert cli.main(["picture", "rainbow", "--yes", "-a", "AA:BB:CC:DD:EE:FF"]) == 1
     assert recording_light.sent == []
     assert "MTU is 23" in capsys.readouterr().err
 
