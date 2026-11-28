@@ -19,7 +19,8 @@ good docs, and avoid over-engineering.
 - `fairyctl/drivers/hello_fairy.py`: brand-specific UUIDs, packet builders and value ranges.
   Code for any other brand of light goes in its own driver module.
 - `fairyctl/device.py`: bleak scanning and connection. Knows nothing about packet contents.
-- `fairyctl/patterns.py`: built-in 20x20 test pictures as `grid[y][x]` of RGB tuples.
+- `fairyctl/patterns.py`: built-in 20x20 test pictures and two-frame animations, as
+  `grid[y][x]` of RGB tuples.
 - `fairyctl/cli.py`: argparse CLI with the commands scan, info, on, off, color, rgb, preset,
   picture, demo, listen and raw.
 - `scenes/`: placeholder for stage 3.
@@ -36,6 +37,10 @@ good docs, and avoid over-engineering.
 - DIY picture upload (`D0`/`DA`, from fairycurtain's notes, MIT) works on this light.
   It doesn't need fairycurtain's setup packets (`AA 20 ...`, `AA 0C ...`, `AA AF ...`),
   so those are deliberately left out. Ask before adding them.
+- Two-picture animation (`D7` slots, `DC` style, `D0` action `02`) copies a capture
+  documented by hello_fairy_ble byte for byte. It is **experimental** until tested on
+  this light. hello_fairy_ble has no licence, so describe its findings in your own
+  words and never copy its code.
 - Not yet decoded: status notifications (`aa 01 ...`) and what most presets look like.
 - The `AA <cmd> <len> <payload> <checksum>` frame is inferred, not documented anywhere,
   but every packet seen so far fits it.

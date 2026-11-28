@@ -200,8 +200,9 @@ Seen from the front with (0, 0) at the top left, pixel (x, y) has index `x × 20
 | 5, 6   | blink, breathe             |
 | 7–10   | loop up, down, left, right |
 
-`DA` carries pixel data: `01` followed by up to 79 entries of
-`<index: 2 bytes> <pixel byte>`. A full packet is 242 bytes, which needs a
+`DA` carries pixel data: a slot number, then up to 79 entries of
+`<index: 2 bytes> <pixel byte>`. A still picture uses slot `01`, and an
+animation uses slots `01` and `02`. A full packet is 242 bytes, which needs a
 Bluetooth MTU of at least 245. The notes say smaller packets don't work, so
 `fairyctl picture` checks the MTU first. `fairyctl info` prints it too.
 
@@ -224,6 +225,34 @@ fairycurtain also sends five setup packets once per connection
 (`AA 00 00 AA`, `AA 01 00 AB`, `AA 20 03 00 01 00 CE`, `AA 0C 00 B6`, `AA AF 00 59`)
 and a clock sync (`05`). Most of these aren't understood. ✅ My curtain shows pictures without them,
 so `fairyctl` doesn't send them.
+
+## Two-picture animations ⚠️
+
+The light can store two pictures and switch between them by itself. The
+[hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble) notes document the
+packets from an Android capture of the official app. They report that playback
+was physically confirmed on an earlier build. `fairyctl animation` sends the
+captured sequence exactly as recorded:
+
+| Step | Packet                              | Pause after |
+|------|-------------------------------------|-------------|
+| 1    | power on                            | 0.1 s       |
+| 2    | `AA D0 04 05 64 64 07 52`           | 0.025 s     |
+| 3    | `AA D7 02 01 00 84` (slot 1 begins) | 0.025 s     |
+| 4    | `AA D0 04 05 64 64 00 4B`           | 0.25 s      |
+| 5–10 | six `DA` packets for slot 1         | 0.3 s each  |
+| 11   | `AA D7 02 01 02 86` (slot 1 ends)   | 0.025 s     |
+| 12   | `AA D7 02 02 00 85` (slot 2 begins) | 0.025 s     |
+| 13–18| six `DA` packets for slot 2         | 0.3 s each  |
+| 19   | `AA D7 02 02 02 87` (slot 2 ends)   | 0.025 s     |
+| 20   | `AA D0 04 05 64 64 02 4D` (play)    | 0.025 s     |
+| 21   | `AA DC 01 00 87`                    | –           |
+
+- `D7` marks a slot: `<slot> <00 = begin, 02 = end>`.
+- `DC` sets the playback style. `00` is said to be blink and `01` breathe.
+- `D0` action `02` plays the animation.
+- The leading `05` and action `07` aren't understood, so they're kept exactly as captured.
+- Only two pictures are known to work, and no packet sets how long each one is shown.
 
 ## Open questions
 

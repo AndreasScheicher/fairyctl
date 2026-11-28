@@ -41,6 +41,7 @@ Then:
 |----------------------------------|-------------------------------------------------|
 | `fairyctl info`                  | Ask the light for its size and DIY support      |
 | `fairyctl picture rainbow`       | Show a test picture on a 20×20 curtain          |
+| `fairyctl animation heartbeat`   | Two-picture animation (experimental)            |
 | `fairyctl on` / `off`            | Power on or off                                 |
 | `fairyctl color 240 -s 80 -b 50` | Hue 0–359, saturation and brightness in percent |
 | `fairyctl rgb 255 120 0`         | Colour from RGB, optional `-b` brightness       |
@@ -80,7 +81,7 @@ fairyctl/
   protocol.py              framing, checksums, notification parsing (no Bluetooth)
   device.py                scanning and connections via bleak
   drivers/hello_fairy.py   Hello Fairy UUIDs and packet builders
-  patterns.py              test pictures for 20x20 curtains
+  patterns.py              test pictures and animations for 20x20 curtains
   cli.py                   the fairyctl command
 scenes/                    lighting scenes (planned)
 tests/                     pytest suite, runs without hardware
