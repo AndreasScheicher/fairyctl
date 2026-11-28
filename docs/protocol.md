@@ -87,7 +87,7 @@ suspect. It's defined in one place, `COLOR_PRESET_CHECKSUM` in
 | `AA 01`     | varies | status packet, not decoded yet  |
 | `AA ..`     | 4      | ACK, for example `AA 02 00 AC`  |
 
-The ACK `AA 02 00 AC` also fits the frame above: command `02`, no payload,
+✅ My light replies to a power command with the ACK `AA 02 00 AC`. That ACK also fits the frame above: command `02`, no payload,
 checksum `AC`. `fairyctl listen` prints every notification with its type and
 whether the checksum is valid. Use it to collect status packets for decoding.
 
