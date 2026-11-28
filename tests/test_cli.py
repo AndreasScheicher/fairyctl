@@ -151,3 +151,16 @@ def test_picture_refuses_small_mtu(recording_light, capsys):
         cli.main(["picture", "rainbow", "--yes", "-a", "AA:BB:CC:DD:EE:FF"])
     assert recording_light.sent == []
     assert "MTU is 23" in capsys.readouterr().err
+
+
+def test_animation_is_not_sent_without_confirmation(capsys):
+    assert cli.main(["animation", "heartbeat", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    out = capsys.readouterr().out
+    assert "Experimental" in out
+    assert "Not sent." in out
+
+
+def test_animation_sends_the_whole_upload(recording_light):
+    assert cli.main(["animation", "heartbeat", "--yes", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    expected = [packet for packet, _ in cli.hf.animation_upload(*cli.patterns.heartbeat())]
+    assert recording_light.sent == expected

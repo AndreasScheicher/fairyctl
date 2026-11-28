@@ -136,11 +136,23 @@ async def cmd_picture(args: argparse.Namespace) -> None:
     grid = patterns.PATTERNS[args.pattern]()
     effect = hf.Effect[args.effect.upper()]
     steps = hf.picture_upload(grid, effect, args.brightness, args.speed)
-    duration = sum(pause for _, pause in steps)
-    question = (
-        f"Upload picture '{args.pattern}' ({len(steps)} packets, about {duration:.1f} s) "
-        f"to {args.address}?"
+    await upload(args, steps, f"picture '{args.pattern}'")
+
+
+async def cmd_animation(args: argparse.Namespace) -> None:
+    first, second = patterns.ANIMATIONS[args.pattern]()
+    steps = hf.animation_upload(first, second)
+    print(
+        "Experimental: this sends commands not yet tested on your light "
+        "(D7, DC, and D0 with captured settings)."
     )
+    await upload(args, steps, f"animation '{args.pattern}'")
+
+
+async def upload(args: argparse.Namespace, steps: list[tuple[bytes, float]], what: str) -> None:
+    """Send a DIY upload after confirming, checking the MTU before the first packet."""
+    duration = sum(pause for _, pause in steps)
+    question = f"Upload {what} ({len(steps)} packets, about {duration:.1f} s) to {args.address}?"
     if not args.yes and not confirm(question):
         print("Not sent.")
         return
@@ -241,6 +253,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("-b", "--brightness", type=percent, default=100, help="percent (default: 100)")
     p.add_argument("-s", "--speed", type=percent, default=100, help="effect speed, percent")
+    p.add_argument("-y", "--yes", action="store_true", help="send without asking")
+
+    p = add("animation", cmd_animation, "play a two-picture animation (experimental, asks first)")
+    p.add_argument("pattern", choices=sorted(patterns.ANIMATIONS))
     p.add_argument("-y", "--yes", action="store_true", help="send without asking")
 
     p = add("demo", cmd_demo, "cycle through some colours")
