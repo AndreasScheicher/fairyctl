@@ -68,33 +68,33 @@ Run `fairyctl <command> --help` for all options.
 `weather`, `tram` and `dashboard` draw live data on a 20×20 curtain. Add `--preview`
 to see the picture in your terminal instead, without a light.
 
-- **weather**: the sky now on top, a rain timeline under it, the numbers at the
+- **weather**: the sky on top, the next ten hours under it, the numbers at the
   bottom. Everything above the numbers moves:
   - clouds across the sky, more and bigger as the cloud cover rises: a few small
-    puffs, scattered clouds, a broken cloud bank, or a thick overcast layer. The
-    sun peeks out behind the smaller ones. In a clear sky, the sun with pulsing
-    rays, or the moon and twinkling stars
-  - the rain timeline: every other column is an hour, starting with the current hour
-    on the left, ten hours in all. Drops fall in each column, longer for a higher
+    puffs, scattered clouds, a broken cloud bank, or a thick overcast layer. In a
+    clear sky or behind thin clouds, a quarter of the sun in the top-left corner with
+    turning rays, or at night the moon in its current phase (the shadow side in deep
+    blue) and twinkling stars
+  - the next ten hours, starting with now on the left. If rain or snow is forecast,
+    every other column is an hour with drops falling in it, longer for a higher
     chance: one pixel up to 25%, two up to 50%, three up to 75%, four above. Snow
-    falls as single flakes. Lightning flashes during a storm. With no rain ahead,
-    the sun or moon uses these rows too
+    falls half as fast, as flakes. Lightning flashes during a storm. Without rain or
+    snow, these rows show the temperature as a snake that crawls to the right: higher
+    when it gets warmer, in the colour of each hour's temperature
   - it is an eight-frame loop (the most the light plays) that runs straight back into
-    its start. Rain falls one row per frame, at animation speed 75; snow at 0, so it
-    drifts down slower. `--speed` (0-100) overrides it
+    its start, at animation speed 75 (`--speed` changes it)
   - the wind shows in how fast the clouds drift, as a pattern that repeats every
     eight pixels: still when it is calm, then one, two or three pixels per frame
     from Beaufort 1, 4 and 7
   - below, the temperature and the feels-like temperature, both in big digits.
     Each degree has its own colour, from violet at -10 °C through blue, green and
-    yellow to red and pink at 35 °C. With `--curve`, half of the loop shows the
-    temperature for the next ten hours as a line instead, one row per degree when it
-    fits, under the matching rain columns
+    yellow to red and pink at 35 °C
   - `--place NAME` shows the weather somewhere else from the config file, with a
-    small flag in the top-right corner if the place has one
+    small flag in the top-right corner if the place has one. `--flag-behind` lets the
+    clouds pass in front of it, except in the two frames where they cover it least
   - `--scenario NAME` shows made-up weather instead, to try out snow, a
-    thunderstorm, fog, a gale and more (`fairyctl weather --help` lists them).
-    `--flag CODE` adds a flag, and `--flag-behind` lets the clouds pass in front of it
+    thunderstorm, fog, a gale, moon phases and more (`fairyctl weather --help` lists
+    them). `--flag CODE` adds a flag
 - **tram**: the line badge and minutes to the next departure, plus the two after it.
   Data from [OVapi](https://v0.ovapi.nl), the Dutch open public transport feed.
   OVapi's HTTPS certificate doesn't match its host name, so fairyctl fetches it over

@@ -51,10 +51,26 @@ SCENARIOS: dict[str, Weather] = {
         -1.8, -6.0, bft(2), 95, 73, True, (90, 90, 80, 60, 40, 20, 10, 0, 0, 0), hours(-2, -0.5)
     ),
     "fog": Weather(3.1, 1.0, bft(0), 100, 45, True, DRY, hours(3, 0.5, 0.5, 1)),
-    "clear-night": Weather(4.0, 1.2, bft(1), 0, 0, False, DRY, hours(4, -0.5, -0.5, -1)),
-    "cloudy-night": Weather(7.5, 5.0, bft(3), 60, 2, False, DRY, hours(7, -0.5)),
+    "clear-night": Weather(
+        4.0, 1.2, bft(1), 0, 0, False, DRY, hours(4, -0.5, -0.5, -1), moon_phase=0.35
+    ),
+    "crescent-night": Weather(
+        2.0, -1.0, bft(0), 0, 0, False, DRY, hours(2, -1, -1, -1), moon_phase=0.88
+    ),
+    "cloudy-night": Weather(7.5, 5.0, bft(3), 30, 2, False, DRY, hours(7, -0.5), moon_phase=0.6),
     "night-rain-later": Weather(
-        6.0, 3.0, bft(2), 10, 1, False, (0, 0, 20, 50, 80, 90, 50, 20, 0, 0), hours(6, -1)
+        6.0,
+        3.0,
+        bft(2),
+        10,
+        1,
+        False,
+        (0, 0, 20, 50, 80, 90, 50, 20, 0, 0),
+        hours(6, -1),
+        moon_phase=0.12,
+    ),
+    "southern-night": Weather(
+        19.0, 19.5, bft(1), 0, 0, False, DRY, hours(19, -0.5, -0.5), 0.35, southern=True
     ),
     "frost": Weather(-12.4, -19.6, bft(4), 10, 0, True, DRY, hours(-12, 1, 1, 1, 1)),
     "heatwave": Weather(34.6, 38.2, bft(1), 5, 0, True, DRY, hours(34, 1, 1, 0, -1, -2, -3)),

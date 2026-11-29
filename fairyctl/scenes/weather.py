@@ -2,20 +2,17 @@
 
 Layout on the 20x20 curtain:
 
-    rows 0-6     the sky now: a cloud sized by the cloud cover, or the sun or the moon
-    rows 7-11    the rain timeline: one column per hour for the next ten hours, now on
-                 the left; longer drops for a higher chance
-    rows 13-19   temperature | feels-like temperature (or, as an option, a curve of the
-                 temperature for the same ten hours in half of the frames)
+    rows 0-5     the sky now: clouds by the cloud cover, the sun in the top-left corner,
+                 or the moon in its current phase with stars; an optional flag top right
+    rows 7-11    if rain or snow is forecast: the rain timeline, one column per hour for
+                 the next ten hours, now on the left, longer drops for a higher chance.
+                 Otherwise the temperature curve for those hours, crawling to the right
+    rows 13-19   temperature | feels-like temperature
 
-When no rain is forecast, the sun, moon and stars use the timeline rows too. A small
-flag in the top-right corner can say which place it is.
-
-It is an eight-frame loop, and the last frame leads straight back into the first, so
-rain falls continuously. The clouds are a pattern that repeats every eight pixels,
-so they come round seamlessly however many pixels they move per frame. The wind
-shows in how fast they drift, not where it comes from: they stand still when it is
-calm and drift one, two or three pixels per frame as the wind picks up.
+It is an eight-frame loop, and the last frame leads straight back into the first.
+Everything repeats every eight pixels or rows, so it comes round seamlessly. The wind
+shows in how fast the clouds drift, not where it comes from: still when it is calm,
+then one, two or three pixels per frame as the wind picks up.
 """
 
 from __future__ import annotations
@@ -23,6 +20,7 @@ from __future__ import annotations
 import bisect
 import math
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from fairyctl import flags, render
@@ -51,6 +49,8 @@ class Weather:
     is_day: bool
     rain_hours: tuple[int, ...] = ()  # chance of rain in %, per hour from now
     temperature_hours: tuple[float, ...] = ()  # °C, per hour from now
+    moon_phase: float = 0.5  # 0 new moon, 0.25 first quarter, 0.5 full, 0.75 last quarter
+    southern: bool = False  # south of the equator, the moon is lit from the other side
 
     @property
     def beaufort(self) -> int:
@@ -101,6 +101,8 @@ def parse(data: dict[str, Any]) -> Weather:
             is_day=bool(current["is_day"]),
             rain_hours=tuple(int(p) if p is not None else 0 for p in rain),
             temperature_hours=tuple(temperatures),
+            moon_phase=moon_phase(datetime.fromisoformat(current["time"])),
+            southern=float(data.get("latitude", 0)) < 0,
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise FetchError(f"unexpected weather data: {exc!r}") from None
@@ -108,6 +110,17 @@ def parse(data: dict[str, Any]) -> Weather:
 
 def fetch(latitude: float, longitude: float) -> Weather:
     return parse(fetch_json(API_URL, query(latitude, longitude)))
+
+
+NEW_MOON = datetime(2000, 1, 6, 18, 14)  # a known new moon
+LUNAR_MONTH = 29.530588853  # days from one new moon to the next, on average
+
+
+def moon_phase(when: datetime) -> float:
+    """Where the moon is in its cycle, from 0 (new) through 0.5 (full) back to 1.
+    Hours don't matter at this size, so neither does the time zone."""
+    days = (when.replace(tzinfo=None) - NEW_MOON).total_seconds() / 86400
+    return days / LUNAR_MONTH % 1
 
 
 # Colours -----------------------------------------------------------------------------
@@ -144,12 +157,12 @@ def temperature_colour(celsius: float) -> render.RGB:
 #
 # The light loops FRAMES pictures (eight is the most it plays). Everything comes round
 # after FRAMES frames, so the last frame leads straight back into the first and nothing
-# jumps: drops fall one row per frame, and the clouds repeat every FRAMES pixels.
+# jumps: the clouds and the temperature snake repeat every FRAMES pixels, and the rain
+# every FRAMES rows.
 
 FRAMES = 8
 WIDTH = 20
-RAIN_SPEED = 75  # the light's animation speed (0-100); 75 suits falling rain
-SNOW_SPEED = 0  # snow drifts down slower
+SPEED = 75  # the light's animation speed (0-100); 75 suits falling rain
 
 # Pixels per frame that the clouds drift, per Beaufort force.
 DRIFT = [0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3]
@@ -157,12 +170,6 @@ DRIFT = [0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3]
 
 def force(weather: Weather) -> int:
     return min(weather.beaufort, 12)
-
-
-def animation_speed(weather: Weather) -> int:
-    """How fast the light should switch frames. The wind doesn't change it, so rain
-    and snow always fall at the same pace."""
-    return SNOW_SPEED if weather.code in SNOW_CODES else RAIN_SPEED
 
 
 def drift(weather: Weather, step: int) -> int:
@@ -173,63 +180,78 @@ def drift(weather: Weather, step: int) -> int:
 # Drawing -----------------------------------------------------------------------------
 
 SKY_TOP = 0
-CLOUD_BOTTOM = 6  # every cloud's flat bottom sits on this row
-RAIN_TOP = CLOUD_BOTTOM + 1
-SKY_BOTTOM = 11  # rows 7-11 are the rain timeline
+CLOUD_BOTTOM = 5  # the sky uses rows 0-5, and row 6 stays empty
+TIMELINE_TOP = 7  # rows 7-11: the rain timeline or the temperature snake
+TIMELINE_BOTTOM = 11
 NUMBERS_TOP = 13  # the numbers use rows 13-19, below an empty row
 NUMBERS_BOTTOM = 19
 
+FLAG_LEFT = WIDTH - flags.WIDTH
+FLAG_SHOWN = 2  # frames in a row where the clouds leave the flag alone
+
 
 def frames(
-    weather: Weather,
-    curve: bool = False,
-    flag: str | None = None,
-    flag_behind: bool = False,
+    weather: Weather, flag: str | None = None, flag_behind: bool = False
 ) -> tuple[list[list[render.RGB]], ...]:
-    """The animation. With `curve`, the second half of the loop shows the temperature
-    curve instead of the numbers. `flag` is a country code from fairyctl.flags; with
-    `flag_behind`, clouds pass in front of it."""
+    """The animation. `flag` is a country code from fairyctl.flags. With `flag_behind`,
+    clouds pass in front of it, except in the FLAG_SHOWN frames where they cover it
+    least, so it can always be read."""
     bitmap = flags.flag(flag) if flag else None
-    return tuple(_frame(weather, step, curve, bitmap, flag_behind) for step in range(FRAMES))
+    in_front = clearest_frames(weather) if flag_behind else set(range(FRAMES))
+    return tuple(_frame(weather, step, bitmap, step in in_front) for step in range(FRAMES))
 
 
 def _frame(
-    weather: Weather,
-    step: int,
-    curve: bool,
-    flag: tuple[str, ...] | None,
-    flag_behind: bool,
+    weather: Weather, step: int, flag: tuple[str, ...] | None, flag_in_front: bool
 ) -> list[list[render.RGB]]:
     canvas = Canvas()
-    if flag and flag_behind:
-        canvas.bitmap(WIDTH - flags.WIDTH, SKY_TOP, flag, flags.PALETTE)
-    sky_bottom = CLOUD_BOTTOM if weather.rain_ahead else SKY_BOTTOM
-    cloud = None
-    if weather.code in FOG_CODES:
-        draw_tiled(canvas, drift(weather, step), SKY_TOP, FOG[: sky_bottom - SKY_TOP + 1])
-    else:
-        cloud = cloud_for(weather)
-        draw_sun_or_moon(canvas, weather, step, cloud)
-        if cloud:
-            draw_tiled(canvas, drift(weather, step), CLOUD_BOTTOM - len(cloud) + 1, cloud)
-    draw_precipitation(canvas, weather, step)
-    if cloud and weather.code in THUNDER_CODES and step == 0:
-        canvas.bitmap(WIDTH // 2 - 1, RAIN_TOP, BOLT, SKY_PALETTE)
-    if flag and not flag_behind:
+    if flag and not flag_in_front:
+        canvas.bitmap(FLAG_LEFT, SKY_TOP, flag, flags.PALETTE)
+    sky = sky_tile(weather)
+    if sky is None or sky in THIN_CLOUDS:  # thick clouds and fog hide them
+        draw_sun_or_moon(canvas, weather, step)
+    if sky:
+        draw_tiled(canvas, drift(weather, step), CLOUD_BOTTOM - len(sky) + 1, sky)
+    if flag and flag_in_front:
         draw_flag(canvas, flag)
-    if curve and weather.temperature_hours and step >= FRAMES // 2:
-        draw_curve(canvas, weather.temperature_hours)
-    else:
-        draw_numbers(canvas, weather)
+    if weather.rain_ahead:
+        draw_precipitation(canvas, weather, step)
+        if weather.code in THUNDER_CODES and step == 0:
+            canvas.bitmap(WIDTH // 2 - 1, TIMELINE_TOP, BOLT, SKY_PALETTE)
+    elif weather.temperature_hours:
+        draw_snake(canvas, weather.temperature_hours, step)
+    draw_numbers(canvas, weather)
     return canvas.grid()
 
 
 def draw_flag(canvas: Canvas, flag: tuple[str, ...]) -> None:
     """The flag in the top-right corner, with a dark edge so it stands out from the sky
     passing behind it."""
-    left = WIDTH - flags.WIDTH
-    canvas.fill(left - 1, SKY_TOP, flags.WIDTH + 1, flags.HEIGHT + 1, render.OFF)
-    canvas.bitmap(left, SKY_TOP, flag, flags.PALETTE)
+    canvas.fill(FLAG_LEFT - 1, SKY_TOP, flags.WIDTH + 1, flags.HEIGHT + 1, render.OFF)
+    canvas.bitmap(FLAG_LEFT, SKY_TOP, flag, flags.PALETTE)
+
+
+def clearest_frames(weather: Weather) -> set[int]:
+    """The FLAG_SHOWN frames in a row (round the loop) with the least cloud where the
+    flag is. In those, the flag is drawn in front."""
+    sky = sky_tile(weather)
+
+    def covered(step: int) -> int:
+        if sky is None:
+            return 0
+        top = CLOUD_BOTTOM - len(sky) + 1
+        offset = drift(weather, step)
+        return sum(
+            sky[y - top][(x - offset) % len(sky[0])] != "."
+            for y in range(max(top, SKY_TOP), SKY_TOP + flags.HEIGHT)
+            for x in range(FLAG_LEFT, WIDTH)
+        )
+
+    def window(start: int) -> list[int]:
+        return [(start + i) % FRAMES for i in range(FLAG_SHOWN)]
+
+    best = min(range(FRAMES), key=lambda start: sum(covered(s) for s in window(start)))
+    return set(window(best))
 
 
 def draw_numbers(canvas: Canvas, weather: Weather) -> None:
@@ -269,12 +291,11 @@ def draw_tiled(canvas: Canvas, offset: int, top: int, tile: tuple[str, ...]) -> 
 
 # Sky ----------------------------------------------------------------------------------
 
-SKY_PALETTE = {"y": YELLOW, "w": WHITE, "b": BLUE}
+SKY_PALETTE = {"y": YELLOW, "w": WHITE}
 
-
-# Clouds are tiles FRAMES pixels wide, repeated across the sky, with a flat bottom on
+# Clouds are tiles FRAMES pixels wide, repeated across the sky, with their bottom on
 # CLOUD_BOTTOM. More cloud cover means more and bigger clouds.
-Cloud = tuple[str, ...]
+Tile = tuple[str, ...]
 
 FEW = (
     "..ww....",
@@ -302,50 +323,9 @@ OVERCAST = (
     "wwwwwwww",
     "wwwwwwww",
     "wwwwwwww",
-    "wwwwwwww",
 )
 CLOUD_SIZES = [(15, FEW), (40, SCATTERED), (65, BROKEN), (85, OVERCAST)]  # (lowest cover %)
-
-BIG_SUN = (  # 11x11, for a clear sky with no rain ahead; the rays pulse
-    (
-        ".....y.....",
-        ".y...y...y.",
-        "..y.....y..",
-        "....yyy....",
-        "...yyyyy...",
-        "yy.yyyyy.yy",
-        "...yyyyy...",
-        "....yyy....",
-        "..y.....y..",
-        ".y...y...y.",
-        ".....y.....",
-    ),
-    (
-        "...........",
-        ".....y.....",
-        "..y.....y..",
-        "....yyy....",
-        "...yyyyy...",
-        ".y.yyyyy.y.",
-        "...yyyyy...",
-        "....yyy....",
-        "..y.....y..",
-        ".....y.....",
-        "...........",
-    ),
-)
-SMALL_SUN = (  # 7x6, behind a small cloud or above the rain timeline
-    ("...y...", "y.yyy.y", ".yyyyy.", ".yyyyy.", "y.yyy.y", "...y..."),
-    ("y.....y", "..yyy..", ".yyyyy.", ".yyyyy.", "..yyy..", "y.....y"),
-)
-BIG_MOON = ("..yyyy.", ".yy....", "yy.....", "yy.....", "yy.....", "yy.....", ".yy....", "..yyyy.")
-SMALL_MOON = ("..yyy", ".yy..", "yy...", "yy...", ".yy..", "..yyy")
-STARS = (  # around the moon, twinkling in turns
-    ((12, 1), (17, 3), (19, 0), (14, 7), (1, 10), (17, 10)),
-    ((13, 2), (18, 1), (16, 5), (19, 8), (3, 10), (13, 10)),
-    ((11, 3), (15, 0), (18, 6), (6, 11), (12, 8), (9, 1)),
-    ((10, 5), (16, 2), (19, 4), (15, 9), (0, 11), (11, 11)),
-)
+THIN_CLOUDS = (FEW, SCATTERED)  # the sun, moon and stars still show between these
 FOG = (  # bands of mist, a tile like the clouds
     "wwwww...",
     "........",
@@ -353,16 +333,31 @@ FOG = (  # bands of mist, a tile like the clouds
     "........",
     "w...wwww",
     "........",
-    ".wwwww..",
-    "........",
-    "wwww...w",
-    "........",
-    "..wwwww.",
 )
-PULSE = (0, 0, 0, 0, 1, 1, 1, 1)  # which sun picture each frame shows: rays long, then short
+
+# A quarter of the sun, its centre on the corner pixel. The rays turn, every other
+# frame: the straight ones, then the ones between.
+SUN_DISC = [(x, y) for y in range(4) for x in range(4) if x * x + y * y <= 12]
+SUN_RAYS = (
+    [(5, 0), (6, 0), (4, 4), (5, 5), (0, 5)],
+    [(5, 2), (6, 2), (2, 5), (3, 4)],
+)
+
+MOON_LEFT = 2
+MOON_SIZE = 6
+MOON_SHADOW = render.hue(255)  # the curtain has no dark colours; deep blue reads darkest
+STARS = (  # around the moon, twinkling in turns
+    ((12, 1), (17, 3), (9, 4), (11, 5), (15, 5)),
+    ((13, 2), (18, 1), (16, 5), (10, 0), (0, 5)),
+    ((11, 3), (15, 0), (18, 4), (9, 1), (13, 5)),
+    ((10, 5), (16, 2), (19, 4), (12, 4), (0, 0)),
+)
 
 
-def cloud_for(weather: Weather) -> Cloud | None:
+def sky_tile(weather: Weather) -> Tile | None:
+    """Fog, clouds by the cloud cover, or None for a clear sky."""
+    if weather.code in FOG_CODES:
+        return FOG
     cover = weather.cloud_cover
     if weather.code in PRECIPITATION_CODES:
         cover = max(cover, CLOUD_SIZES[1][0])  # rain or snow now needs clouds to fall from
@@ -373,26 +368,37 @@ def cloud_for(weather: Weather) -> Cloud | None:
     return chosen
 
 
-def draw_sun_or_moon(canvas: Canvas, weather: Weather, step: int, cloud: Cloud | None) -> None:
-    """The sun or the moon in a clear sky, small if the rain timeline needs the rows
-    below; a small sun behind a few or scattered clouds, and none behind more."""
-    if cloud in (BROKEN, OVERCAST):
-        return
+def draw_sun_or_moon(canvas: Canvas, weather: Weather, step: int) -> None:
+    """The sun in the top-left corner, or the moon in its phase with twinkling stars.
+    Clouds are drawn after them, so they pass in front."""
     if weather.is_day:
-        if cloud is not None:
-            canvas.bitmap(1, SKY_TOP, SMALL_SUN[PULSE[step]], SKY_PALETTE)
-        elif weather.rain_ahead:
-            canvas.bitmap(2, SKY_TOP, SMALL_SUN[PULSE[step]], SKY_PALETTE)
-        else:
-            canvas.bitmap(0, SKY_TOP, BIG_SUN[PULSE[step]], SKY_PALETTE)
+        for x, y in SUN_DISC + SUN_RAYS[step // 2 % 2]:
+            canvas.set(x, SKY_TOP + y, YELLOW)
         return
-    moon = SMALL_MOON if weather.rain_ahead else BIG_MOON
-    canvas.bitmap(2, SKY_TOP + (0 if weather.rain_ahead else 1), moon, SKY_PALETTE)
-    if weather.cloud_cover < 50:
-        bottom = CLOUD_BOTTOM if weather.rain_ahead else SKY_BOTTOM
-        for x, y in STARS[step // 2 % len(STARS)]:
-            if y <= bottom:
-                canvas.set(x, y, WHITE)
+    for (x, y), lit in moon_pixels(weather.moon_phase, weather.southern).items():
+        canvas.set(MOON_LEFT + x, SKY_TOP + y, YELLOW if lit else MOON_SHADOW)
+    for x, y in STARS[step // 2 % len(STARS)]:
+        if x < FLAG_LEFT - 1 or y > flags.HEIGHT:  # never where a flag may be
+            canvas.set(x, SKY_TOP + y, WHITE)
+
+
+def moon_pixels(phase: float, southern: bool = False) -> dict[tuple[int, int], bool]:
+    """The moon's disc as {(x, y): lit}. In the northern hemisphere a waxing moon is
+    lit on the right; south of the equator, on the left."""
+    middle = (MOON_SIZE - 1) / 2
+    radius = MOON_SIZE / 2
+    edge = math.cos(2 * math.pi * phase)  # where the shadow line crosses, from -1 to 1
+    pixels = {}
+    for y in range(MOON_SIZE):
+        for x in range(MOON_SIZE):
+            u, v = (x - middle) / radius, (y - middle) / radius
+            if u * u + v * v > 1:
+                continue
+            half_width = math.sqrt(1 - v * v)
+            if southern:
+                u = -u
+            pixels[x, y] = u > edge * half_width if phase < 0.5 else u < -edge * half_width
+    return pixels
 
 
 # Rain timeline ------------------------------------------------------------------------
@@ -400,10 +406,12 @@ def draw_sun_or_moon(canvas: Canvas, weather: Weather, step: int, cloud: Cloud |
 # Every hour gets a column (every other pixel, so they stay apart), and in it drops
 # fall one row per frame through rows 7-11, one drop every DROP_PERIOD rows. A drop
 # is one pixel long for up to 25% chance, two for up to 50%, three for up to 75% and
-# four above that. Snow falls as dotted flakes.
+# four above that. Snow falls half as fast, while the clouds keep their pace: one
+# flake every SNOW_PERIOD rows, or two above 50%.
 
 HOUR_WIDTH = WIDTH // FORECAST_HOURS
-DROP_PERIOD = FRAMES  # so each drop falls through exactly once per loop
+DROP_PERIOD = FRAMES  # rain falls through exactly once per loop
+SNOW_PERIOD = FRAMES // 2  # snow moves a row every other frame
 BOLT = ("..y", ".y.", "yyy", ".y.", "y..")
 
 
@@ -415,29 +423,54 @@ def draw_precipitation(canvas: Canvas, weather: Weather, step: int) -> None:
     snow = weather.code in SNOW_CODES
     for hour, chance in enumerate(weather.rain_hours[:FORECAST_HOURS]):
         length = drop_length(chance)
-        top = hour * 3 + step  # how far the drop has fallen; staggered per hour
-        for row in range(RAIN_TOP, SKY_BOTTOM + 1):
-            offset = (row - RAIN_TOP - top) % DROP_PERIOD
-            if snow and offset % 2 == 0 and offset < 2 * length:
-                canvas.set(hour * HOUR_WIDTH, row, WHITE)
-            elif not snow and offset < length:
+        if not length:
+            continue
+        for row in range(TIMELINE_TOP, TIMELINE_BOTTOM + 1):
+            fallen = row - TIMELINE_TOP - hour * 3  # staggered per hour
+            if snow:
+                offset = (fallen - step // 2) % SNOW_PERIOD
+                if offset == 0 or (length > 2 and offset == SNOW_PERIOD // 2):
+                    canvas.set(hour * HOUR_WIDTH, row, WHITE)
+            elif (fallen - step) % DROP_PERIOD < length:
                 canvas.set(hour * HOUR_WIDTH, row, BLUE)
 
 
-# Temperature curve --------------------------------------------------------------------
+# Temperature snake --------------------------------------------------------------------
+#
+# With no rain or snow ahead, the timeline rows show the temperature for the same ten
+# hours, two columns per hour, now on the left: higher up when it is warmer, in the
+# colour of each temperature. Gaps crawl along it to the right, towards later, so it
+# moves like a snake.
+
+SNAKE_LENGTH = 6  # lit columns in every FRAMES; the rest is the gap
 
 
-def draw_curve(canvas: Canvas, temperatures: tuple[float, ...]) -> None:
-    """The temperature per hour as a line in the number rows, under the rain timeline.
-    One row per degree if it fits, otherwise stretched over the rows; each hour has
-    the colour of its temperature."""
-    hours = [round(t) for t in temperatures[:FORECAST_HOURS]]
-    low, high = min(hours), max(hours)
-    rows = NUMBERS_BOTTOM - NUMBERS_TOP
-    for hour, degrees in enumerate(hours):
-        if high - low <= rows:
-            y = NUMBERS_BOTTOM - (rows - (high - low)) // 2 - (degrees - low)
-        else:
-            y = NUMBERS_BOTTOM - round((degrees - low) / (high - low) * rows)
-        for dx in range(HOUR_WIDTH):
-            canvas.set(hour * HOUR_WIDTH + dx, y, temperature_colour(degrees))
+def snake_rows(temperatures: tuple[float, ...]) -> list[tuple[int, float]]:
+    """(row, temperature) for every column. One row per degree when the day fits in
+    the rows, centred; otherwise squeezed to fill them."""
+    hours = list(temperatures[:FORECAST_HOURS])
+    columns = []
+    for x in range(WIDTH):
+        hour, part = divmod(x / HOUR_WIDTH, 1)
+        now = hours[min(int(hour), len(hours) - 1)]
+        later = hours[min(int(hour) + 1, len(hours) - 1)]
+        columns.append(now + (later - now) * part)
+    low, high = min(columns), max(columns)
+    rows = TIMELINE_BOTTOM - TIMELINE_TOP
+    if high - low <= rows:
+        bottom = TIMELINE_BOTTOM - (rows - (high - low)) / 2
+        return [(round(bottom - (t - low)), t) for t in columns]
+    return [(round(TIMELINE_BOTTOM - (t - low) / (high - low) * rows), t) for t in columns]
+
+
+def draw_snake(canvas: Canvas, temperatures: tuple[float, ...], step: int) -> None:
+    previous = None
+    for x, (y, celsius) in enumerate(snake_rows(temperatures)):
+        rows = [y]
+        if previous is not None and abs(y - previous) > 1:  # keep a steep hour in one piece
+            towards = 1 if y > previous else -1
+            rows = list(range(previous + towards, y + towards, towards))
+        if (x - step) % FRAMES < SNAKE_LENGTH:
+            for row in rows:
+                canvas.set(x, row, temperature_colour(celsius))
+        previous = y

@@ -237,7 +237,7 @@ def test_weather_is_uploaded_as_an_animation(monkeypatch, recording_light, scene
     monkeypatch.setattr(cli.weather, "fetch", fake_weather)
     assert cli.main(["weather", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
     frames = cli.weather.frames(fake_weather(52.0, 4.0))
-    speed = cli.weather.animation_speed(fake_weather(52.0, 4.0))
+    speed = cli.weather.SPEED
     steps = cli.curtain.frames_upload(frames, speed=speed)
     assert recording_light.sent == [p for p, _ in steps]
 
@@ -268,7 +268,7 @@ def test_scenarios_need_no_config_or_network(monkeypatch, recording_light):
     )
     snow = cli.SCENARIOS["snow"]
     frames = cli.weather.frames(snow, flag="is")
-    expected = cli.curtain.frames_upload(frames, speed=cli.weather.SNOW_SPEED)
+    expected = cli.curtain.frames_upload(frames, speed=cli.weather.SPEED)
     assert recording_light.sent == [p for p, _ in expected]
 
 

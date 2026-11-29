@@ -18,8 +18,8 @@ def test_hours_are_ten_and_follow_the_steps():
 def test_every_scenario_draws(name):
     scenario = SCENARIOS[name]
     assert len(scenario.rain_hours) == len(scenario.temperature_hours) == 10
-    for curve in (False, True):
-        for grid in weather.frames(scenario, curve=curve, flag="nl"):
+    for behind in (False, True):
+        for grid in weather.frames(scenario, flag="nl", flag_behind=behind):
             assert len(grid) == 20
             assert all(len(row) == 20 for row in grid)
 
