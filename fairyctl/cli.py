@@ -206,7 +206,8 @@ async def cmd_cycle(args: argparse.Namespace) -> None:
             await asyncio.sleep(REPLY_WAIT)
         return summary(now)
 
-    print(f"Showing {', '.join(order)}, {seconds:.0f} s each. Ctrl+C to stop.")
+    utf8_output()  # for the degree signs, also in a log file
+    print(f"Showing {', '.join(order)}, {seconds:.0f} s each. Ctrl+C to stop.", flush=True)
     errors = (FetchError, BleakError, OSError, TimeoutError, display.MtuTooSmallError)
     await cycle.run(show_place, order, seconds, errors=errors)
 
@@ -238,8 +239,7 @@ async def cmd_dashboard(args: argparse.Namespace) -> None:
 async def show(args: argparse.Namespace, frames: Sequence[curtain.Grid]) -> None:
     """Show one picture, or animate several, on the light or (with --preview) in the terminal."""
     if args.preview:
-        if isinstance(sys.stdout, io.TextIOWrapper):
-            sys.stdout.reconfigure(encoding="utf-8")  # Windows pipes default to cp1252
+        utf8_output()
         for frame in frames:
             print(render.preview(frame))
         return
@@ -249,6 +249,11 @@ async def show(args: argparse.Namespace, frames: Sequence[curtain.Grid]) -> None
         else:
             await display.play_frames(light, frames, speed=args.speed)
         await asyncio.sleep(REPLY_WAIT)
+
+
+def utf8_output() -> None:
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows pipes default to cp1252
 
 
 async def cmd_listen(args: argparse.Namespace) -> None:
