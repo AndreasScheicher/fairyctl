@@ -8,6 +8,12 @@ $FAIRYCTL_CONFIG can point somewhere else. For example:
     [weather]
     latitude = 52.37
     longitude = 4.90
+    flag = "nl"         # optional, see fairyctl.flags
+
+    [weather.places.rome]   # more places, for `fairyctl weather --place rome`
+    latitude = 41.90
+    longitude = 12.50
+    flag = "it"
 
     [tram]
     stop = "30001234"   # OVapi timing point code
@@ -17,6 +23,7 @@ from __future__ import annotations
 
 import os
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -54,12 +61,39 @@ def light_address(config: dict[str, Any]) -> str | None:
     return address
 
 
-def weather_location(config: dict[str, Any]) -> tuple[float, float]:
-    section = _section(config, "weather", "latitude = ... and longitude = ...")
+@dataclass(frozen=True)
+class Place:
+    latitude: float
+    longitude: float
+    flag: str | None = None  # a country code from fairyctl.flags
+
+
+def weather_place(config: dict[str, Any], name: str | None = None) -> Place:
+    """Home, from [weather], or another place from [weather.places.<name>]."""
+    home = _section(config, "weather", "latitude = ... and longitude = ...")
+    if name is None:
+        return _place(home, "[weather]")
+    places = home.get("places")
+    places = places if isinstance(places, dict) else {}
+    section = places.get(name)
+    if not isinstance(section, dict):
+        known = f" (configured: {', '.join(sorted(places))})" if places else ""
+        raise ConfigError(
+            f"add a [weather.places.{name}] section with latitude and longitude"
+            f" to {config_path()}{known}"
+        )
+    return _place(section, f"[weather.places.{name}]")
+
+
+def _place(section: dict[str, Any], title: str) -> Place:
     try:
-        return float(section["latitude"]), float(section["longitude"])
+        latitude, longitude = float(section["latitude"]), float(section["longitude"])
     except (KeyError, TypeError, ValueError):
-        raise ConfigError("[weather] needs numbers for latitude and longitude") from None
+        raise ConfigError(f"{title} needs numbers for latitude and longitude") from None
+    flag = section.get("flag")
+    if flag is not None and not isinstance(flag, str):
+        raise ConfigError(f'{title}: flag must be a country code like "nl", got {flag!r}')
+    return Place(latitude, longitude, flag)
 
 
 def tram_stop(config: dict[str, Any]) -> str:

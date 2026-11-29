@@ -48,15 +48,46 @@ def test_light_address():
         config.light_address({"address": 42})
 
 
-def test_weather_location():
-    settings = {"weather": {"latitude": 52, "longitude": 4.5}}
-    assert config.weather_location(settings) == (52.0, 4.5)
+PLACES = {
+    "weather": {
+        "latitude": 52,
+        "longitude": 4.5,
+        "places": {"rome": {"latitude": 41.9, "longitude": 12.5, "flag": "it"}},
+    }
+}
 
 
-@pytest.mark.parametrize("settings", [{}, {"weather": {"latitude": 52}}, {"weather": "here"}])
-def test_weather_location_errors(settings):
+def test_home_is_the_weather_section():
+    assert config.weather_place(PLACES) == config.Place(52.0, 4.5)
+
+
+def test_other_places_have_their_own_section():
+    assert config.weather_place(PLACES, "rome") == config.Place(41.9, 12.5, "it")
+
+
+def test_an_unknown_place_lists_the_configured_ones():
+    with pytest.raises(config.ConfigError, match=r"\[weather\.places\.oslo\].*rome"):
+        config.weather_place(PLACES, "oslo")
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {},
+        {"weather": {"latitude": 52}},
+        {"weather": "here"},
+        {"weather": {"latitude": 52, "longitude": 4, "flag": 31}},
+    ],
+)
+def test_weather_place_errors(settings):
     with pytest.raises(config.ConfigError, match=r"\[weather\]"):
-        config.weather_location(settings)
+        config.weather_place(settings)
+
+
+def test_a_broken_place_is_named():
+    settings = {"weather": {"latitude": 52, "longitude": 4, "places": {"rome": {"latitude": 4}}}}
+    with pytest.raises(config.ConfigError, match=r"\[weather\.places\.rome\]"):
+        config.weather_place(settings, "rome")
 
 
 def test_tram_stop():

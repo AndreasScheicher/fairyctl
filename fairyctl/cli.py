@@ -172,9 +172,9 @@ async def upload(args: argparse.Namespace, steps: list[tuple[bytes, float]], wha
 
 
 async def cmd_weather(args: argparse.Namespace) -> None:
-    latitude, longitude = config.weather_location(args.config)
-    now = await asyncio.to_thread(weather.fetch, latitude, longitude)
-    await show(args, weather.frames(now, curve=args.curve))
+    place = config.weather_place(args.config, args.place)
+    now = await asyncio.to_thread(weather.fetch, place.latitude, place.longitude)
+    await show(args, weather.frames(now, curve=args.curve, flag=place.flag))
 
 
 async def cmd_tram(args: argparse.Namespace) -> None:
@@ -184,12 +184,12 @@ async def cmd_tram(args: argparse.Namespace) -> None:
 
 async def cmd_dashboard(args: argparse.Namespace) -> None:
     """Weather and tram as an animation: the light switches between the two."""
-    latitude, longitude = config.weather_location(args.config)
+    home = config.weather_place(args.config)
     now, departures = await asyncio.gather(
-        asyncio.to_thread(weather.fetch, latitude, longitude),
+        asyncio.to_thread(weather.fetch, home.latitude, home.longitude),
         asyncio.to_thread(tram.fetch, config.tram_stop(args.config)),
     )
-    weather_picture = weather.frames(now)[0]
+    weather_picture = weather.frames(now, flag=home.flag)[0]
     await show(args, [weather_picture, tram.picture(departures, datetime.now())])
 
 
@@ -316,6 +316,11 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
             "-p", "--preview", action="store_true", help="draw it in the terminal instead"
         )
         if name == "weather":
+            p.add_argument(
+                "--place",
+                metavar="NAME",
+                help="a place from [weather.places.NAME] in the config (default: [weather])",
+            )
             p.add_argument(
                 "--curve",
                 action="store_true",

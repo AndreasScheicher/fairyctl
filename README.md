@@ -90,6 +90,8 @@ to see the picture in your terminal instead, without a light.
     yellow to red and pink at 35 °C. With `--curve`, half of the loop shows the
     temperature for the next ten hours as a line instead, one row per degree when it
     fits, under the matching rain columns
+  - `--place NAME` shows the weather somewhere else from the config file, with a
+    small flag in the top-right corner if the place has one
 - **tram**: the line badge and minutes to the next departure, plus the two after it.
   Data from [OVapi](https://v0.ovapi.nl), the Dutch open public transport feed.
   OVapi's HTTPS certificate doesn't match its host name, so fairyctl fetches it over
@@ -101,6 +103,12 @@ Both need a section in the config file:
 [weather]
 latitude = 52.37   # two decimals is plenty
 longitude = 4.90
+flag = "nl"        # optional: at, br, fr, it or nl, in fairyctl/flags.py
+
+[weather.places.rome]   # any number of these, for `fairyctl weather --place rome`
+latitude = 41.90
+longitude = 12.50
+flag = "it"
 
 [tram]
 stop = "30001234"   # OVapi timing point code
@@ -143,6 +151,7 @@ fairyctl/
     hello_fairy_curtain.py curtain pictures and animations (DIY mode)
   display.py               show pictures and animations on a connected curtain
   render.py                draw text and pixel art on 20x20 pictures, terminal preview
+  flags.py                 5x3 country flags
   scenes/                  weather and tram pictures from live data
   web.py                   fetch JSON from web APIs
   patterns.py              test pictures and animations for 20x20 curtains

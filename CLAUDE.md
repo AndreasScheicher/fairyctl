@@ -27,12 +27,14 @@ good docs, and avoid over-engineering.
   with the MTU check. Scripts (weather, tram, text) should build on this.
 - `fairyctl/config.py`: reads `~/.config/fairyctl/config.toml` (`FAIRYCTL_CONFIG`
   overrides the path). Address order: `--address`, `FAIRYCTL_ADDRESS`, config file.
+  Weather places: home in `[weather]`, others in `[weather.places.<name>]`.
 - `fairyctl/patterns.py`: built-in 20x20 test pictures and two-frame animations, as
   `grid[y][x]` of RGB tuples.
 - `fairyctl/cli.py`: argparse CLI with the commands scan, info, on, off, color, rgb, preset,
   picture, demo, listen and raw.
 - `fairyctl/render.py`: `Canvas`, pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
   the terminal. Pixels can only be a full hue, white or off, so design bold pixel art.
+- `fairyctl/flags.py`: 5x3 country flags for the weather's top-right corner.
 - `fairyctl/scenes/`: `weather` (Open-Meteo) and `tram` (OVapi, plain HTTP because its
   certificate is broken). Each has pure `parse` + drawing functions and a small `fetch`.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.

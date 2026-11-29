@@ -8,7 +8,8 @@ Layout on the 20x20 curtain:
     rows 13-19   temperature | feels-like temperature (or, as an option, a curve of the
                  temperature for the same ten hours in half of the frames)
 
-When no rain is forecast, the sun, moon and stars use the timeline rows too.
+When no rain is forecast, the sun, moon and stars use the timeline rows too. A small
+flag in the top-right corner can say which place it is.
 
 It is an eight-frame loop, and the last frame leads straight back into the first, so
 rain falls continuously. The wind shows in how things move, not where it comes from:
@@ -24,7 +25,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from fairyctl import render
+from fairyctl import flags, render
 from fairyctl.render import BIG, BLUE, CYAN, SMALL, WHITE, YELLOW, Canvas
 from fairyctl.web import FetchError, fetch_json
 
@@ -187,13 +188,18 @@ NUMBERS_TOP = 13  # the numbers use rows 13-19, below an empty row
 NUMBERS_BOTTOM = 19
 
 
-def frames(weather: Weather, curve: bool = False) -> tuple[list[list[render.RGB]], ...]:
+def frames(
+    weather: Weather, curve: bool = False, flag: str | None = None
+) -> tuple[list[list[render.RGB]], ...]:
     """The animation. With `curve`, the second half of the loop shows the temperature
-    curve instead of the numbers."""
-    return tuple(_frame(weather, step, curve) for step in range(FRAMES))
+    curve instead of the numbers. `flag` is a country code from fairyctl.flags."""
+    bitmap = flags.flag(flag) if flag else None
+    return tuple(_frame(weather, step, curve, bitmap) for step in range(FRAMES))
 
 
-def _frame(weather: Weather, step: int, curve: bool) -> list[list[render.RGB]]:
+def _frame(
+    weather: Weather, step: int, curve: bool, flag: tuple[str, ...] | None
+) -> list[list[render.RGB]]:
     canvas = Canvas()
     sky_bottom = CLOUD_BOTTOM if weather.rain_ahead else SKY_BOTTOM
     cloud = None
@@ -211,11 +217,21 @@ def _frame(weather: Weather, step: int, curve: bool) -> list[list[render.RGB]]:
     if cloud and weather.code in THUNDER_CODES and step == 0:
         x = cloud.x + cloud_path(weather)[step] + cloud.underside[len(cloud.underside) // 2]
         draw_wrapped(canvas, x - 1, RAIN_TOP, BOLT, SKY_PALETTE)
+    if flag:
+        draw_flag(canvas, flag)
     if curve and weather.temperature_hours and step >= FRAMES // 2:
         draw_curve(canvas, weather.temperature_hours)
     else:
         draw_numbers(canvas, weather)
     return canvas.grid()
+
+
+def draw_flag(canvas: Canvas, flag: tuple[str, ...]) -> None:
+    """The flag in the top-right corner, with a dark edge so it stands out from the sky
+    passing behind it."""
+    left = WIDTH - flags.WIDTH
+    canvas.fill(left - 1, SKY_TOP, flags.WIDTH + 1, flags.HEIGHT + 1, render.OFF)
+    canvas.bitmap(left, SKY_TOP, flag, flags.PALETTE)
 
 
 def draw_numbers(canvas: Canvas, weather: Weather) -> None:
@@ -285,7 +301,7 @@ SMALL_CLOUD = Cloud(
         "wwwwwwwwww",
         ".wwwwwwww.",
     ),
-    x=2,
+    x=7,  # on the right, with the small sun peeking out on its left
 )
 BIG_CLOUD = Cloud(
     (
@@ -387,7 +403,7 @@ def draw_sun_or_moon(canvas: Canvas, weather: Weather, step: int, cloud: Cloud |
         return
     if weather.is_day:
         if cloud is not None:
-            canvas.bitmap(12, SKY_TOP, SMALL_SUN[PULSE[step]], SKY_PALETTE)
+            canvas.bitmap(1, SKY_TOP, SMALL_SUN[PULSE[step]], SKY_PALETTE)
         elif weather.rain_ahead:
             canvas.bitmap(2, SKY_TOP, SMALL_SUN[PULSE[step]], SKY_PALETTE)
         else:

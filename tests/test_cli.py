@@ -201,6 +201,11 @@ def scene_config(monkeypatch, tmp_path):
             latitude = 52.0
             longitude = 4.0
 
+            [weather.places.rome]
+            latitude = 41.9
+            longitude = 12.5
+            flag = "it"
+
             [tram]
             stop = "30001234"
             """
@@ -210,7 +215,7 @@ def scene_config(monkeypatch, tmp_path):
 
 
 def fake_weather(latitude, longitude):
-    assert (latitude, longitude) == (52.0, 4.0)
+    assert (latitude, longitude) in {(52.0, 4.0), (41.9, 12.5)}
     return cli.weather.Weather(7.6, 3.2, 9.1, 64, 61, True, (40, 75), (7.6, 8.1))
 
 
@@ -241,6 +246,18 @@ def test_scene_speed_can_be_changed(monkeypatch, recording_light, scene_config):
     assert cli.main(["weather", "-s", "70", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
     frames = cli.weather.frames(fake_weather(52.0, 4.0))
     assert recording_light.sent == [p for p, _ in cli.curtain.frames_upload(frames, speed=70)]
+
+
+def test_weather_for_another_place_shows_its_flag(monkeypatch, capsys, scene_config):
+    fetched = []
+    monkeypatch.setattr(
+        cli.weather, "fetch", lambda *where: fetched.append(where) or fake_weather(*where)
+    )
+    monkeypatch.setattr(cli.render, "preview", lambda grid: str(grid[1][15:]))
+    assert cli.main(["weather", "--place", "rome", "--preview"]) == 0
+    assert fetched == [(41.9, 12.5)]
+    green, white, red = cli.render.GREEN, cli.render.WHITE, cli.render.RED
+    assert str([green, green, white, red, red]) in capsys.readouterr().out
 
 
 def test_missing_scene_config_is_reported(capsys):

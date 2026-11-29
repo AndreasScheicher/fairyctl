@@ -384,6 +384,33 @@ def test_feels_like_is_left_out_when_both_numbers_do_not_fit():
     assert weather.temperature_colour(-12.4) in colours(grid, NUMBERS)
 
 
+# Flag ---------------------------------------------------------------------------------
+
+CORNER = (14, 0, 19, 3)  # the flag and its dark edge
+
+
+@pytest.mark.parametrize("cover", [0, 20, 60, 90])
+def test_the_flag_sits_in_the_top_right_corner_with_a_dark_edge(cover):
+    w = make(cloud_cover=cover, code=3, wind_speed=bft(6))
+    for frame in weather.frames(w, flag="nl"):
+        assert [frame[y][15:] for y in range(3)] == [
+            [render.RED] * 5,
+            [render.WHITE] * 5,
+            [render.BLUE] * 5,
+        ]
+        assert lit(frame, CORNER) == lit(frame, (15, 0, 19, 2))
+
+
+def test_without_a_flag_the_sky_fills_the_corner():
+    w = make(cloud_cover=90, code=3)
+    assert lit(weather.frames(w)[0], CORNER) - lit(weather.frames(w, flag="at")[0], CORNER)
+
+
+def test_unknown_flags_are_refused():
+    with pytest.raises(ValueError, match="no flag"):
+        weather.frames(make(), flag="xx")
+
+
 # Temperature curve -------------------------------------------------------------------
 
 CURVE = (0, weather.NUMBERS_TOP, 19, weather.NUMBERS_BOTTOM)
