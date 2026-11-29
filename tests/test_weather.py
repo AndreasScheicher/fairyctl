@@ -134,56 +134,110 @@ def test_whole_arrow_head_stays_in_its_corner(direction, beaufort):
         assert set(head) <= drawn or nudged_head <= drawn
 
 
-def test_clouds_follow_the_cloud_cover():
-    counts = [len(weather.clouds_for(cover)) for cover in (0, 20, 50, 80, 100)]
-    assert counts == sorted(counts)
-    assert counts[0] == 0
-    assert counts[-1] >= 3
+def colours(grid, box):
+    left, top, right, bottom = box
+    return {grid[y][x] for y in range(top, bottom + 1) for x in range(left, right + 1)}
+
+
+@pytest.mark.parametrize(
+    ("cover", "expected"),
+    [
+        (0, None),
+        (20, weather.SMALL_CLOUD),
+        (60, weather.BIG_CLOUD),
+        (90, weather.OVERCAST),
+    ],
+)
+def test_cloud_size_follows_the_cloud_cover(cover, expected):
+    assert weather.cloud_for(make(cloud_cover=cover, rain_chance=0, code=0)) is expected
+
+
+def test_rain_always_has_a_cloud():
+    assert weather.cloud_for(make(cloud_cover=0, rain_chance=10, code=0)) is weather.SMALL_CLOUD
+
+
+@pytest.mark.parametrize("cloud", [weather.SMALL_CLOUD, weather.BIG_CLOUD, weather.OVERCAST])
+def test_clouds_have_a_flat_bottom_and_fit_the_sky(cloud):
+    assert cloud.rows[-1].strip(".") == "w" * len(cloud.rows[-1].strip("."))
+    assert cloud.bottom < 19
+    assert cloud.x + len(cloud.rows[0]) <= 20
 
 
 def test_more_rain_chance_means_more_drops():
     def drops(chance):
-        grid = weather.frames(make(rain_chance=chance))[0]
-        return len(lit(grid, (0, weather.PRECIPITATION_TOP, 19, 19)))
+        w = make(rain_chance=chance, cloud_cover=60)
+        grid = weather.frames(w)[0]
+        return len(lit(grid, (0, weather.BIG_CLOUD.bottom + 1, 19, 19)))
 
     assert drops(0) == 0
     assert drops(0) < drops(30) < drops(70) < drops(100)
 
 
+@pytest.mark.parametrize("step", [0, 1])
+@pytest.mark.parametrize("cover", [20, 60, 90])
+def test_rain_falls_only_under_the_cloud(step, cover):
+    w = make(rain_chance=100, cloud_cover=cover, wind_speed=0)
+    cloud = weather.cloud_for(w)
+    under = cloud.underside(cloud.x + step)
+    grid = weather.frames(w)[step]
+    for y in range(cloud.bottom + 1, 20):
+        for x in range(20):
+            if grid[y][x] == render.BLUE:
+                assert x in under, (x, y)
+
+
 def test_snow_is_white_and_rain_is_blue():
-    rain = weather.frames(make(code=63))[0][weather.PRECIPITATION_TOP :]
-    snow = weather.frames(make(code=73))[0][weather.PRECIPITATION_TOP :]
-    assert {c for row in rain for c in row} == {render.OFF, render.BLUE}
-    assert {c for row in snow for c in row} == {render.OFF, render.WHITE}
+    below = (0, weather.OVERCAST.bottom + 1, 19, 19)
+    rain = weather.frames(make(code=63, cloud_cover=90, wind_speed=0))[0]
+    snow = weather.frames(make(code=73, cloud_cover=90, wind_speed=0))[0]
+    assert colours(rain, below) == {render.OFF, render.BLUE}
+    assert colours(snow, below) == {render.OFF, render.WHITE}
 
 
 def test_lightning_flashes_in_one_frame():
-    first, second = weather.frames(make(code=95))
-    assert render.YELLOW in {c for row in first[weather.PRECIPITATION_TOP :] for c in row}
-    assert render.YELLOW not in {c for row in second[weather.PRECIPITATION_TOP :] for c in row}
+    below = (0, weather.OVERCAST.bottom + 1, 19, 19)
+    first, second = weather.frames(make(code=95, cloud_cover=90))
+    assert render.YELLOW in colours(first, below)
+    assert render.YELLOW not in colours(second, below)
 
 
-def test_sun_by_day_moon_by_night_hidden_when_overcast():
-    def sky_colours(**changes):
-        grid = weather.frames(make(**changes))[0]
-        return {grid[y][x] for y in range(8, 14) for x in range(0, 12)}
+def test_sun_or_moon_shows_unless_a_big_cloud_hides_it():
+    def sky(**changes):
+        grid = weather.frames(make(rain_chance=0, code=0, **changes))[0]
+        return colours(grid, (9, weather.SKY_TOP, 19, 19))
 
-    assert render.YELLOW in sky_colours(cloud_cover=20, is_day=True)
-    assert render.YELLOW in sky_colours(cloud_cover=20, is_day=False)
-    assert render.YELLOW not in sky_colours(cloud_cover=95)
+    assert render.YELLOW in sky(cloud_cover=0, is_day=True)
+    assert render.YELLOW in sky(cloud_cover=20, is_day=True)
+    assert render.YELLOW in sky(cloud_cover=0, is_day=False)
+    assert render.YELLOW not in sky(cloud_cover=60, is_day=True)
+    assert render.YELLOW not in sky(cloud_cover=95, is_day=True)
 
 
-def test_everything_moves_between_frames():
+def test_wind_arrow_is_drawn_over_the_cloud():
+    w = make(cloud_cover=90, wind_speed=12.0)
+    grid = weather.frames(w)[0]
+    assert weather.wind_colour(w.beaufort) in colours(grid, weather.ARROW_BOX)
+
+
+def test_everything_in_the_sky_moves_between_frames():
     first, second = weather.frames(make())
-    for box in ((0, 0, 8, 6), (0, 8, 11, 13), (0, 14, 19, 19)):  # wind, sky, rain
+    for box in (weather.ARROW_BOX, (0, weather.SKY_TOP, 19, 19)):
         assert lit(first, box) != lit(second, box), box
 
 
-def test_numbers_stay_put_between_frames():
-    first, second = weather.frames(make())
-    for y in range(0, 13):
-        for x in range(13, 20):
-            assert first[y][x] == second[y][x], (x, y)
+def test_numbers_are_in_the_top_row_and_stay_put():
+    w = make(temperature=7.6, feels_like=3.2)
+    first, second = weather.frames(w)
+    assert first[: weather.SKY_TOP] == second[: weather.SKY_TOP]
+    assert weather.temperature_colour(7.6) in colours(first, (0, 0, 9, 6))
+    assert weather.temperature_colour(3.2) in colours(first, (13, 0, 19, 6))
+
+
+def test_feels_like_is_left_out_when_both_numbers_do_not_fit():
+    w = make(temperature=-12.4, feels_like=-19.6)
+    grid = weather.frames(w)[0]
+    assert weather.temperature_colour(-19.6) not in colours(grid, (13, 0, 19, 6))
+    assert weather.temperature_colour(-12.4) in colours(grid, (0, 0, 19, 6))
 
 
 @pytest.mark.parametrize(
@@ -193,7 +247,8 @@ def test_numbers_stay_put_between_frames():
         {"temperature": -12.4, "feels_like": -19.6, "wind_speed": 40.0, "rain_chance": 100},
         {"temperature": 35.0, "feels_like": 41.0, "wind_speed": 0.0, "cloud_cover": 0},
         {"code": 45},
-        {"code": 0, "is_day": False, "cloud_cover": 0},
+        {"code": 0, "is_day": False, "cloud_cover": 0, "rain_chance": 0},
+        {"code": 95, "cloud_cover": 100},
     ],
 )
 def test_frames_are_20_by_20(changes):

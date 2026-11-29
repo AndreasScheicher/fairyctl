@@ -2,9 +2,10 @@
 
 Layout on the 20x20 curtain. Everything that can move does, between the two frames:
 
-    rows 0-6     wind arrow                 | temperature, big
-    rows 8-13    sky: sun or moon, clouds   | feels-like temperature, small
-    rows 14-19   rain or snow, more for a higher chance of rain
+    rows 0-6     temperature, big           | feels-like temperature, small
+    rows 8-19    the sky: a cloud sized by the cloud cover, drifting, with rain or
+                 snow falling from it (more for a higher chance); the sun or moon;
+                 and a wind arrow over the cloud's left half
 
 The arrow points where the wind blows to, north up. Its length and colour show the
 Beaufort force. The number of clouds follows the cloud cover.
@@ -133,6 +134,8 @@ def wind_colour(beaufort: int) -> render.RGB:
 
 # Drawing -----------------------------------------------------------------------------
 
+SKY_TOP = 8  # rows 0-6 hold the numbers, rows 8-19 the sky
+
 
 def frames(weather: Weather) -> tuple[list[list[render.RGB]], list[list[render.RGB]]]:
     return _frame(weather, 0), _frame(weather, 1)
@@ -140,24 +143,34 @@ def frames(weather: Weather) -> tuple[list[list[render.RGB]], list[list[render.R
 
 def _frame(weather: Weather, step: int) -> list[list[render.RGB]]:
     canvas = Canvas()
-    draw_wind(canvas, weather, step)
-    draw_sky(canvas, weather, step)
-    draw_precipitation(canvas, weather, step)
-
-    # Numbers last, so nothing is drawn over them.
-    temperature = str(round(weather.temperature))
-    colour = temperature_colour(weather.temperature)
-    for text, font in ((temperature + "°", BIG), (temperature, BIG), (temperature, SMALL)):
-        if font.width(text) <= TEMPERATURE_WIDTH:
-            canvas.text_right(19, 0, text, colour, font)
-            break
-    feels = str(round(weather.feels_like))
-    canvas.text_right(19, 8, feels, temperature_colour(weather.feels_like))
+    draw_numbers(canvas, weather)
+    if weather.code in FOG_CODES:
+        draw_fog(canvas, step)
+    else:
+        cloud = cloud_for(weather)
+        draw_sun_or_moon(canvas, weather, step, cloud)
+        if cloud:
+            x = cloud.x + step  # the cloud drifts, and its rain with it
+            canvas.bitmap(x, SKY_TOP, cloud.rows, SKY_PALETTE)
+            draw_precipitation(canvas, weather, step, cloud, x)
+    draw_wind(canvas, weather, step)  # last: it has its own colour, so it may cover the cloud
     return canvas.grid()
 
 
-TEMPERATURE_WIDTH = 11  # columns 9-19, next to the wind arrow
-SKY_RIGHT = 11  # sun, moon and clouds stay left of the feels-like temperature
+def draw_numbers(canvas: Canvas, weather: Weather) -> None:
+    """The temperature, big, on the left; feels-like, small, on the right."""
+    feels = str(round(weather.feels_like))
+    temperature = str(round(weather.temperature))
+    options = ((temperature + "°", BIG), (temperature, BIG), (temperature, SMALL))
+    for text, font in options:
+        if font.width(text) + 1 + SMALL.width(feels) <= canvas.width:
+            break
+    else:  # two long negative numbers, like -12 feeling like -20: show the real one
+        canvas.text(0, 0, temperature, temperature_colour(weather.temperature), BIG)
+        return
+    canvas.text(0, 0, text, temperature_colour(weather.temperature), font)
+    feels_top = font.height - SMALL.height  # bottom-aligned with the temperature
+    canvas.text_right(19, feels_top, feels, temperature_colour(weather.feels_like))
 
 
 class Clip:
@@ -182,7 +195,8 @@ class Clip:
 
 # Screen steps for north, north-east, east, ... (y grows downwards).
 DIRECTIONS = [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)]
-ARROW_CENTRE = (4, 3)  # of the 9x7 box in the top-left corner
+ARROW_BOX = (0, SKY_TOP, 8, SKY_TOP + 6)  # left, top, right, bottom: over the cloud's left
+ARROW_CENTRE = (4, SKY_TOP + 3)
 # Arrow length in pixels per Beaufort force. 1 is a dot: calm.
 ARROW_LENGTHS = [1, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 7, 7]
 
@@ -210,12 +224,9 @@ def arrow(direction_from: float, beaufort: int) -> list[tuple[int, int]]:
     return shaft + head
 
 
-ARROW_BOX = (0, 0, 8, 6)  # left, top, right, bottom
-
-
 def draw_wind(canvas: Canvas, weather: Weather, step: int) -> None:
     """In the second frame the arrow nudges one pixel forward, or drops its tail if a
-    nudge would push it out of its corner."""
+    nudge would push it out of its box."""
     pixels = arrow(weather.wind_direction, weather.beaufort)
     if step and len(pixels) > 1:
         dx, dy = DIRECTIONS[blows_to(weather.wind_direction)]
@@ -234,78 +245,193 @@ def draw_wind(canvas: Canvas, weather: Weather, step: int) -> None:
 
 SKY_PALETTE = {"y": YELLOW, "w": WHITE, "b": BLUE}
 
-SUN = (
-    ["...y...", "y.yyy.y", ".yyyyy.", ".yyyyy.", "y.yyy.y", "...y..."],
-    ["y.....y", "..yyy..", ".yyyyy.", ".yyyyy.", "..yyy..", "y.....y"],
+
+@dataclass(frozen=True)
+class Cloud:
+    rows: tuple[str, ...]
+    x: int  # where it is drawn in the first frame
+
+    @property
+    def bottom(self) -> int:
+        return SKY_TOP + len(self.rows) - 1
+
+    def underside(self, x: int) -> range:
+        """The columns of its flat bottom, where rain falls from, when drawn at x."""
+        row = self.rows[-1]
+        return range(x + row.index("w"), x + row.rindex("w") + 1)
+
+
+# Cumulus clouds: rounded bumps on top, a flat bottom. Bigger for more cloud cover.
+SMALL_CLOUD = Cloud(
+    (
+        "....www...",
+        ".ww.wwww..",
+        "wwwwwwwww.",
+        "wwwwwwwwww",
+        ".wwwwwwww.",
+    ),
+    x=5,
 )
-MOON = ["..yyy..", ".yy....", "yy.....", "yy.....", ".yy....", "..yyy.."]
-STARS = ([(8, 8), (10, 11), (6, 13)], [(9, 9), (7, 11), (10, 13)])
+BIG_CLOUD = Cloud(
+    (
+        "......wwww......",
+        ".....wwwwww.....",
+        "..www.wwwwww.ww.",
+        ".wwwwwwwwwwwwww.",
+        "wwwwwwwwwwwwwwww",
+        "wwwwwwwwwwwwwwww",
+        ".wwwwwwwwwwwwww.",
+    ),
+    x=2,
+)
+OVERCAST = Cloud(
+    (
+        "...www......wwww....",
+        "..wwwww...wwwwwww...",
+        ".wwwwwww.wwwwwwwww..",
+        "wwwwwwwwwwwwwwwwwwww",
+        "wwwwwwwwwwwwwwwwwwww",
+        "wwwwwwwwwwwwwwwwwwww",
+        ".wwwwwwwwwwwwwwwwww.",
+    ),
+    x=0,
+)
+CLOUD_SIZES = [(15, SMALL_CLOUD), (50, BIG_CLOUD), (85, OVERCAST)]  # (lowest cover %, cloud)
 
-SMALL_CLOUD = ["..ww..", ".wwww.", "wwwwww"]
-BIG_CLOUD = ["...www...", ".wwwwwww.", "wwwwwwwww", ".wwwwwww."]
-
-# (cloud, x, y) for increasing cloud cover; each moves one pixel right in frame two.
-CLOUD_LAYOUTS = [
-    (15, [(SMALL_CLOUD, 5, 9)]),
-    (45, [(BIG_CLOUD, 2, 9)]),
-    (75, [(BIG_CLOUD, 3, 8), (SMALL_CLOUD, 0, 11)]),
-    (90, [(BIG_CLOUD, 3, 8), (BIG_CLOUD, 0, 10), (SMALL_CLOUD, 7, 11)]),
-]
-
+BIG_SUN = (  # 11x11, for a clear sky; the rays pulse
+    (
+        ".....y.....",
+        ".y...y...y.",
+        "..y.....y..",
+        "....yyy....",
+        "...yyyyy...",
+        "yy.yyyyy.yy",
+        "...yyyyy...",
+        "....yyy....",
+        "..y.....y..",
+        ".y...y...y.",
+        ".....y.....",
+    ),
+    (
+        "...........",
+        ".....y.....",
+        "..y.....y..",
+        "....yyy....",
+        "...yyyyy...",
+        ".y.yyyyy.y.",
+        "...yyyyy...",
+        "....yyy....",
+        "..y.....y..",
+        ".....y.....",
+        "...........",
+    ),
+)
+SMALL_SUN = (  # 7x6, peeking out from behind a cloud
+    ("...y...", "y.yyy.y", ".yyyyy.", ".yyyyy.", "y.yyy.y", "...y..."),
+    ("y.....y", "..yyy..", ".yyyyy.", ".yyyyy.", "..yyy..", "y.....y"),
+)
+MOON = ("..yyyy.", ".yy....", "yy.....", "yy.....", "yy.....", "yy.....", ".yy....", "..yyyy.")
+STARS = (
+    ((18, 9), (15, 13), (19, 15), (16, 18), (10, 17), (3, 18)),
+    ((17, 10), (19, 12), (16, 16), (18, 18), (12, 15), (6, 17)),
+)
 FOG = (
-    ["wwwwwww.....", ".....wwwwwww", "............", "..wwwwwww...", "wwww....wwww", "..........."],
-    [".wwwwwww....", "wwwww...wwww", "............", "...wwwwwww..", ".wwww....www", "..........."],
+    (
+        "wwwwwwwww...........",
+        "....................",
+        "......wwwwwwwwwww...",
+        "....................",
+        "wwww.......wwwwwwwww",
+        "....................",
+        "...wwwwwwwww........",
+        "....................",
+        ".........wwwwwwwwwww",
+        "....................",
+        "wwwwww.......wwwwww.",
+    ),
+    (
+        ".wwwwwwwww..........",
+        "....................",
+        ".......wwwwwwwwwww..",
+        "....................",
+        "wwwww.......wwwwwwww",
+        "....................",
+        "....wwwwwwwww.......",
+        "....................",
+        "w.........wwwwwwwwww",
+        "....................",
+        ".wwwwww.......wwwwww",
+    ),
 )
 
+PRECIPITATION_CODES = set(range(51, 68)) | set(range(71, 78)) | set(range(80, 87)) | THUNDER_CODES
 
-def clouds_for(cover: int) -> list[tuple[list[str], int, int]]:
-    layout: list[tuple[list[str], int, int]] = []
-    for threshold, clouds in CLOUD_LAYOUTS:
+
+def cloud_for(weather: Weather) -> Cloud | None:
+    cover = weather.cloud_cover
+    if weather.rain_chance > 0 or weather.code in PRECIPITATION_CODES:
+        cover = max(cover, CLOUD_SIZES[0][0])  # rain needs a cloud to fall from
+    chosen = None
+    for threshold, cloud in CLOUD_SIZES:
         if cover >= threshold:
-            layout = clouds
-    return layout
+            chosen = cloud
+    return chosen
 
 
-def draw_sky(canvas: Canvas, weather: Weather, step: int) -> None:
-    sky = Clip(canvas, 0, 8, SKY_RIGHT, 13)
-    if weather.code in FOG_CODES:
-        sky.bitmap(0, 8, FOG[step % 2], SKY_PALETTE)
+def draw_sun_or_moon(canvas: Canvas, weather: Weather, step: int, cloud: Cloud | None) -> None:
+    """A big sun or the moon in a clear sky, a small sun behind a small cloud, and none
+    behind a big one."""
+    if cloud in (BIG_CLOUD, OVERCAST):
         return
-    if weather.cloud_cover < 90:  # the sun or moon shows unless it is overcast
-        if weather.is_day:
-            sky.bitmap(0, 8, SUN[step % 2], SKY_PALETTE)
+    if weather.is_day:
+        if cloud is None:
+            canvas.bitmap(9, SKY_TOP, BIG_SUN[step % 2], SKY_PALETTE)
         else:
-            sky.bitmap(0, 8, MOON, SKY_PALETTE)
-            if weather.cloud_cover < 45:
-                for x, y in STARS[step % 2]:
-                    sky.set(x, y, WHITE)
-    for cloud, x, y in clouds_for(weather.cloud_cover):
-        sky.bitmap(x + step, y, cloud, SKY_PALETTE)
+            canvas.bitmap(13, SKY_TOP, SMALL_SUN[step % 2], SKY_PALETTE)
+        return
+    canvas.bitmap(12, SKY_TOP + 1, MOON, SKY_PALETTE)
+    if weather.cloud_cover < 50:
+        for x, y in STARS[step % 2]:
+            canvas.set(x, y, WHITE)
+
+
+def draw_fog(canvas: Canvas, step: int) -> None:
+    canvas.bitmap(0, SKY_TOP, FOG[step % 2], SKY_PALETTE)
 
 
 # Rain and snow ------------------------------------------------------------------------
 
-PRECIPITATION_TOP = 14
-PRECIPITATION_ROWS = 6
-# Two drops per column, half the zone apart. A fixed shuffle decides which appear
-# first, so a higher chance only ever adds drops.
-DROP_SLOTS = [
-    (x, (x * 2 + half * 3) % PRECIPITATION_ROWS) for x in range(0, 20, 2) for half in (0, 1)
-]
-random.Random(4).shuffle(DROP_SLOTS)
-
-BOLT = ["..y", ".y.", "yyy", ".y.", "y.."]
+BOLT = ("..y", ".y.", "yyy", ".y.", "y..")
 
 
-def draw_precipitation(canvas: Canvas, weather: Weather, step: int) -> None:
-    """Drops fall one pixel between frames. Snow is white; a storm adds lightning."""
-    count = round(weather.rain_chance / 100 * len(DROP_SLOTS))
+def drop_slots(columns: range, rows: int) -> list[tuple[int, int]]:
+    """(x, phase) for two drops in every other column under a cloud. A fixed shuffle
+    decides which appear first, so a higher chance only ever adds drops."""
+    slots = [
+        (x, (x * 2 + half * (rows // 2)) % rows)
+        for x in range(columns.start + 1, columns.stop, 2)
+        for half in (0, 1)
+    ]
+    random.Random(4).shuffle(slots)
+    return slots
+
+
+def draw_precipitation(canvas: Canvas, weather: Weather, step: int, cloud: Cloud, x: int) -> None:
+    """Falls only under the cloud, one pixel per frame. Snow is white; storms flash."""
+    top = cloud.bottom + 1
+    rows = canvas.height - top
+    columns = cloud.underside(x)
+    slots = drop_slots(columns, rows)
+    count = round(weather.rain_chance / 100 * len(slots))
     snow = weather.code in SNOW_CODES
-    zone = Clip(canvas, 0, PRECIPITATION_TOP, 19, 19)
-    for x, row in DROP_SLOTS[:count]:
-        y = PRECIPITATION_TOP + (row + step) % PRECIPITATION_ROWS
-        zone.set(x + (row + step) % 2 if snow else x, y, WHITE if snow else BLUE)
-        if not snow:  # rain falls as a short streak
-            zone.set(x, y + 1, BLUE)
+    zone = Clip(canvas, columns.start, top, columns.stop - 1, canvas.height - 1)
+    for column, phase in slots[:count]:
+        y = top + (phase + step) % rows
+        if snow:
+            zone.set(column + (phase + step) % 2, y, WHITE)  # flakes sway as they fall
+        else:
+            zone.set(column, y, BLUE)
+            zone.set(column, y + 1, BLUE)  # rain falls as a short streak
     if weather.code in THUNDER_CODES and step == 0:
-        zone.bitmap(9, 14, BOLT, SKY_PALETTE)
+        middle = (columns.start + columns.stop) // 2
+        zone.bitmap(middle - 1, top, BOLT, SKY_PALETTE)
