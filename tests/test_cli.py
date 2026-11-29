@@ -211,7 +211,7 @@ def scene_config(monkeypatch, tmp_path):
 
 def fake_weather(latitude, longitude):
     assert (latitude, longitude) == (52.0, 4.0)
-    return cli.weather.Weather(7.6, 3.2, 9.1, 75, 61, True)
+    return cli.weather.Weather(7.6, 3.2, 9.1, 250.0, 64, 75, 61, True)
 
 
 def fake_departures(stop):

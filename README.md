@@ -68,9 +68,16 @@ Run `fairyctl <command> --help` for all options.
 `weather`, `tram` and `dashboard` draw live data on a 20×20 curtain. Add `--preview`
 to see the picture in your terminal instead, without a light.
 
-- **weather**: the current temperature (blue when cold, red when warm), the
-  feels-like temperature, the wind in Beaufort, and the chance of rain in the next
-  two hours. The icon is animated: rays twinkle, clouds drift, rain and snow fall.
+- **weather**: the temperature in big digits, with the feels-like temperature
+  below it. Each degree has its own colour, from violet at -10 °C through blue,
+  green and yellow to red and pink at 35 °C. The rest of the picture is the sky,
+  and it moves:
+  - a wind arrow points where the wind blows (north up), longer and redder with
+    more Beaufort force
+  - more clouds drift past as the cloud cover rises, in front of a twinkling sun
+    or the moon and stars
+  - rain or snow falls, with more drops for a higher chance in the next two hours,
+    and lightning flashes during a storm
   Data from [Open-Meteo](https://open-meteo.com), which needs no API key.
 - **tram**: the line badge and minutes to the next departure, plus the two after it.
   Data from [OVapi](https://v0.ovapi.nl), the Dutch open public transport feed.
