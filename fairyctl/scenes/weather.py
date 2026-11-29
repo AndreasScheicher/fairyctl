@@ -148,6 +148,7 @@ def temperature_colour(celsius: float) -> render.RGB:
 FRAMES = 8
 WIDTH = 20
 FAST_WIND = 8  # from this Beaufort force, the sky and the gusts go round twice per loop
+SPEED = 30  # the light's animation speed, 0-100: how quickly it switches frames
 
 
 def scroll(laps: int) -> tuple[int, ...]:
@@ -404,14 +405,12 @@ def draw_sun_or_moon(canvas: Canvas, weather: Weather, step: int, cloud: Cloud |
 # Rain timeline ------------------------------------------------------------------------
 #
 # Every hour gets a column (every other pixel, so they stay apart), and in it drops
-# fall through rows 7-11, one drop every DROP_PERIOD rows. A drop is one pixel long
-# for up to 25% chance, two for up to 50%, three for up to 75% and four above that.
-# Rain falls RAIN_SPEED rows per frame; snow drifts down slower, as dotted flakes.
+# fall one row per frame through rows 7-11, one drop every DROP_PERIOD rows. A drop
+# is one pixel long for up to 25% chance, two for up to 50%, three for up to 75% and
+# four above that. Snow falls as dotted flakes.
 
 HOUR_WIDTH = WIDTH // FORECAST_HOURS
-DROP_PERIOD = 8
-RAIN_SPEED = 2
-SNOW_SPEED = 1
+DROP_PERIOD = FRAMES  # so each drop falls through exactly once per loop
 BOLT = ("..y", ".y.", "yyy", ".y.", "y..")
 
 
@@ -421,10 +420,9 @@ def drop_length(chance: int) -> int:
 
 def draw_precipitation(canvas: Canvas, weather: Weather, step: int) -> None:
     snow = weather.code in SNOW_CODES
-    speed = SNOW_SPEED if snow else RAIN_SPEED
     for hour, chance in enumerate(weather.rain_hours[:FORECAST_HOURS]):
         length = drop_length(chance)
-        top = hour * 3 + step * speed  # how far the drop has fallen; staggered per hour
+        top = hour * 3 + step  # how far the drop has fallen; staggered per hour
         for row in range(RAIN_TOP, SKY_BOTTOM + 1):
             offset = (row - RAIN_TOP - top) % DROP_PERIOD
             if snow and offset % 2 == 0 and offset < 2 * length:

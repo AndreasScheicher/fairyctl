@@ -209,26 +209,23 @@ def test_drops_are_longer_for_a_higher_chance(chance, length):
     assert max(len(column_rows(frame, 6)) for frame in frames) == length
 
 
-def test_rain_falls_and_loops():
-    frames = weather.frames(one_hour(0, 100))
-    speed = weather.RAIN_SPEED
+@pytest.mark.parametrize(("code", "colour"), [(61, render.BLUE), (73, render.WHITE)])
+def test_rain_and_snow_fall_one_row_per_frame_and_loop(code, colour):
+    frames = weather.frames(one_hour(0, 100, code=code))
     for step in range(8):
-        now, later = column_rows(frames[step], 0), column_rows(frames[(step + 1) % 8], 0)
-        assert {y + speed for y in now if y + speed <= weather.SKY_BOTTOM} <= later
+        now = column_rows(frames[step], 0, colour)
+        later = column_rows(frames[(step + 1) % 8], 0, colour)
+        assert {y + 1 for y in now if y < weather.SKY_BOTTOM} <= later
 
 
-def test_snow_falls_slower_as_flakes():
-    frames = weather.frames(one_hour(0, 100, code=73))
-    for step in range(8):
-        now = column_rows(frames[step], 0, render.WHITE)
-        later = column_rows(frames[(step + 1) % 8], 0, render.WHITE)
-        assert {y + weather.SNOW_SPEED for y in now if y < weather.SKY_BOTTOM} <= later
-        assert not any(y + 1 in now for y in now)  # flakes, not streaks
+def test_snow_falls_as_flakes():
+    for frame in weather.frames(one_hour(0, 100, code=73)):
+        rows = column_rows(frame, 0, render.WHITE)
+        assert not any(y + 1 in rows for y in rows)  # flakes, not streaks
 
 
-@pytest.mark.parametrize("speed", [weather.RAIN_SPEED, weather.SNOW_SPEED])
-def test_drops_come_round_exactly_once_or_more_per_loop(speed):
-    assert weather.FRAMES * speed % weather.DROP_PERIOD == 0
+def test_drops_come_round_once_per_loop():
+    assert weather.DROP_PERIOD == weather.FRAMES
 
 
 def test_more_rain_chance_means_more_drops():

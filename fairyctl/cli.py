@@ -194,7 +194,7 @@ async def cmd_dashboard(args: argparse.Namespace) -> None:
 
 
 async def show(args: argparse.Namespace, frames: Sequence[curtain.Grid]) -> None:
-    """Show one picture, or animate two, on the light or (with --preview) in the terminal."""
+    """Show one picture, or animate several, on the light or (with --preview) in the terminal."""
     if args.preview:
         if isinstance(sys.stdout, io.TextIOWrapper):
             sys.stdout.reconfigure(encoding="utf-8")  # Windows pipes default to cp1252
@@ -205,7 +205,7 @@ async def show(args: argparse.Namespace, frames: Sequence[curtain.Grid]) -> None
         if len(frames) == 1:
             await display.show_picture(light, frames[0])
         else:
-            await display.play_frames(light, frames)
+            await display.play_frames(light, frames, speed=args.speed)
         await asyncio.sleep(REPLY_WAIT)
 
 
@@ -320,6 +320,15 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
                 "--curve",
                 action="store_true",
                 help="show a temperature curve in place of the numbers half of the time",
+            )
+        if name != "tram":
+            default = weather.SPEED if name == "weather" else 0
+            p.add_argument(
+                "-s",
+                "--speed",
+                type=percent,
+                default=default,
+                help=f"how fast the frames switch, percent, lower is slower (default: {default})",
             )
 
     p = add("demo", cmd_demo, "cycle through some colours")

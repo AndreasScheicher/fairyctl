@@ -76,10 +76,11 @@ to see the picture in your terminal instead, without a light.
   - the rain timeline: every other column is an hour, starting with the current hour
     on the left, ten hours in all. Drops fall in each column, longer for a higher
     chance: one pixel up to 25%, two up to 50%, three up to 75%, four above. Snow
-    drifts down slower, as single flakes. Lightning flashes during a storm. With no
-    rain ahead, the sun or moon uses these rows too
+    falls as single flakes. Lightning flashes during a storm. With no rain ahead,
+    the sun or moon uses these rows too
   - it is an eight-frame loop (the most the light plays) that runs straight back into
-    its start, so rain falls continuously
+    its start, so rain falls continuously, one row per frame. `--speed` (0-100) sets
+    how fast the light switches frames
   - the wind shows in the movement: calm keeps the cloud still, a light wind sways
     it, from Beaufort 5 the whole sky scrolls past, and from Beaufort 8 twice as
     fast. In an empty patch of sky, gust lines race past, more and longer ones with

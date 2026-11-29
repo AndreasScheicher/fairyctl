@@ -232,7 +232,15 @@ def test_weather_is_uploaded_as_an_animation(monkeypatch, recording_light, scene
     monkeypatch.setattr(cli.weather, "fetch", fake_weather)
     assert cli.main(["weather", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
     frames = cli.weather.frames(fake_weather(52.0, 4.0))
-    assert recording_light.sent == [p for p, _ in cli.curtain.frames_upload(frames)]
+    steps = cli.curtain.frames_upload(frames, speed=cli.weather.SPEED)
+    assert recording_light.sent == [p for p, _ in steps]
+
+
+def test_scene_speed_can_be_changed(monkeypatch, recording_light, scene_config):
+    monkeypatch.setattr(cli.weather, "fetch", fake_weather)
+    assert cli.main(["weather", "-s", "70", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    frames = cli.weather.frames(fake_weather(52.0, 4.0))
+    assert recording_light.sent == [p for p, _ in cli.curtain.frames_upload(frames, speed=70)]
 
 
 def test_missing_scene_config_is_reported(capsys):
