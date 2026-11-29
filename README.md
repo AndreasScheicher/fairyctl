@@ -69,13 +69,14 @@ Run `fairyctl <command> --help` for all options.
 to see the picture in your terminal instead, without a light.
 
 - **weather**: the sky on top, the numbers at the bottom. Everything in the sky moves:
-  - a cumulus cloud drifts past, bigger as the cloud cover rises, up to one that
-    fills the width when it is overcast; in a clear sky, a big sun with pulsing rays,
-    or the moon and twinkling stars
-  - rain or snow falls from under the cloud on the left, with more drops for a
-    higher chance in the next two hours, and lightning flashes during a storm
-  - next to it, a wind arrow points where the wind blows (north up), longer and
-    redder with more Beaufort force
+  - a cumulus cloud, bigger as the cloud cover rises, up to one that fills the width
+    when it is overcast; in a clear sky, a big sun with pulsing rays, or the moon
+    and twinkling stars
+  - rain or snow falls from the cloud, with more drops for a higher chance in the
+    next two hours, and lightning flashes during a storm
+  - the wind shows in the movement: the stronger it blows, the further the cloud
+    drifts and the more the rain slants. In a clear or dry sky, gust lines race
+    past, more and longer ones with more Beaufort force
   - below, the temperature and the feels-like temperature, both in big digits.
     Each degree has its own colour, from violet at -10 °C through blue, green and
     yellow to red and pink at 35 °C

@@ -1,14 +1,14 @@
 """Current weather from Open-Meteo (https://open-meteo.com), drawn as a two-frame animation.
 
-Layout on the 20x20 curtain. Everything that can move does, between the two frames:
+Layout on the 20x20 curtain:
 
-    rows 0-6     the sky: a cloud sized by the cloud cover, drifting; or the sun or moon
-    rows 7-11    rain or snow under the cloud (more   | wind arrow
-                 for a higher chance)                 |
-    rows 13-19   temperature                          | feels-like temperature
+    rows 0-11    the sky: a cloud sized by the cloud cover, rain or snow falling from
+                 it (more for a higher chance), or the sun or the moon and stars
+    rows 13-19   temperature | feels-like temperature
 
-The arrow points where the wind blows to, north up. Its length and colour show the
-Beaufort force.
+The wind shows only in how things move, not where it comes from: the stronger it
+blows, the further the cloud drifts between frames and the more the rain slants.
+Without a cloud or rain, gust lines streak across the empty sky.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fairyctl import render
-from fairyctl.render import BIG, BLUE, SMALL, WHITE, YELLOW, Canvas
+from fairyctl.render import BIG, BLUE, CYAN, SMALL, WHITE, YELLOW, Canvas
 from fairyctl.web import FetchError, fetch_json
 
 API_URL = "https://api.open-meteo.com/v1/forecast"
@@ -31,6 +31,7 @@ BEAUFORT_LIMITS = [0.3, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 
 SNOW_CODES = {71, 73, 75, 77, 85, 86}
 THUNDER_CODES = {95, 96, 99}
 FOG_CODES = {45, 48}
+PRECIPITATION_CODES = set(range(51, 68)) | set(range(71, 78)) | set(range(80, 87)) | THUNDER_CODES
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,6 @@ class Weather:
     temperature: float  # °C
     feels_like: float  # °C
     wind_speed: float  # m/s
-    wind_direction: float  # degrees the wind comes from, 0 = north
     cloud_cover: int  # %
     rain_chance: int  # %
     code: int  # WMO weather code
@@ -54,7 +54,6 @@ def query(latitude: float, longitude: float) -> dict[str, Any]:
         "temperature_2m",
         "apparent_temperature",
         "wind_speed_10m",
-        "wind_direction_10m",
         "cloud_cover",
         "weather_code",
         "is_day",
@@ -80,7 +79,6 @@ def parse(data: dict[str, Any]) -> Weather:
             temperature=float(current["temperature_2m"]),
             feels_like=float(current["apparent_temperature"]),
             wind_speed=float(current["wind_speed_10m"]),
-            wind_direction=float(current["wind_direction_10m"]),
             cloud_cover=int(current["cloud_cover"]),
             rain_chance=int(max(rain, default=0)),
             code=int(current["weather_code"]),
@@ -111,10 +109,6 @@ TEMPERATURE_HUES = [
     (35, -25),
 ]
 
-# One hue per Beaufort force: green when calm, through yellow and orange, to red and
-# then magenta in a storm.
-BEAUFORT_HUES = [150, 130, 110, 90, 70, 55, 40, 28, 15, 0, 345, 325, 300]
-
 
 def temperature_colour(celsius: float) -> render.RGB:
     degrees = round(celsius)
@@ -128,15 +122,30 @@ def temperature_colour(celsius: float) -> render.RGB:
     return render.hue(TEMPERATURE_HUES[-1][1])
 
 
-def wind_colour(beaufort: int) -> render.RGB:
-    return render.hue(BEAUFORT_HUES[min(beaufort, 12)])
+# Wind ---------------------------------------------------------------------------------
+#
+# Per Beaufort force 0-12. Everything wind-driven moves to the right.
+
+DRIFT = [0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4]  # cloud and gust movement, pixels per frame
+SLANT = [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1]  # rain moves this far right per row it falls
+GUSTS = [0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 5, 5]  # gust lines in an empty sky
+GUST_LENGTH = [0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6]
+
+
+def drift(weather: Weather) -> int:
+    return DRIFT[min(weather.beaufort, 12)]
+
+
+def slant(weather: Weather) -> int:
+    return SLANT[min(weather.beaufort, 12)]
 
 
 # Drawing -----------------------------------------------------------------------------
 
 SKY_TOP = 0
-SKY_BOTTOM = 11  # the sky, rain and wind arrow use rows 0-11
+SKY_BOTTOM = 11  # the sky uses rows 0-11
 NUMBERS_BOTTOM = 19  # the numbers use rows 13-19, below an empty row
+WIDTH = 20
 
 
 def frames(weather: Weather) -> tuple[list[list[render.RGB]], list[list[render.RGB]]]:
@@ -146,15 +155,17 @@ def frames(weather: Weather) -> tuple[list[list[render.RGB]], list[list[render.R
 def _frame(weather: Weather, step: int) -> list[list[render.RGB]]:
     canvas = Canvas()
     if weather.code in FOG_CODES:
-        draw_fog(canvas, step)
+        draw_fog(canvas, weather, step)
     else:
         cloud = cloud_for(weather)
         draw_sun_or_moon(canvas, weather, step, cloud)
         if cloud:
-            x = cloud.x + step  # the cloud drifts, and its rain with it
-            canvas.bitmap(x, SKY_TOP, cloud.rows, SKY_PALETTE)
-            draw_precipitation(canvas, weather, step, cloud, x)
-    draw_wind(canvas, weather, step)
+            x = cloud.x + drift(weather) * step
+            draw_wrapped(canvas, x, SKY_TOP, cloud.rows, SKY_PALETTE)
+        raining = cloud is not None and weather.rain_chance > 0
+        if raining:
+            draw_precipitation(canvas, weather, step, cloud)
+        draw_gusts(canvas, weather, step, gust_area(weather, cloud, raining))
     draw_numbers(canvas, weather)
     return canvas.grid()
 
@@ -186,74 +197,14 @@ def draw_numbers(canvas: Canvas, weather: Weather) -> None:
         canvas.text_right(19, top, right, temperature_colour(weather.feels_like), right_font)
 
 
-class Clip:
-    """Draws onto a canvas, but only inside a rectangle."""
-
-    def __init__(self, canvas: Canvas, left: int, top: int, right: int, bottom: int) -> None:
-        self.canvas, self.box = canvas, (left, top, right, bottom)
-
-    def set(self, x: int, y: int, colour: render.RGB) -> None:
-        left, top, right, bottom = self.box
-        if left <= x <= right and top <= y <= bottom:
-            self.canvas.set(x, y, colour)
-
-    def bitmap(self, x: int, y: int, rows: list[str], palette: dict[str, render.RGB]) -> None:
-        for dy, row in enumerate(rows):
-            for dx, char in enumerate(row):
-                if char != ".":
-                    self.set(x + dx, y + dy, palette[char])
-
-
-# Wind ---------------------------------------------------------------------------------
-
-# Screen steps for north, north-east, east, ... (y grows downwards).
-DIRECTIONS = [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)]
-ARROW_BOX = (11, 7, 19, SKY_BOTTOM)  # left, top, right, bottom: under the cloud's right
-ARROW_CENTRE = (15, 9)
-# Arrow length in pixels per Beaufort force. 1 is a dot: calm. The box is 5 rows
-# tall, so from force 7 on only the colour still changes.
-ARROW_LENGTHS = [1, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 5, 5]
-RAIN_RIGHT = ARROW_BOX[0] - 2  # rain stays left of the arrow, with a column between
-
-
-def blows_to(direction_from: float) -> int:
-    """Index into DIRECTIONS of where the wind blows to (it is reported as coming from)."""
-    return round(((direction_from + 180) % 360) / 45) % 8
-
-
-def arrow(direction_from: float, beaufort: int) -> list[tuple[int, int]]:
-    """Pixels of the wind arrow: the shaft from tail to tip, then a V-shaped head."""
-    length = ARROW_LENGTHS[min(beaufort, 12)]
-    cx, cy = ARROW_CENTRE
-    if length == 1:
-        return [(cx, cy)]
-    index = blows_to(direction_from)
-    dx, dy = DIRECTIONS[index]
-    back = (length - 1) // 2
-    shaft = [(cx + (k - back) * dx, cy + (k - back) * dy) for k in range(length)]
-    tip_x, tip_y = shaft[-1]
-    head = []
-    for turn in (-1, 1):  # the head's two sides run back from the tip at 45 degrees
-        bx, by = DIRECTIONS[(index + turn) % 8]
-        head += [(tip_x - bx, tip_y - by), (tip_x - 2 * bx, tip_y - 2 * by)]
-    return shaft + head
-
-
-def draw_wind(canvas: Canvas, weather: Weather, step: int) -> None:
-    """In the second frame the arrow nudges one pixel forward, or drops its tail if a
-    nudge would push it out of its box."""
-    pixels = arrow(weather.wind_direction, weather.beaufort)
-    if step and len(pixels) > 1:
-        dx, dy = DIRECTIONS[blows_to(weather.wind_direction)]
-        nudged = [(x + dx, y + dy) for x, y in pixels]
-        left, top, right, bottom = ARROW_BOX
-        if all(left <= x <= right and top <= y <= bottom for x, y in nudged):
-            pixels = nudged
-        else:
-            pixels = pixels[1:]
-    box = Clip(canvas, *ARROW_BOX)
-    for x, y in pixels:
-        box.set(x, y, wind_colour(weather.beaufort))
+def draw_wrapped(
+    canvas: Canvas, x: int, y: int, rows: tuple[str, ...], palette: dict[str, render.RGB]
+) -> None:
+    """Draw a bitmap that wraps around the left and right edges, like a scrolling sky."""
+    for dy, row in enumerate(rows):
+        for dx, char in enumerate(row):
+            if char != ".":
+                canvas.set((x + dx) % WIDTH, y + dy, palette[char])
 
 
 # Sky ----------------------------------------------------------------------------------
@@ -270,10 +221,10 @@ class Cloud:
     def bottom(self) -> int:
         return SKY_TOP + len(self.rows) - 1
 
-    def underside(self, x: int) -> range:
+    def underside(self, x: int) -> set[int]:
         """The columns of its flat bottom, where rain falls from, when drawn at x."""
         row = self.rows[-1]
-        return range(x + row.index("w"), x + row.rindex("w") + 1)
+        return {(x + c) % WIDTH for c in range(row.index("w"), row.rindex("w") + 1)}
 
 
 # Cumulus clouds: rounded bumps on top, a flat bottom. Bigger for more cloud cover.
@@ -285,7 +236,7 @@ SMALL_CLOUD = Cloud(
         "wwwwwwwwww",
         ".wwwwwwww.",
     ),
-    x=0,
+    x=2,
 )
 BIG_CLOUD = Cloud(
     (
@@ -341,14 +292,14 @@ BIG_SUN = (  # 11x11, for a clear sky; the rays pulse
         "...........",
     ),
 )
-SMALL_SUN = (  # 7x6, peeking out from behind a cloud
+SMALL_SUN = (  # 7x6, peeking out from behind a small cloud
     ("...y...", "y.yyy.y", ".yyyyy.", ".yyyyy.", "y.yyy.y", "...y..."),
     ("y.....y", "..yyy..", ".yyyyy.", ".yyyyy.", "..yyy..", "y.....y"),
 )
 MOON = ("..yyyy.", ".yy....", "yy.....", "yy.....", "yy.....", "yy.....", ".yy....", "..yyyy.")
-STARS = (  # around the moon, clear of the wind arrow
-    ((12, 1), (17, 3), (19, 0), (10, 5), (14, 5), (1, 10), (6, 11)),
-    ((13, 2), (18, 1), (11, 3), (16, 5), (19, 4), (3, 10), (8, 11)),
+STARS = (  # around the moon
+    ((12, 1), (17, 3), (19, 0), (10, 5), (14, 7), (1, 10), (6, 11), (17, 10)),
+    ((13, 2), (18, 1), (11, 3), (16, 5), (19, 8), (3, 10), (8, 11), (13, 10)),
 )
 FOG = (
     (
@@ -364,22 +315,8 @@ FOG = (
         "....................",
         "wwwwww.......wwwwww.",
     ),
-    (
-        ".wwwwwwwww..........",
-        "....................",
-        ".......wwwwwwwwwww..",
-        "....................",
-        "wwwww.......wwwwwwww",
-        "....................",
-        "....wwwwwwwww.......",
-        "....................",
-        "w.........wwwwwwwwww",
-        "....................",
-        ".wwwwww.......wwwwww",
-    ),
 )
-
-PRECIPITATION_CODES = set(range(51, 68)) | set(range(71, 78)) | set(range(80, 87)) | THUNDER_CODES
+SUN_RIGHT = 10  # a clear sky's sun or moon sits left of this column; gusts go right of it
 
 
 def cloud_for(weather: Weather) -> Cloud | None:
@@ -402,7 +339,7 @@ def draw_sun_or_moon(canvas: Canvas, weather: Weather, step: int, cloud: Cloud |
         if cloud is None:
             canvas.bitmap(0, SKY_TOP, BIG_SUN[step % 2], SKY_PALETTE)
         else:
-            canvas.bitmap(10, SKY_TOP, SMALL_SUN[step % 2], SKY_PALETTE)
+            canvas.bitmap(11, SKY_TOP, SMALL_SUN[step % 2], SKY_PALETTE)
         return
     canvas.bitmap(2, SKY_TOP + 1, MOON, SKY_PALETTE)
     if weather.cloud_cover < 50:
@@ -410,13 +347,9 @@ def draw_sun_or_moon(canvas: Canvas, weather: Weather, step: int, cloud: Cloud |
             canvas.set(x, y, WHITE)
 
 
-def draw_fog(canvas: Canvas, step: int) -> None:
-    """Drifting bands of fog, leaving room for the wind arrow."""
-    left, top, _, _ = ARROW_BOX
-    sky = Clip(canvas, 0, SKY_TOP, 19, top - 1)
-    beside_arrow = Clip(canvas, 0, top, left - 2, SKY_BOTTOM)
-    for area in (sky, beside_arrow):
-        area.bitmap(0, SKY_TOP, FOG[step % 2], SKY_PALETTE)
+def draw_fog(canvas: Canvas, weather: Weather, step: int) -> None:
+    """Bands of fog, drifting with the wind (and slowly even without it)."""
+    draw_wrapped(canvas, max(drift(weather), 1) * step, SKY_TOP, FOG[0], SKY_PALETTE)
 
 
 # Rain and snow ------------------------------------------------------------------------
@@ -424,36 +357,84 @@ def draw_fog(canvas: Canvas, step: int) -> None:
 BOLT = ("..y", ".y.", "yyy", ".y.", "y..")
 
 
-def drop_slots(columns: range, rows: int) -> list[tuple[int, int]]:
-    """(x, phase) for two drops in every other column under a cloud. A fixed shuffle
+def drop_slots(rows: int) -> list[tuple[int, int]]:
+    """(x, phase) for two drops in every other column of the sky. A fixed shuffle
     decides which appear first, so a higher chance only ever adds drops."""
     slots = [
-        (x, (x * 2 + half * (rows // 2)) % rows)
-        for x in range(columns.start + 1, columns.stop, 2)
-        for half in (0, 1)
+        (x, (x * 2 + half * (rows // 2)) % rows) for x in range(1, WIDTH, 2) for half in (0, 1)
     ]
     random.Random(4).shuffle(slots)
     return slots
 
 
-def draw_precipitation(canvas: Canvas, weather: Weather, step: int, cloud: Cloud, x: int) -> None:
-    """Falls only under the cloud and left of the wind arrow, one pixel per frame.
-    Snow is white; storms flash."""
+def draw_precipitation(canvas: Canvas, weather: Weather, step: int, cloud: Cloud) -> None:
+    """Falls one pixel per frame, and further right the stronger the wind. Drops are
+    fixed to the sky, not the cloud, and only fall where the cloud is in both frames,
+    so the same drops show in both and none jump sideways."""
     top = cloud.bottom + 1
     rows = SKY_BOTTOM - top + 1
-    under = cloud.underside(x)
-    columns = range(under.start, min(under.stop, RAIN_RIGHT + 1))
-    slots = drop_slots(columns, rows)
-    count = round(weather.rain_chance / 100 * len(slots))
+    under = cloud.underside(cloud.x) & cloud.underside(cloud.x + drift(weather))
+    sideways = slant(weather)
     snow = weather.code in SNOW_CODES
-    zone = Clip(canvas, columns.start, top, columns.stop - 1, SKY_BOTTOM)
-    for column, phase in slots[:count]:
-        y = top + (phase + step) % rows
+
+    def head(column: int, phase: int, frame: int) -> tuple[int, int]:
+        fallen = (phase + frame) % rows
+        return (column + sideways * fallen) % WIDTH, top + fallen
+
+    # Only drops under the cloud in both frames; the chance decides how many of those.
+    slots = [
+        (column, phase)
+        for column, phase in drop_slots(rows)
+        if all(head(column, phase, frame)[0] in under for frame in (0, 1))
+    ]
+    for column, phase in slots[: round(weather.rain_chance / 100 * len(slots))]:
+        x, y = head(column, phase, step)
+        fallen = y - top
         if snow:
-            zone.set(column + (phase + step) % 2, y, WHITE)  # flakes sway as they fall
-        else:
-            zone.set(column, y, BLUE)
-            zone.set(column, y + 1, BLUE)  # rain falls as a short streak
+            canvas.set(x, y, WHITE)
+        else:  # a streak: the head, and a tail up and upwind of it
+            canvas.set(x, y, BLUE)
+            if fallen > 0:
+                canvas.set((x - sideways) % WIDTH, y - 1, BLUE)
     if weather.code in THUNDER_CODES and step == 0:
-        middle = (columns.start + columns.stop) // 2
-        zone.bitmap(middle - 1, top, BOLT, SKY_PALETTE)
+        middle = sorted(under)[len(under) // 2]
+        canvas.bitmap(middle - 1, top, BOLT, SKY_PALETTE)
+
+
+# Gusts --------------------------------------------------------------------------------
+
+# Where gust lines start, top to bottom; a fixed list keeps them evenly spread.
+GUST_STARTS = [(1, 1), (5, 4), (0, 7), (4, 10), (2, 2), (6, 6), (3, 9), (7, 0)]
+
+
+@dataclass(frozen=True)
+class Area:
+    left: int
+    top: int
+    right: int
+    bottom: int
+
+
+def gust_area(weather: Weather, cloud: Cloud | None, raining: bool) -> Area | None:
+    """Empty sky to draw gusts in: beside a clear-sky sun or moon, or under a dry cloud."""
+    if raining:
+        return None  # the slanting rain shows the wind
+    if cloud is None:
+        return Area(SUN_RIGHT + 1, SKY_TOP, WIDTH - 1, SKY_BOTTOM)
+    if cloud.bottom + 2 <= SKY_BOTTOM:
+        return Area(0, cloud.bottom + 2, WIDTH - 1, SKY_BOTTOM)
+    return None
+
+
+def draw_gusts(canvas: Canvas, weather: Weather, step: int, area: Area | None) -> None:
+    """Short lines that race right, wrapping round inside their area."""
+    beaufort = min(weather.beaufort, 12)
+    if area is None or not GUSTS[beaufort]:
+        return
+    width = area.right - area.left + 1
+    height = area.bottom - area.top + 1
+    starts = [(x % width, y) for x, y in GUST_STARTS if y < height]
+    for x, y in starts[: GUSTS[beaufort]]:
+        start = x + DRIFT[beaufort] * step
+        for dx in range(GUST_LENGTH[beaufort]):
+            canvas.set(area.left + (start + dx) % width, area.top + y, CYAN)
