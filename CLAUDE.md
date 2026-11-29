@@ -49,8 +49,8 @@ good docs, and avoid over-engineering.
 - DIY picture upload (`D0`/`DA`, from fairycurtain's notes, MIT) works on this light.
   It doesn't need fairycurtain's setup packets (`AA 20 ...`, `AA 0C ...`, `AA AF ...`),
   so those are deliberately left out. Ask before adding them.
-- Animations: more than two frames work. Slot 3 was tested (red, green, blue cycle); the
-  upper limit is unknown, so frames beyond `ANIMATION_SLOTS` are experimental.
+- Animations play 2 to 8 frames (slots 1-8), tested with a counting animation; sent 16,
+  the light plays only the first 8. `ANIMATION_SLOTS = 8` enforces this.
 - Two-picture animation (`D7` slots, `DC` style, `D0` action `02`) copies a capture
   documented by hello_fairy_ble byte for byte. It works on this light (heartbeat and
   checker tested). hello_fairy_ble has no licence, so describe its findings in your own

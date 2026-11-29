@@ -141,7 +141,7 @@ def test_picture_packets_carry_the_slot_number():
     assert all(p[3] == 0x02 for p in curtain.picture_packets(solid((255, 0, 0)), slot=2))
 
 
-@pytest.mark.parametrize("slot", [0, 256])
+@pytest.mark.parametrize("slot", [0, 9])
 def test_picture_packets_rejects_bad_slot(slot):
     with pytest.raises(ValueError):
         curtain.picture_packets(solid((255, 0, 0)), slot=slot)
@@ -249,7 +249,7 @@ def test_count_frames_show_their_numbers_in_different_colours():
     assert len({next(iter(c)) for c in colours}) == 5  # all different
 
 
-@pytest.mark.parametrize("frames", [1, 100])
+@pytest.mark.parametrize("frames", [1, 9])
 def test_count_rejects_bad_frame_numbers(frames):
     with pytest.raises(ValueError):
         patterns.count(frames)

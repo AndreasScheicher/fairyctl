@@ -6,6 +6,7 @@ import colorsys
 from collections.abc import Callable
 
 from fairyctl import render
+from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.drivers.hello_fairy_curtain import CURTAIN_COLUMNS, CURTAIN_ROWS, RGB
 
 OFF: RGB = (0, 0, 0)
@@ -113,16 +114,15 @@ def rgb3() -> tuple[list[list[RGB]], ...]:
     return solid(RED), solid(GREEN), solid(BLUE)
 
 
-COUNT_MAX = 99  # two big digits fit across the curtain
-
-
 def count(frames: int = 8) -> tuple[list[list[RGB]], ...]:
     """Frames showing 1, 2, 3, ... in big digits, each in its own colour.
 
     Played as an animation, it shows how many frames the light really cycles through.
+    That is how the limit of 8 was found.
     """
-    if not 2 <= frames <= COUNT_MAX:
-        raise ValueError(f"frames must be between 2 and {COUNT_MAX}, got {frames}")
+    limit = curtain.ANIMATION_SLOTS
+    if not 2 <= frames <= limit:
+        raise ValueError(f"frames must be between 2 and {limit}, got {frames}")
     pictures = []
     for number in range(1, frames + 1):
         canvas = render.Canvas()

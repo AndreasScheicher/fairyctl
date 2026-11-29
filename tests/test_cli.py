@@ -249,11 +249,10 @@ def test_fetch_errors_are_reported(monkeypatch, capsys, scene_config):
     assert "Could not fetch data" in capsys.readouterr().err
 
 
-def test_count_animation_takes_a_frame_number(recording_light, capsys):
+def test_count_animation_takes_a_frame_number(recording_light):
     assert cli.main(["animation", "count", "-n", "5", "--yes", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
     expected = [packet for packet, _ in cli.curtain.frames_upload(cli.patterns.count(5))]
     assert recording_light.sent == expected
-    assert "Experimental" in capsys.readouterr().out
 
 
 def test_frames_only_works_with_count(capsys):

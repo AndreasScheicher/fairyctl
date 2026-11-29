@@ -155,11 +155,6 @@ async def cmd_animation(args: argparse.Namespace) -> None:
         frames = patterns.count(args.frames)
     else:
         frames = patterns.ANIMATIONS[args.pattern]()
-    if len(frames) > curtain.ANIMATION_SLOTS:
-        print(
-            f"Experimental: {len(frames)} frames uses slots above {curtain.ANIMATION_SLOTS}, "
-            "which are untested on the light."
-        )
     steps = curtain.frames_upload(frames, args.brightness, args.speed)
     await upload(args, steps, f"animation '{args.pattern}'")
 

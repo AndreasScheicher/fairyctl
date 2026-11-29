@@ -259,10 +259,11 @@ was physically confirmed on an earlier build. ✅ It works on my curtain
 - `DC` sets the playback style. `00` is said to be blink and `01` breathe.
 - `D0` action `02` plays the animation.
 - The leading `05` and action `07` aren't understood, so they're kept exactly as captured.
-- ✅ More than two pictures work. The app only sends two, but slot 3 follows the same
-  pattern (`AA D7 02 03 00 86`, three `DA` packets with slot byte `03`, then
-  `AA D7 02 03 02 88`), and my curtain cycles red → green → blue. The upper limit
-  isn't known yet. No packet sets how long each picture is shown.
+- ✅ Up to **eight** pictures work, although the app only ever sends two. Slots 3
+  and up follow slot 2's pattern: for slot 3 that's `AA D7 02 03 00 86`, six `DA`
+  packets with slot byte `03`, then `AA D7 02 03 02 88`. A counting test (each
+  frame showing its number) cycles 1–8 on my curtain. Sent 16 frames, it still
+  cycles 1–8 and ignores the rest. No packet sets how long each picture is shown.
 - ✅ The third byte of the animation's `D0` packets sets the speed. At the
   captured value (`64` = 100) the switching is very fast. Lower values are
   slower, and 0 looks best on my curtain, so `fairyctl animation` uses 0 unless

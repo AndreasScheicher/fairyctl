@@ -33,8 +33,9 @@ PIXEL_OFF = 0xFE
 PIXEL_WHITE = 0xFF
 PIXEL_HUE_MAX = 180  # one step per 2 degrees of hue
 PIXELS_PER_PACKET = 79
-ANIMATION_SLOTS = 3  # slots tested on the light; the app itself only ever uses 1 and 2
-MAX_SLOT = 255  # what a slot byte can hold; beyond ANIMATION_SLOTS is experimental
+# Picture slots: 1 for a still picture, 1 to 8 for an animation. The app only ever
+# uses two, but the light plays up to eight (sent 16, it played the first 8).
+ANIMATION_SLOTS = 8
 MIN_MTU = 245  # the largest pixel packet is 242 bytes, plus 3 bytes of ATT header
 
 RGB = tuple[int, int, int]
@@ -91,7 +92,7 @@ def picture_packets(grid: Grid, slot: int = 1) -> list[bytes]:
 
     A still picture goes in slot 1; an animation uses slots 1 and 2.
     """
-    protocol.check_range("slot", slot, 1, MAX_SLOT)
+    protocol.check_range("slot", slot, 1, ANIMATION_SLOTS)
     if len(grid) != CURTAIN_ROWS or any(len(row) != CURTAIN_COLUMNS for row in grid):
         raise ValueError(f"picture must be {CURTAIN_COLUMNS}x{CURTAIN_ROWS} pixels")
     pixels = [PIXEL_OFF] * (CURTAIN_COLUMNS * CURTAIN_ROWS)
@@ -160,7 +161,7 @@ def animation_mode(action: int, brightness: int = 100, speed: int = 100) -> byte
 
 def slot_marker(slot: int, mark: int) -> bytes:
     """Marks the beginning or end of a slot's pixel data."""
-    protocol.check_range("slot", slot, 1, MAX_SLOT)
+    protocol.check_range("slot", slot, 1, ANIMATION_SLOTS)
     return protocol.frame(CMD_DIY_SLOT, bytes([slot, mark]))
 
 
@@ -180,10 +181,10 @@ def frames_upload(
 ) -> list[tuple[bytes, float]]:
     """Like animation_upload, for any number of frames, one slot each.
 
-    Slots 3 and up follow slot 2's pattern. Three frames are confirmed on the light;
-    beyond ANIMATION_SLOTS is experimental.
+    Slots 3 and up follow slot 2's pattern. The light plays up to ANIMATION_SLOTS
+    frames, so more are refused.
     """
-    protocol.check_range("number of frames", len(frames), 2, MAX_SLOT)
+    protocol.check_range("number of frames", len(frames), 2, ANIMATION_SLOTS)
 
     def mode(action: int) -> bytes:
         return animation_mode(action, brightness, speed)
