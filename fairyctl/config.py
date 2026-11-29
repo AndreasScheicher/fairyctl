@@ -17,6 +17,10 @@ $FAIRYCTL_CONFIG can point somewhere else. For example:
 
     [tram]
     stop = "30001234"   # OVapi timing point code
+
+    [cycle]             # optional, for `fairyctl cycle`
+    places = ["home", "rome"]   # default: home before every other place
+    seconds = 150               # how long each one stays up
 """
 
 from __future__ import annotations
@@ -94,6 +98,29 @@ def _place(section: dict[str, Any], title: str) -> Place:
     if flag is not None and not isinstance(flag, str):
         raise ConfigError(f'{title}: flag must be a country code like "nl", got {flag!r}')
     return Place(latitude, longitude, flag)
+
+
+def weather_places(config: dict[str, Any]) -> list[str]:
+    """The names of the places other than home, as configured."""
+    places = config.get("weather", {}).get("places", {})
+    return sorted(places) if isinstance(places, dict) else []
+
+
+def cycle_settings(config: dict[str, Any]) -> tuple[list[str] | None, float | None]:
+    """The [cycle] section: the order of places and the seconds per place, or None
+    for each that isn't set."""
+    section = config.get("cycle", {})
+    if not isinstance(section, dict):
+        raise ConfigError("[cycle] must be a section")
+    places = section.get("places")
+    if places is not None and (
+        not isinstance(places, list) or not places or not all(isinstance(p, str) for p in places)
+    ):
+        raise ConfigError('[cycle] places must be a list of names, like ["home", "rome"]')
+    seconds = section.get("seconds")
+    if seconds is not None and (not isinstance(seconds, int | float) or seconds <= 0):
+        raise ConfigError(f"[cycle] seconds must be a positive number, got {seconds!r}")
+    return places, None if seconds is None else float(seconds)
 
 
 def tram_stop(config: dict[str, Any]) -> str:

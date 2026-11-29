@@ -98,3 +98,23 @@ def test_tram_stop():
 def test_tram_stop_errors(settings):
     with pytest.raises(config.ConfigError, match=r"\[tram\]"):
         config.tram_stop(settings)
+
+
+def test_weather_places_lists_the_other_places():
+    assert config.weather_places(PLACES) == ["rome"]
+    assert config.weather_places({}) == []
+
+
+def test_cycle_settings():
+    assert config.cycle_settings({}) == (None, None)
+    settings = {"cycle": {"places": ["home", "rome"], "seconds": 90}}
+    assert config.cycle_settings(settings) == (["home", "rome"], 90.0)
+
+
+@pytest.mark.parametrize(
+    "section",
+    [{"places": "rome"}, {"places": []}, {"places": [1]}, {"seconds": 0}, {"seconds": "long"}],
+)
+def test_cycle_settings_errors(section):
+    with pytest.raises(config.ConfigError, match=r"\[cycle\]"):
+        config.cycle_settings({"cycle": section})

@@ -1,5 +1,6 @@
 """CLI tests that never open a Bluetooth connection."""
 
+import functools
 import textwrap
 from datetime import datetime, timedelta
 
@@ -276,6 +277,41 @@ def test_the_flag_can_go_behind_the_clouds(monkeypatch, capsys):
     monkeypatch.setattr(cli.render, "preview", lambda grid: "x")
     args = ["weather", "--scenario", "partly-cloudy", "--flag", "at", "--flag-behind", "-p"]
     assert cli.main(args) == 0
+
+
+def test_cycle_fetches_fresh_weather_before_every_upload(
+    monkeypatch, capsys, recording_light, scene_config
+):
+    events = []
+
+    def fetch(latitude, longitude):
+        events.append(("fetch", latitude, longitude))
+        return fake_weather(latitude, longitude)
+
+    class CountingLight(recording_light):
+        async def __aenter__(self):
+            events.append(("upload",))
+            return self
+
+    monkeypatch.setattr(cli.weather, "fetch", fetch)
+    monkeypatch.setattr(cli, "Light", CountingLight)
+    monkeypatch.setattr(cli.cycle, "run", functools.partial(cli.cycle.run, rounds=1))
+    assert cli.main(["cycle", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    home, rome = (52.0, 4.0), (41.9, 12.5)
+    assert events == [
+        ("fetch", *home),
+        ("upload",),
+        ("fetch", *rome),
+        ("upload",),
+    ]
+    out = capsys.readouterr().out
+    assert "Showing home, rome, 150 s each" in out
+    assert "rome: 8° (feels 3°)" in out
+
+
+def test_cycle_checks_every_place_before_starting(capsys, scene_config):
+    assert cli.main(["cycle", "--places", "home,oslo", "-a", "AA:BB:CC:DD:EE:FF"]) == 2
+    assert "[weather.places.oslo]" in capsys.readouterr().err
 
 
 def test_missing_scene_config_is_reported(capsys):

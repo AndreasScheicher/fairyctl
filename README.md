@@ -49,6 +49,7 @@ Then:
 | `fairyctl weather`               | Current weather with an animated icon           |
 | `fairyctl tram`                  | Minutes to the next departures at your stop     |
 | `fairyctl dashboard`             | The light alternates between weather and tram   |
+| `fairyctl cycle`                 | Weather for each place in turn, until stopped   |
 | `fairyctl on` / `off`            | Power on or off                                 |
 | `fairyctl color 240 -s 80 -b 50` | Hue 0–359, saturation and brightness in percent |
 | `fairyctl rgb 255 120 0`         | Colour from RGB, optional `-b` brightness       |
@@ -95,6 +96,26 @@ to see the picture in your terminal instead, without a light.
   - `--scenario NAME` shows made-up weather instead, to try out snow, a
     thunderstorm, fog, a gale, moon phases and more (`fairyctl weather --help` lists
     them). `--flag CODE` adds a flag
+- **cycle**: shows the weather for each place in turn, until you stop it with
+  Ctrl+C. Every turn fetches the weather again, uploads it (about 16 s) and leaves
+  it up for 150 s. Home comes back between the other places: home, rome, home,
+  oslo, and so on. So uploading takes about a tenth of the time, home is never more
+  than about five minutes old, and with three other places a round takes about
+  16 minutes, close to how often Open-Meteo updates (every 15). A place that fails to
+  load or upload is logged and skipped. Set the order and time in the config:
+
+  ```toml
+  [cycle]
+  places = ["home", "rome", "home", "oslo"]   # default: home before every other place
+  seconds = 150
+  ```
+
+  To keep it running without a terminal window on Windows, start it hidden and
+  logging to a file:
+
+  ```powershell
+  Start-Process fairyctl -ArgumentList cycle -WindowStyle Hidden -RedirectStandardOutput $HOMEairyctl-cycle.log
+  ```
 - **tram**: the line badge and minutes to the next departure, plus the two after it.
   Data from [OVapi](https://v0.ovapi.nl), the Dutch open public transport feed.
   OVapi's HTTPS certificate doesn't match its host name, so fairyctl fetches it over
@@ -157,6 +178,7 @@ fairyctl/
   flags.py                 5x3 country flags
   scenes/                  weather and tram pictures from live data
   web.py                   fetch JSON from web APIs
+  cycle.py                 the outer loop: places in turn, fresh weather each time
   patterns.py              test pictures and animations for 20x20 curtains
   config.py                reads ~/.config/fairyctl/config.toml
   cli.py                   the fairyctl command

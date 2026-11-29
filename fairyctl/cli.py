@@ -12,7 +12,7 @@ from datetime import datetime
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
-from fairyctl import config, display, patterns, protocol, render
+from fairyctl import config, cycle, display, patterns, protocol, render
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
@@ -184,6 +184,41 @@ async def cmd_weather(args: argparse.Namespace) -> None:
     await show(args, frames)
 
 
+async def cmd_cycle(args: argparse.Namespace) -> None:
+    """The weather for each place in turn, fetched fresh before every upload."""
+    order, seconds = config.cycle_settings(args.config)
+    if args.places:
+        order = args.places.split(",")
+    order = order or cycle.default_order(config.weather_places(args.config))
+    seconds = args.seconds or seconds or cycle.SHOW_SECONDS
+    places = {
+        name: config.weather_place(args.config, None if name == cycle.HOME else name)
+        for name in order
+    }  # checks them all before starting
+
+    async def show_place(name: str) -> str:
+        place = places[name]
+        now = await asyncio.to_thread(weather.fetch, place.latitude, place.longitude)
+        frames = weather.frames(now, flag=place.flag, flag_behind=args.flag_behind)
+        light = Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR)  # quiet: no packet log
+        async with light:
+            await display.play_frames(light, frames, speed=args.speed)
+            await asyncio.sleep(REPLY_WAIT)
+        return summary(now)
+
+    print(f"Showing {', '.join(order)}, {seconds:.0f} s each. Ctrl+C to stop.")
+    errors = (FetchError, BleakError, OSError, TimeoutError, display.MtuTooSmallError)
+    await cycle.run(show_place, order, seconds, errors=errors)
+
+
+def summary(now: weather.Weather) -> str:
+    rain = max(now.rain_hours, default=0)
+    return (
+        f"{now.temperature:.0f}° (feels {now.feels_like:.0f}°), Beaufort {now.beaufort}, "
+        f"{now.cloud_cover}% clouds, rain up to {rain}% in 10 h"
+    )
+
+
 async def cmd_tram(args: argparse.Namespace) -> None:
     departures = await asyncio.to_thread(tram.fetch, config.tram_stop(args.config))
     await show(args, [tram.picture(departures, datetime.now())])
@@ -349,6 +384,20 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
                 help="how fast the frames switch, percent, lower is slower (default: "
                 + (f"{weather.SPEED})" if name == "weather" else "0)"),
             )
+
+    p = add("cycle", cmd_cycle, "show the weather for each place in turn, until stopped")
+    p.add_argument(
+        "--places", metavar="A,B", help="order of places, `home` for [weather] (default: config)"
+    )
+    p.add_argument(
+        "--seconds",
+        type=float,
+        help=f"per place, after loading (default: {cycle.SHOW_SECONDS:.0f})",
+    )
+    p.add_argument("--flag-behind", action="store_true", help="let clouds pass in front of flags")
+    p.add_argument(
+        "-s", "--speed", type=percent, default=weather.SPEED, help="animation speed, percent"
+    )
 
     p = add("demo", cmd_demo, "cycle through some colours")
     p.add_argument("-i", "--interval", type=float, default=0.7, help="seconds between steps")

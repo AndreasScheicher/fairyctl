@@ -34,6 +34,8 @@ good docs, and avoid over-engineering.
   picture, demo, listen and raw.
 - `fairyctl/render.py`: `Canvas`, pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
   the terminal. Pixels can only be a full hue, white or off, so design bold pixel art.
+- `fairyctl/cycle.py`: the outer loop for `fairyctl cycle`: places in turn, the
+  weather fetched fresh before every upload.
 - `fairyctl/flags.py`: 5x3 country flags for the weather's top-right corner.
 - `fairyctl/scenes/`: `weather` (Open-Meteo) and `tram` (OVapi, plain HTTP because its
   certificate is broken). Each has pure `parse` + drawing functions and a small `fetch`.
