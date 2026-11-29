@@ -149,8 +149,13 @@ async def cmd_picture(args: argparse.Namespace) -> None:
 
 
 async def cmd_animation(args: argparse.Namespace) -> None:
-    first, second = patterns.ANIMATIONS[args.pattern]()
-    steps = curtain.animation_upload(first, second, args.brightness, args.speed)
+    frames = patterns.ANIMATIONS[args.pattern]()
+    if len(frames) > curtain.ANIMATION_SLOTS:
+        print(
+            f"Experimental: {len(frames)} frames uses slots above {curtain.ANIMATION_SLOTS}, "
+            "which are untested on the light."
+        )
+    steps = curtain.frames_upload(frames, args.brightness, args.speed)
     await upload(args, steps, f"animation '{args.pattern}'")
 
 

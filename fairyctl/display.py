@@ -44,3 +44,10 @@ async def play_animation(
     speed: int = 0,
 ) -> None:
     await upload(light, curtain.animation_upload(first, second, brightness, speed))
+
+
+async def play_frames(
+    light: Light, frames: Sequence[curtain.Grid], brightness: int = 100, speed: int = 0
+) -> None:
+    """Experimental beyond two frames; see curtain.frames_upload."""
+    await upload(light, curtain.frames_upload(frames, brightness, speed))

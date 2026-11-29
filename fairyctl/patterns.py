@@ -103,6 +103,15 @@ def checker() -> tuple[list[list[RGB]], list[list[RGB]]]:
     return first, second
 
 
+def solid(colour: RGB) -> list[list[RGB]]:
+    return [[colour] * CURTAIN_COLUMNS for _ in range(CURTAIN_ROWS)]
+
+
+def rgb3() -> tuple[list[list[RGB]], ...]:
+    """Experimental: three solid frames, to test whether the light plays more than two."""
+    return solid(RED), solid(GREEN), solid(BLUE)
+
+
 def _hue(degrees: float) -> RGB:
     r, g, b = colorsys.hsv_to_rgb(degrees / 360, 1.0, 1.0)
     return round(r * 255), round(g * 255), round(b * 255)
@@ -113,7 +122,8 @@ PATTERNS: dict[str, Callable[[], list[list[RGB]]]] = {
     "rainbow": rainbow,
 }
 
-ANIMATIONS: dict[str, Callable[[], tuple[list[list[RGB]], list[list[RGB]]]]] = {
+ANIMATIONS: dict[str, Callable[[], tuple[list[list[RGB]], ...]]] = {
     "checker": checker,
     "heartbeat": heartbeat,
+    "rgb3": rgb3,
 }

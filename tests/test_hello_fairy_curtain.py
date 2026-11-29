@@ -141,7 +141,7 @@ def test_picture_packets_carry_the_slot_number():
     assert all(p[3] == 0x02 for p in curtain.picture_packets(solid((255, 0, 0)), slot=2))
 
 
-@pytest.mark.parametrize("slot", [0, 3])
+@pytest.mark.parametrize("slot", [0, 256])
 def test_picture_packets_rejects_bad_slot(slot):
     with pytest.raises(ValueError):
         curtain.picture_packets(solid((255, 0, 0)), slot=slot)
@@ -177,10 +177,33 @@ def test_animation_upload_matches_the_capture():
 
 
 @pytest.mark.parametrize("name", sorted(patterns.ANIMATIONS))
-def test_animations_have_two_different_frames(name):
-    first, second = patterns.ANIMATIONS[name]()
-    assert first != second
-    curtain.animation_upload(first, second)  # encodes without errors
+def test_animation_frames_all_differ(name):
+    frames = patterns.ANIMATIONS[name]()
+    assert len(frames) >= 2
+    assert len({str(frame) for frame in frames}) == len(frames)
+    curtain.frames_upload(frames)  # encodes without errors
+
+
+def test_two_frames_upload_is_the_captured_animation():
+    first, second = solid((255, 0, 0)), solid((0, 0, 255))
+    assert curtain.frames_upload([first, second], 100, 100) == curtain.animation_upload(
+        first, second, 100, 100
+    )
+
+
+def test_more_frames_follow_slot_twos_pattern():
+    frames = [solid((255, 0, 0)), solid((0, 255, 0)), solid((0, 0, 255))]
+    packets = [packet for packet, _ in curtain.frames_upload(frames)]
+    third = packets.index(curtain.slot_marker(3, curtain.SLOT_BEGIN))
+    assert packets[third - 1] == curtain.slot_marker(2, curtain.SLOT_END)
+    assert packets[third + 1 : third + 7] == curtain.picture_packets(frames[2], slot=3)
+    assert packets[third + 7] == curtain.slot_marker(3, curtain.SLOT_END)
+    assert packets[third + 8] == curtain.animation_mode(curtain.ANIMATION_ACTION_PLAY, 100, 0)
+
+
+def test_frames_upload_needs_at_least_two_frames():
+    with pytest.raises(ValueError):
+        curtain.frames_upload([solid((255, 0, 0))])
 
 
 def test_from_text_rejects_wrong_size():

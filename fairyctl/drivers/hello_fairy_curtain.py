@@ -33,7 +33,8 @@ PIXEL_OFF = 0xFE
 PIXEL_WHITE = 0xFF
 PIXEL_HUE_MAX = 180  # one step per 2 degrees of hue
 PIXELS_PER_PACKET = 79
-ANIMATION_SLOTS = 2  # picture slots: 1 for a still picture, 1 and 2 for an animation
+ANIMATION_SLOTS = 2  # slots known to work: 1 for a still picture, 1 and 2 for an animation
+MAX_SLOT = 255  # what a slot byte can hold; beyond ANIMATION_SLOTS is experimental
 MIN_MTU = 245  # the largest pixel packet is 242 bytes, plus 3 bytes of ATT header
 
 RGB = tuple[int, int, int]
@@ -90,7 +91,7 @@ def picture_packets(grid: Grid, slot: int = 1) -> list[bytes]:
 
     A still picture goes in slot 1; an animation uses slots 1 and 2.
     """
-    protocol.check_range("slot", slot, 1, ANIMATION_SLOTS)
+    protocol.check_range("slot", slot, 1, MAX_SLOT)
     if len(grid) != CURTAIN_ROWS or any(len(row) != CURTAIN_COLUMNS for row in grid):
         raise ValueError(f"picture must be {CURTAIN_COLUMNS}x{CURTAIN_ROWS} pixels")
     pixels = [PIXEL_OFF] * (CURTAIN_COLUMNS * CURTAIN_ROWS)
@@ -159,7 +160,7 @@ def animation_mode(action: int, brightness: int = 100, speed: int = 100) -> byte
 
 def slot_marker(slot: int, mark: int) -> bytes:
     """Marks the beginning or end of a slot's pixel data."""
-    protocol.check_range("slot", slot, 1, ANIMATION_SLOTS)
+    protocol.check_range("slot", slot, 1, MAX_SLOT)
     return protocol.frame(CMD_DIY_SLOT, bytes([slot, mark]))
 
 
@@ -171,6 +172,18 @@ def animation_upload(
     Lower speed switches more slowly. The app captured 100, which is very fast;
     0, the slowest, is a calmer default.
     """
+    return frames_upload([first, second], brightness, speed)
+
+
+def frames_upload(
+    frames: Sequence[Grid], brightness: int = 100, speed: int = 0
+) -> list[tuple[bytes, float]]:
+    """Like animation_upload, for any number of frames, one slot each.
+
+    EXPERIMENTAL beyond two frames: slots 3 and up follow slot 2's pattern, which
+    nobody has confirmed the light accepts.
+    """
+    protocol.check_range("number of frames", len(frames), 2, MAX_SLOT)
 
     def mode(action: int) -> bytes:
         return animation_mode(action, brightness, speed)
@@ -179,7 +192,7 @@ def animation_upload(
         (hello_fairy.power(True), 0.1),
         (mode(ANIMATION_ACTION_INIT), 0.025),
     ]
-    for slot, grid in ((1, first), (2, second)):
+    for slot, grid in enumerate(frames, start=1):
         sequence.append((slot_marker(slot, SLOT_BEGIN), 0.025))
         if slot == 1:
             sequence.append((mode(ANIMATION_ACTION_UPLOAD), 0.25))
