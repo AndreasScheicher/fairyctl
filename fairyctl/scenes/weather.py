@@ -1,4 +1,4 @@
-"""Current weather from Open-Meteo (https://open-meteo.com), drawn as a two-frame animation.
+"""Current weather from Open-Meteo (https://open-meteo.com), drawn as an animation.
 
 Layout on the 20x20 curtain:
 
@@ -6,9 +6,11 @@ Layout on the 20x20 curtain:
                  it (more for a higher chance), or the sun or the moon and stars
     rows 13-19   temperature | feels-like temperature
 
-The wind shows only in how things move, not where it comes from: the stronger it
-blows, the further the cloud drifts between frames and the more the rain slants.
-Without a cloud or rain, gust lines streak across the empty sky.
+It is a five-frame loop, and the last frame leads straight back into the first, so
+rain falls continuously. The wind shows in how things move, not where it comes from:
+a calm sky is still, a light wind sways the cloud, and from Beaufort 5 the whole sky
+scrolls. Rain slants in a strong wind. Without rain, gust lines streak across the
+empty sky, more and longer ones with more wind.
 """
 
 from __future__ import annotations
@@ -122,50 +124,62 @@ def temperature_colour(celsius: float) -> render.RGB:
     return render.hue(TEMPERATURE_HUES[-1][1])
 
 
-# Wind ---------------------------------------------------------------------------------
+# Movement -----------------------------------------------------------------------------
 #
-# Per Beaufort force 0-12. Everything wind-driven moves to the right.
+# The light loops FRAMES pictures. Everything moves so that the last frame leads
+# straight back into the first: rain falls one row per frame through a zone of
+# FRAMES rows, and a scrolling sky moves WIDTH / FRAMES pixels per frame.
 
-DRIFT = [0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4]  # cloud and gust movement, pixels per frame
+FRAMES = 5
+WIDTH = 20
+
+# Cloud offset in each frame, per Beaufort force: still, a gentle sway, or (from
+# force 5) the whole sky scrolling right once per loop.
+STILL = (0, 0, 0, 0, 0)
+SWAY = (0, 1, 1, 1, 0)
+WIDE_SWAY = (0, 1, 2, 2, 1)
+SCROLL = tuple(step * WIDTH // FRAMES for step in range(FRAMES))
+CLOUD_PATHS = [STILL, SWAY, SWAY, WIDE_SWAY, WIDE_SWAY] + [SCROLL] * 8
+
 SLANT = [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1]  # rain moves this far right per row it falls
 GUSTS = [0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 5, 5]  # gust lines in an empty sky
 GUST_LENGTH = [0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6]
 
 
-def drift(weather: Weather) -> int:
-    return DRIFT[min(weather.beaufort, 12)]
+def force(weather: Weather) -> int:
+    return min(weather.beaufort, 12)
 
 
-def slant(weather: Weather) -> int:
-    return SLANT[min(weather.beaufort, 12)]
+def cloud_path(weather: Weather) -> tuple[int, ...]:
+    return CLOUD_PATHS[force(weather)]
 
 
 # Drawing -----------------------------------------------------------------------------
 
 SKY_TOP = 0
-SKY_BOTTOM = 11  # the sky uses rows 0-11
+CLOUD_BOTTOM = 6  # every cloud's flat bottom sits on this row
+SKY_BOTTOM = CLOUD_BOTTOM + FRAMES  # rows 7-11: rain falls through exactly FRAMES rows
 NUMBERS_BOTTOM = 19  # the numbers use rows 13-19, below an empty row
-WIDTH = 20
 
 
-def frames(weather: Weather) -> tuple[list[list[render.RGB]], list[list[render.RGB]]]:
-    return _frame(weather, 0), _frame(weather, 1)
+def frames(weather: Weather) -> tuple[list[list[render.RGB]], ...]:
+    return tuple(_frame(weather, step) for step in range(FRAMES))
 
 
 def _frame(weather: Weather, step: int) -> list[list[render.RGB]]:
     canvas = Canvas()
     if weather.code in FOG_CODES:
-        draw_fog(canvas, weather, step)
+        draw_wrapped(canvas, cloud_path(weather)[step], SKY_TOP, FOG, SKY_PALETTE)
     else:
         cloud = cloud_for(weather)
         draw_sun_or_moon(canvas, weather, step, cloud)
-        if cloud:
-            x = cloud.x + drift(weather) * step
-            draw_wrapped(canvas, x, SKY_TOP, cloud.rows, SKY_PALETTE)
         raining = cloud is not None and weather.rain_chance > 0
-        if raining:
-            draw_precipitation(canvas, weather, step, cloud)
-        draw_gusts(canvas, weather, step, gust_area(weather, cloud, raining))
+        if cloud:
+            x = cloud.x + cloud_path(weather)[step]
+            draw_wrapped(canvas, x, cloud.top, cloud.rows, SKY_PALETTE)
+            if raining:
+                draw_precipitation(canvas, weather, step, cloud)
+        draw_gusts(canvas, weather, step, gust_area(cloud, raining))
     draw_numbers(canvas, weather)
     return canvas.grid()
 
@@ -218,13 +232,14 @@ class Cloud:
     x: int  # where it is drawn in the first frame
 
     @property
-    def bottom(self) -> int:
-        return SKY_TOP + len(self.rows) - 1
+    def top(self) -> int:
+        return CLOUD_BOTTOM - len(self.rows) + 1
 
-    def underside(self, x: int) -> set[int]:
-        """The columns of its flat bottom, where rain falls from, when drawn at x."""
+    @property
+    def underside(self) -> list[int]:
+        """The columns of its flat bottom, relative to x: where rain falls from."""
         row = self.rows[-1]
-        return {(x + c) % WIDTH for c in range(row.index("w"), row.rindex("w") + 1)}
+        return list(range(row.index("w"), row.rindex("w") + 1))
 
 
 # Cumulus clouds: rounded bumps on top, a flat bottom. Bigger for more cloud cover.
@@ -297,26 +312,25 @@ SMALL_SUN = (  # 7x6, peeking out from behind a small cloud
     ("y.....y", "..yyy..", ".yyyyy.", ".yyyyy.", "..yyy..", "y.....y"),
 )
 MOON = ("..yyyy.", ".yy....", "yy.....", "yy.....", "yy.....", "yy.....", ".yy....", "..yyyy.")
-STARS = (  # around the moon
-    ((12, 1), (17, 3), (19, 0), (10, 5), (14, 7), (1, 10), (6, 11), (17, 10)),
-    ((13, 2), (18, 1), (11, 3), (16, 5), (19, 8), (3, 10), (8, 11), (13, 10)),
+STARS = (  # around the moon, twinkling in turns
+    ((12, 1), (17, 3), (19, 0), (14, 7), (1, 10), (17, 10)),
+    ((13, 2), (18, 1), (16, 5), (19, 8), (3, 10), (13, 10)),
+    ((11, 3), (15, 0), (18, 6), (6, 11), (12, 8), (9, 1)),
 )
 FOG = (
-    (
-        "wwwwwwwww...........",
-        "....................",
-        "......wwwwwwwwwww...",
-        "....................",
-        "wwww.......wwwwwwwww",
-        "....................",
-        "...wwwwwwwww........",
-        "....................",
-        ".........wwwwwwwwwww",
-        "....................",
-        "wwwwww.......wwwwww.",
-    ),
+    "wwwwwwwww...........",
+    "....................",
+    "......wwwwwwwwwww...",
+    "....................",
+    "wwww.......wwwwwwwww",
+    "....................",
+    "...wwwwwwwww........",
+    "....................",
+    ".........wwwwwwwwwww",
+    "....................",
+    "wwwwww.......wwwwww.",
 )
-SUN_RIGHT = 10  # a clear sky's sun or moon sits left of this column; gusts go right of it
+PULSE = (0, 0, 1, 1, 1)  # which sun picture each frame shows: rays long, then short
 
 
 def cloud_for(weather: Weather) -> Cloud | None:
@@ -337,19 +351,14 @@ def draw_sun_or_moon(canvas: Canvas, weather: Weather, step: int, cloud: Cloud |
         return
     if weather.is_day:
         if cloud is None:
-            canvas.bitmap(0, SKY_TOP, BIG_SUN[step % 2], SKY_PALETTE)
+            canvas.bitmap(0, SKY_TOP, BIG_SUN[PULSE[step]], SKY_PALETTE)
         else:
-            canvas.bitmap(11, SKY_TOP, SMALL_SUN[step % 2], SKY_PALETTE)
+            canvas.bitmap(12, SKY_TOP, SMALL_SUN[PULSE[step]], SKY_PALETTE)
         return
     canvas.bitmap(2, SKY_TOP + 1, MOON, SKY_PALETTE)
     if weather.cloud_cover < 50:
-        for x, y in STARS[step % 2]:
+        for x, y in STARS[step % len(STARS)]:
             canvas.set(x, y, WHITE)
-
-
-def draw_fog(canvas: Canvas, weather: Weather, step: int) -> None:
-    """Bands of fog, drifting with the wind (and slowly even without it)."""
-    draw_wrapped(canvas, max(drift(weather), 1) * step, SKY_TOP, FOG[0], SKY_PALETTE)
 
 
 # Rain and snow ------------------------------------------------------------------------
@@ -357,53 +366,52 @@ def draw_fog(canvas: Canvas, weather: Weather, step: int) -> None:
 BOLT = ("..y", ".y.", "yyy", ".y.", "y..")
 
 
-def drop_slots(rows: int) -> list[tuple[int, int]]:
-    """(x, phase) for two drops in every other column of the sky. A fixed shuffle
-    decides which appear first, so a higher chance only ever adds drops."""
-    slots = [
-        (x, (x * 2 + half * (rows // 2)) % rows) for x in range(1, WIDTH, 2) for half in (0, 1)
+def drop_slots(cloud: Cloud, sideways: int, sway: int) -> list[tuple[int, int]]:
+    """(column relative to the cloud, phase) for two drops in every other column of its
+    underside. Skips columns where a slanting drop would drift past the cloud's edge,
+    or that a swaying cloud would leave uncovered. A fixed shuffle decides which
+    appear first, so a higher chance only adds drops."""
+    under = set(cloud.underside)
+    columns = [
+        c
+        for c in cloud.underside[1::2]
+        if c + sideways * (FRAMES - 1) in under and all(c - o in under for o in range(sway + 1))
     ]
+    slots = [(c, (c * 2 + half * 2) % FRAMES) for c in columns for half in (0, 1)]
     random.Random(4).shuffle(slots)
     return slots
 
 
 def draw_precipitation(canvas: Canvas, weather: Weather, step: int, cloud: Cloud) -> None:
-    """Falls one pixel per frame, and further right the stronger the wind. Drops are
-    fixed to the sky, not the cloud, and only fall where the cloud is in both frames,
-    so the same drops show in both and none jump sideways."""
-    top = cloud.bottom + 1
-    rows = SKY_BOTTOM - top + 1
-    under = cloud.underside(cloud.x) & cloud.underside(cloud.x + drift(weather))
-    sideways = slant(weather)
+    """Rain or snow falls one row per frame from under the cloud. Over the loop each drop
+    falls through all FRAMES rows, so the loop is seamless.
+
+    In a scrolling sky the rain travels with its cloud, always the same way. A swaying
+    cloud leaves its rain in place, so the rain never moves back and forth.
+    """
+    path = cloud_path(weather)
+    scrolling = path == SCROLL
+    x = cloud.x + (path[step] if scrolling else 0)
+    sideways = SLANT[force(weather)]
     snow = weather.code in SNOW_CODES
-
-    def head(column: int, phase: int, frame: int) -> tuple[int, int]:
-        fallen = (phase + frame) % rows
-        return (column + sideways * fallen) % WIDTH, top + fallen
-
-    # Only drops under the cloud in both frames; the chance decides how many of those.
-    slots = [
-        (column, phase)
-        for column, phase in drop_slots(rows)
-        if all(head(column, phase, frame)[0] in under for frame in (0, 1))
-    ]
+    slots = drop_slots(cloud, sideways, sway=0 if scrolling else max(path))
     for column, phase in slots[: round(weather.rain_chance / 100 * len(slots))]:
-        x, y = head(column, phase, step)
-        fallen = y - top
+        fallen = (phase + step) % FRAMES
+        head = ((x + column + sideways * fallen) % WIDTH, CLOUD_BOTTOM + 1 + fallen)
         if snow:
-            canvas.set(x, y, WHITE)
+            canvas.set(*head, WHITE)
         else:  # a streak: the head, and a tail up and upwind of it
-            canvas.set(x, y, BLUE)
-            if fallen > 0:
-                canvas.set((x - sideways) % WIDTH, y - 1, BLUE)
+            canvas.set(*head, BLUE)
+            if fallen:
+                canvas.set((head[0] - sideways) % WIDTH, head[1] - 1, BLUE)
     if weather.code in THUNDER_CODES and step == 0:
-        middle = sorted(under)[len(under) // 2]
-        canvas.bitmap(middle - 1, top, BOLT, SKY_PALETTE)
+        middle = x + cloud.underside[len(cloud.underside) // 2]
+        draw_wrapped(canvas, middle - 1, CLOUD_BOTTOM + 1, BOLT, SKY_PALETTE)
 
 
 # Gusts --------------------------------------------------------------------------------
 
-# Where gust lines start, top to bottom; a fixed list keeps them evenly spread.
+# Where gust lines start, as (x, row in the area); a fixed list keeps them spread out.
 GUST_STARTS = [(1, 1), (5, 4), (0, 7), (4, 10), (2, 2), (6, 6), (3, 9), (7, 0)]
 
 
@@ -415,26 +423,24 @@ class Area:
     bottom: int
 
 
-def gust_area(weather: Weather, cloud: Cloud | None, raining: bool) -> Area | None:
-    """Empty sky to draw gusts in: beside a clear-sky sun or moon, or under a dry cloud."""
+def gust_area(cloud: Cloud | None, raining: bool) -> Area | None:
+    """Empty sky for gusts: beside a clear-sky sun or moon, or under a dry cloud. The
+    widths divide by FRAMES, so gusts loop seamlessly too."""
     if raining:
         return None  # the slanting rain shows the wind
     if cloud is None:
-        return Area(SUN_RIGHT + 1, SKY_TOP, WIDTH - 1, SKY_BOTTOM)
-    if cloud.bottom + 2 <= SKY_BOTTOM:
-        return Area(0, cloud.bottom + 2, WIDTH - 1, SKY_BOTTOM)
-    return None
+        return Area(WIDTH // 2, SKY_TOP, WIDTH - 1, SKY_BOTTOM)
+    return Area(0, CLOUD_BOTTOM + 2, WIDTH - 1, SKY_BOTTOM)
 
 
 def draw_gusts(canvas: Canvas, weather: Weather, step: int, area: Area | None) -> None:
-    """Short lines that race right, wrapping round inside their area."""
-    beaufort = min(weather.beaufort, 12)
-    if area is None or not GUSTS[beaufort]:
+    """Short lines that race right, once round their area per loop."""
+    if area is None or not GUSTS[force(weather)]:
         return
     width = area.right - area.left + 1
     height = area.bottom - area.top + 1
     starts = [(x % width, y) for x, y in GUST_STARTS if y < height]
-    for x, y in starts[: GUSTS[beaufort]]:
-        start = x + DRIFT[beaufort] * step
-        for dx in range(GUST_LENGTH[beaufort]):
+    for x, y in starts[: GUSTS[force(weather)]]:
+        start = x + step * width // FRAMES
+        for dx in range(GUST_LENGTH[force(weather)]):
             canvas.set(area.left + (start + dx) % width, area.top + y, CYAN)

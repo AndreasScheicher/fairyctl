@@ -189,7 +189,7 @@ async def cmd_dashboard(args: argparse.Namespace) -> None:
         asyncio.to_thread(weather.fetch, latitude, longitude),
         asyncio.to_thread(tram.fetch, config.tram_stop(args.config)),
     )
-    weather_picture, _ = weather.frames(now)
+    weather_picture = weather.frames(now)[0]
     await show(args, [weather_picture, tram.picture(departures, datetime.now())])
 
 
@@ -205,7 +205,7 @@ async def show(args: argparse.Namespace, frames: Sequence[curtain.Grid]) -> None
         if len(frames) == 1:
             await display.show_picture(light, frames[0])
         else:
-            await display.play_animation(light, *frames)
+            await display.play_frames(light, frames)
         await asyncio.sleep(REPLY_WAIT)
 
 

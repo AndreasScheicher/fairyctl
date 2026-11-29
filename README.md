@@ -74,9 +74,11 @@ to see the picture in your terminal instead, without a light.
     and twinkling stars
   - rain or snow falls from the cloud, with more drops for a higher chance in the
     next two hours, and lightning flashes during a storm
-  - the wind shows in the movement: the stronger it blows, the further the cloud
-    drifts and the more the rain slants. In a clear or dry sky, gust lines race
-    past, more and longer ones with more Beaufort force
+  - it is a five-frame loop that runs straight back into its start, so rain falls
+    continuously instead of bobbing
+  - the wind shows in the movement: calm keeps the cloud still, a light wind sways
+    it, and from Beaufort 5 the whole sky scrolls past; rain slants in strong wind.
+    In a clear or dry sky, gust lines race past, more and longer ones with more wind
   - below, the temperature and the feels-like temperature, both in big digits.
     Each degree has its own colour, from violet at -10 °C through blue, green and
     yellow to red and pink at 35 °C

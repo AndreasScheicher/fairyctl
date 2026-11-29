@@ -220,7 +220,7 @@ def fake_departures(stop):
     return [cli.tram.Departure("3", "Centrum", soon)]
 
 
-@pytest.mark.parametrize(("command", "pictures"), [("weather", 2), ("tram", 1), ("dashboard", 2)])
+@pytest.mark.parametrize(("command", "pictures"), [("weather", 5), ("tram", 1), ("dashboard", 2)])
 def test_scene_preview_needs_no_light(monkeypatch, capsys, scene_config, command, pictures):
     monkeypatch.setattr(cli.weather, "fetch", fake_weather)
     monkeypatch.setattr(cli.tram, "fetch", fake_departures)
@@ -232,7 +232,7 @@ def test_weather_is_uploaded_as_an_animation(monkeypatch, recording_light, scene
     monkeypatch.setattr(cli.weather, "fetch", fake_weather)
     assert cli.main(["weather", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
     frames = cli.weather.frames(fake_weather(52.0, 4.0))
-    assert recording_light.sent == [p for p, _ in cli.curtain.animation_upload(*frames)]
+    assert recording_light.sent == [p for p, _ in cli.curtain.frames_upload(frames)]
 
 
 def test_missing_scene_config_is_reported(capsys):

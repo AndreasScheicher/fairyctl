@@ -116,43 +116,84 @@ def test_temperature_colour_is_clamped_and_rounded():
     assert weather.temperature_colour(7.4) == weather.temperature_colour(7)
 
 
-# Wind -------------------------------------------------------------------------------
+# Movement ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("table", [weather.DRIFT, weather.SLANT, weather.GUSTS])
+def shifted(pixels, dx=0, dy=0):
+    return {((x + dx) % 20, y + dy) for x, y in pixels}
+
+
+def test_five_frames():
+    assert len(weather.frames(make())) == weather.FRAMES == 5
+
+
+@pytest.mark.parametrize("table", [weather.SLANT, weather.GUSTS, weather.GUST_LENGTH])
 def test_wind_effects_never_shrink_with_more_wind(table):
     assert len(table) == 13
     assert table == sorted(table)
 
 
-def test_calm_means_nothing_drifts():
-    w = make(wind_speed=bft(0), cloud_cover=90)
-    first, second = weather.frames(w)
-    assert pixels_of(first, render.WHITE) == pixels_of(second, render.WHITE)
+def test_cloud_paths_go_from_still_through_sway_to_scrolling():
+    amplitudes = [max(path) for path in weather.CLOUD_PATHS]
+    assert amplitudes == sorted(amplitudes)
+    assert weather.CLOUD_PATHS[0] == weather.STILL
+    assert weather.CLOUD_PATHS[12] == weather.SCROLL
 
 
-@pytest.mark.parametrize("force", [1, 4, 8])
-def test_the_cloud_drifts_further_in_more_wind(force):
+@pytest.mark.parametrize("path", sorted(set(weather.CLOUD_PATHS)))
+def test_cloud_paths_loop_without_a_jump(path):
+    """Each step, including from the last frame back to the first, is small."""
+    steps = [(path[(i + 1) % 5] - path[i]) % 20 for i in range(5)]
+    assert all(step in (0, 1, 19, 4) for step in steps), steps
+    assert all(step == 4 for step in steps) or max(path) <= 2
+
+
+@pytest.mark.parametrize("force", [0, 1, 3, 5, 9])
+def test_the_cloud_follows_its_path(force):
     w = make(wind_speed=bft(force), cloud_cover=60, rain_chance=0, code=3)
-    first, second = weather.frames(w)
-    shift = weather.DRIFT[force]
-    moved = {((x + shift) % 20, y) for x, y in pixels_of(first, render.WHITE)}
-    assert moved == pixels_of(second, render.WHITE)
+    frames = weather.frames(w)
+    path = weather.CLOUD_PATHS[force]
+    clouds = [pixels_of(frame, render.WHITE) for frame in frames]
+    for step in range(5):
+        assert clouds[step] == shifted(clouds[0], path[step] - path[0])
 
 
-def test_calm_rain_falls_straight_down():
-    w = make(wind_speed=bft(0), cloud_cover=90, rain_chance=100)
-    first, second = (pixels_of(grid, render.BLUE) for grid in weather.frames(w))
-    assert {x for x, _ in first} == {x for x, _ in second}  # nothing moves sideways
-    for drops in (first, second):
-        assert not any((x + 1, y + 1) in drops for x, y in drops)  # no slanted streaks
+def test_scrolling_sky_comes_back_round():
+    w = make(wind_speed=bft(8), cloud_cover=90, rain_chance=0, code=3)
+    first, *_, last = weather.frames(w)
+    assert shifted(pixels_of(last, render.WHITE), 4) == pixels_of(first, render.WHITE)
+
+
+def test_calm_snow_falls_one_row_per_frame_and_loops():
+    """Rain moves the same way; snowflakes are single pixels, so they are easy to follow."""
+    w = make(wind_speed=bft(0), cloud_cover=90, rain_chance=100, code=73)
+    zone = range(weather.CLOUD_BOTTOM + 1, weather.SKY_BOTTOM + 1)
+    flakes = [
+        pixels_of(frame, render.WHITE, (0, zone[0], 19, zone[-1])) for frame in weather.frames(w)
+    ]
+    for step in range(5):
+        fallen = {(x, zone[(zone.index(y) + 1) % len(zone)]) for x, y in flakes[step]}
+        assert fallen == flakes[(step + 1) % 5]
+
+
+@pytest.mark.parametrize("force", [0, 1, 3])
+@pytest.mark.parametrize("cover", [20, 60, 90])
+def test_rain_never_moves_back_and_forth(force, cover):
+    """Under a still or swaying cloud, rain keeps its columns in every frame."""
+    w = make(wind_speed=bft(force), cloud_cover=cover, rain_chance=100)
+    columns = [{x for x, _ in pixels_of(frame, render.BLUE)} for frame in weather.frames(w)]
+    assert columns[0]
+    assert all(c == columns[0] for c in columns)
+
+
+def test_rain_zone_is_as_tall_as_the_loop():
+    assert weather.SKY_BOTTOM - weather.CLOUD_BOTTOM == weather.FRAMES
 
 
 def test_windy_rain_slants():
     w = make(wind_speed=bft(8), cloud_cover=90, rain_chance=100)
-    grid = weather.frames(w)[0]
-    drops = pixels_of(grid, render.BLUE)
-    assert any((x + 1, y + 1) in drops for x, y in drops)  # diagonal streaks
+    drops = pixels_of(weather.frames(w)[1], render.BLUE)
+    assert any(((x + 1) % 20, y + 1) in drops for x, y in drops)  # diagonal streaks
     assert not any((x, y + 1) in drops for x, y in drops)  # no vertical ones
 
 
@@ -161,31 +202,18 @@ def test_windy_rain_slants():
 def test_rain_only_falls_under_the_cloud(force, cover):
     w = make(rain_chance=100, cloud_cover=cover, wind_speed=bft(force))
     cloud = weather.cloud_for(w)
-    under = cloud.underside(cloud.x) & cloud.underside(cloud.x + weather.DRIFT[force])
-    for grid in weather.frames(w):
-        heads = {
-            (x, y)
-            for x, y in pixels_of(grid, render.BLUE)
-            if (x, y + 1) not in pixels_of(grid, render.BLUE)
-            and ((x + 1) % 20, y + 1) not in pixels_of(grid, render.BLUE)
-        }
-        assert all(x in under for x, _ in heads)
-        assert all(y > cloud.bottom for _, y in pixels_of(grid, render.BLUE))
-
-
-def test_same_drops_show_in_both_frames():
-    """Under a small, drifting cloud the drops stay in their columns: no sideways jumps."""
-    w = make(rain_chance=40, cloud_cover=20, wind_speed=bft(3))
-    first, second = (pixels_of(grid, render.BLUE) for grid in weather.frames(w))
-    assert first
-    assert {x for x, _ in first} == {x for x, _ in second}
+    for step, grid in enumerate(weather.frames(w)):
+        x = cloud.x + weather.CLOUD_PATHS[force][step]
+        under = {(x + c) % 20 for c in cloud.underside}
+        drops = pixels_of(grid, render.BLUE)
+        assert all(x in under for x, _ in drops)
+        assert all(y > weather.CLOUD_BOTTOM for _, y in drops)
 
 
 def test_more_rain_chance_means_more_drops():
     def drops(chance):
-        return len(
-            pixels_of(weather.frames(make(rain_chance=chance, cloud_cover=60))[0], render.BLUE)
-        )
+        frame = weather.frames(make(rain_chance=chance, cloud_cover=60))[0]
+        return len(pixels_of(frame, render.BLUE))
 
     assert drops(0) == 0
     assert drops(0) < drops(30) < drops(70) < drops(100)
@@ -194,12 +222,19 @@ def test_more_rain_chance_means_more_drops():
 @pytest.mark.parametrize("force", [0, 2, 5, 9])
 def test_gusts_show_wind_in_a_clear_sky(force):
     w = make(wind_speed=bft(force), cloud_cover=0, rain_chance=0, code=0)
-    first, second = weather.frames(w)
-    gusts = pixels_of(first, render.CYAN)
-    assert len(gusts) == weather.GUSTS[force] * weather.GUST_LENGTH[force]
-    assert all(x > weather.SUN_RIGHT for x, _ in gusts)  # beside the sun, not over it
+    frames = weather.frames(w)
+    gusts = [pixels_of(frame, render.CYAN) for frame in frames]
+    assert len(gusts[0]) == weather.GUSTS[force] * weather.GUST_LENGTH[force]
+    assert all(x >= 10 for x, _ in gusts[0])  # beside the sun, not over it
     if force:
-        assert gusts != pixels_of(second, render.CYAN)
+        assert len({frozenset(g) for g in gusts}) == 5  # they move every frame
+
+
+def test_gusts_loop_without_a_jump():
+    w = make(wind_speed=bft(9), cloud_cover=60, rain_chance=0, code=3)
+    gusts = [pixels_of(frame, render.CYAN) for frame in weather.frames(w)]
+    for step in range(5):
+        assert shifted(gusts[step], 4) == gusts[(step + 1) % 5]
 
 
 def test_gusts_under_a_dry_cloud_but_not_in_the_rain():
@@ -207,7 +242,7 @@ def test_gusts_under_a_dry_cloud_but_not_in_the_rain():
     wet = weather.frames(make(wind_speed=bft(5), cloud_cover=60, rain_chance=80))[0]
     assert pixels_of(dry, render.CYAN)
     assert not pixels_of(wet, render.CYAN)
-    assert all(y > weather.BIG_CLOUD.bottom for _, y in pixels_of(dry, render.CYAN))
+    assert all(y > weather.CLOUD_BOTTOM for _, y in pixels_of(dry, render.CYAN))
 
 
 # Sky ----------------------------------------------------------------------------------
@@ -229,12 +264,12 @@ def test_rain_always_has_a_cloud():
 def test_clouds_have_a_flat_bottom_and_fit_the_sky(cloud):
     bottom = cloud.rows[-1].strip(".")
     assert bottom == "w" * len(bottom)
-    assert cloud.bottom < weather.SKY_BOTTOM
+    assert cloud.top + len(cloud.rows) - 1 == weather.CLOUD_BOTTOM  # all share a bottom
     assert cloud.x + len(cloud.rows[0]) <= 20
 
 
 def test_snow_is_white_and_rain_is_blue():
-    below = (0, weather.OVERCAST.bottom + 1, 19, weather.SKY_BOTTOM)
+    below = (0, weather.CLOUD_BOTTOM + 1, 19, weather.SKY_BOTTOM)
     rain = weather.frames(make(code=63, cloud_cover=90))[0]
     snow = weather.frames(make(code=73, cloud_cover=90))[0]
     assert colours(rain, below) == {render.OFF, render.BLUE}
@@ -242,9 +277,9 @@ def test_snow_is_white_and_rain_is_blue():
 
 
 def test_lightning_flashes_in_one_frame():
-    first, second = weather.frames(make(code=95, cloud_cover=90))
+    first, *others = weather.frames(make(code=95, cloud_cover=90))
     assert pixels_of(first, render.YELLOW)
-    assert not pixels_of(second, render.YELLOW)
+    assert not any(pixels_of(frame, render.YELLOW) for frame in others)
 
 
 def test_sun_or_moon_shows_unless_a_big_cloud_hides_it():
@@ -258,17 +293,20 @@ def test_sun_or_moon_shows_unless_a_big_cloud_hides_it():
     assert not sun(cloud_cover=95, is_day=True)
 
 
-def test_fog_drifts():
-    first, second = weather.frames(make(code=45, wind_speed=bft(0)))
-    assert lit(first, SKY) != lit(second, SKY)
+def test_fog_drifts_with_the_wind():
+    calm = weather.frames(make(code=45, wind_speed=bft(0)))
+    windy = weather.frames(make(code=45, wind_speed=bft(6)))
+    assert lit(calm[0], SKY) == lit(calm[2], SKY)
+    assert lit(windy[0], SKY) != lit(windy[1], SKY)
 
 
 # Numbers ------------------------------------------------------------------------------
 
 
 def test_numbers_are_at_the_bottom_and_stay_put():
-    first, second = weather.frames(make(temperature=7.6, feels_like=3.2))
-    assert first[weather.SKY_BOTTOM + 1 :] == second[weather.SKY_BOTTOM + 1 :]
+    first, *others = weather.frames(make(temperature=7.6, feels_like=3.2))
+    for other in others:
+        assert first[weather.SKY_BOTTOM + 1 :] == other[weather.SKY_BOTTOM + 1 :]
     assert lit(first, (0, weather.SKY_BOTTOM + 1, 19, weather.SKY_BOTTOM + 1)) == set()
     assert weather.temperature_colour(7.6) in colours(first, (0, 13, 9, 19))
     assert weather.temperature_colour(3.2) in colours(first, (11, 13, 19, 19))
