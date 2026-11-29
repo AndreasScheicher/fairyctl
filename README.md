@@ -68,20 +68,27 @@ Run `fairyctl <command> --help` for all options.
 `weather`, `tram` and `dashboard` draw live data on a 20×20 curtain. Add `--preview`
 to see the picture in your terminal instead, without a light.
 
-- **weather**: the sky on top, the numbers at the bottom. Everything in the sky moves:
+- **weather**: the sky now on top, a rain timeline under it, the numbers at the
+  bottom. Everything above the numbers moves:
   - a cumulus cloud, bigger as the cloud cover rises, up to one that fills the width
-    when it is overcast; in a clear sky, a big sun with pulsing rays, or the moon
-    and twinkling stars
-  - rain or snow falls from the cloud, with more drops for a higher chance in the
-    next two hours, and lightning flashes during a storm
-  - it is a five-frame loop that runs straight back into its start, so rain falls
-    continuously instead of bobbing
+    when it is overcast; in a clear sky, the sun with pulsing rays, or the moon and
+    twinkling stars
+  - the rain timeline: every other column is an hour, starting with the current hour
+    on the left, ten hours in all. Drops fall in each column, longer for a higher
+    chance: one pixel up to 25%, two up to 50%, three up to 75%, four above. Snow
+    drifts down slower, as single flakes. Lightning flashes during a storm. With no
+    rain ahead, the sun or moon uses these rows too
+  - it is an eight-frame loop (the most the light plays) that runs straight back into
+    its start, so rain falls continuously
   - the wind shows in the movement: calm keeps the cloud still, a light wind sways
-    it, and from Beaufort 5 the whole sky scrolls past; rain slants in strong wind.
-    In a clear or dry sky, gust lines race past, more and longer ones with more wind
+    it, from Beaufort 5 the whole sky scrolls past, and from Beaufort 8 twice as
+    fast. In an empty patch of sky, gust lines race past, more and longer ones with
+    more wind
   - below, the temperature and the feels-like temperature, both in big digits.
     Each degree has its own colour, from violet at -10 °C through blue, green and
-    yellow to red and pink at 35 °C
+    yellow to red and pink at 35 °C. With `--curve`, half of the loop shows the
+    temperature for the next ten hours as a line instead, one row per degree when it
+    fits, under the matching rain columns
 - **tram**: the line badge and minutes to the next departure, plus the two after it.
   Data from [OVapi](https://v0.ovapi.nl), the Dutch open public transport feed.
   OVapi's HTTPS certificate doesn't match its host name, so fairyctl fetches it over

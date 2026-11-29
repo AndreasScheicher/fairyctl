@@ -174,7 +174,7 @@ async def upload(args: argparse.Namespace, steps: list[tuple[bytes, float]], wha
 async def cmd_weather(args: argparse.Namespace) -> None:
     latitude, longitude = config.weather_location(args.config)
     now = await asyncio.to_thread(weather.fetch, latitude, longitude)
-    await show(args, weather.frames(now))
+    await show(args, weather.frames(now, curve=args.curve))
 
 
 async def cmd_tram(args: argparse.Namespace) -> None:
@@ -315,6 +315,12 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
         p.add_argument(
             "-p", "--preview", action="store_true", help="draw it in the terminal instead"
         )
+        if name == "weather":
+            p.add_argument(
+                "--curve",
+                action="store_true",
+                help="show a temperature curve in place of the numbers half of the time",
+            )
 
     p = add("demo", cmd_demo, "cycle through some colours")
     p.add_argument("-i", "--interval", type=float, default=0.7, help="seconds between steps")

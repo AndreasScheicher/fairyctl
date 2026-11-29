@@ -211,7 +211,7 @@ def scene_config(monkeypatch, tmp_path):
 
 def fake_weather(latitude, longitude):
     assert (latitude, longitude) == (52.0, 4.0)
-    return cli.weather.Weather(7.6, 3.2, 9.1, 64, 75, 61, True)
+    return cli.weather.Weather(7.6, 3.2, 9.1, 64, 61, True, (40, 75), (7.6, 8.1))
 
 
 def fake_departures(stop):
@@ -220,7 +220,7 @@ def fake_departures(stop):
     return [cli.tram.Departure("3", "Centrum", soon)]
 
 
-@pytest.mark.parametrize(("command", "pictures"), [("weather", 5), ("tram", 1), ("dashboard", 2)])
+@pytest.mark.parametrize(("command", "pictures"), [("weather", 8), ("tram", 1), ("dashboard", 2)])
 def test_scene_preview_needs_no_light(monkeypatch, capsys, scene_config, command, pictures):
     monkeypatch.setattr(cli.weather, "fetch", fake_weather)
     monkeypatch.setattr(cli.tram, "fetch", fake_departures)
