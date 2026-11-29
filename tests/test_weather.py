@@ -167,35 +167,39 @@ def test_more_rain_chance_means_more_drops():
     def drops(chance):
         w = make(rain_chance=chance, cloud_cover=60)
         grid = weather.frames(w)[0]
-        return len(lit(grid, (0, weather.BIG_CLOUD.bottom + 1, 19, 19)))
+        return len(lit(grid, rain_area(weather.BIG_CLOUD)))
 
     assert drops(0) == 0
     assert drops(0) < drops(30) < drops(70) < drops(100)
 
 
+def rain_area(cloud):
+    return (0, cloud.bottom + 1, weather.RAIN_RIGHT, weather.SKY_BOTTOM)
+
+
 @pytest.mark.parametrize("step", [0, 1])
 @pytest.mark.parametrize("cover", [20, 60, 90])
-def test_rain_falls_only_under_the_cloud(step, cover):
+def test_rain_falls_only_under_the_cloud_and_left_of_the_arrow(step, cover):
     w = make(rain_chance=100, cloud_cover=cover, wind_speed=0)
     cloud = weather.cloud_for(w)
     under = cloud.underside(cloud.x + step)
     grid = weather.frames(w)[step]
-    for y in range(cloud.bottom + 1, 20):
+    for y in range(cloud.bottom + 1, weather.SKY_BOTTOM + 1):
         for x in range(20):
             if grid[y][x] == render.BLUE:
-                assert x in under, (x, y)
+                assert x in under and x <= weather.RAIN_RIGHT, (x, y)
 
 
 def test_snow_is_white_and_rain_is_blue():
-    below = (0, weather.OVERCAST.bottom + 1, 19, 19)
-    rain = weather.frames(make(code=63, cloud_cover=90, wind_speed=0))[0]
-    snow = weather.frames(make(code=73, cloud_cover=90, wind_speed=0))[0]
+    below = rain_area(weather.OVERCAST)
+    rain = weather.frames(make(code=63, cloud_cover=90))[0]
+    snow = weather.frames(make(code=73, cloud_cover=90))[0]
     assert colours(rain, below) == {render.OFF, render.BLUE}
     assert colours(snow, below) == {render.OFF, render.WHITE}
 
 
 def test_lightning_flashes_in_one_frame():
-    below = (0, weather.OVERCAST.bottom + 1, 19, 19)
+    below = rain_area(weather.OVERCAST)
     first, second = weather.frames(make(code=95, cloud_cover=90))
     assert render.YELLOW in colours(first, below)
     assert render.YELLOW not in colours(second, below)
@@ -204,7 +208,7 @@ def test_lightning_flashes_in_one_frame():
 def test_sun_or_moon_shows_unless_a_big_cloud_hides_it():
     def sky(**changes):
         grid = weather.frames(make(rain_chance=0, code=0, **changes))[0]
-        return colours(grid, (9, weather.SKY_TOP, 19, 19))
+        return colours(grid, (0, weather.SKY_TOP, 19, weather.ARROW_BOX[1] - 1))
 
     assert render.YELLOW in sky(cloud_cover=0, is_day=True)
     assert render.YELLOW in sky(cloud_cover=20, is_day=True)
@@ -213,31 +217,57 @@ def test_sun_or_moon_shows_unless_a_big_cloud_hides_it():
     assert render.YELLOW not in sky(cloud_cover=95, is_day=True)
 
 
-def test_wind_arrow_is_drawn_over_the_cloud():
-    w = make(cloud_cover=90, wind_speed=12.0)
-    grid = weather.frames(w)[0]
-    assert weather.wind_colour(w.beaufort) in colours(grid, weather.ARROW_BOX)
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"cloud_cover": 90, "rain_chance": 100},
+        {"cloud_cover": 0, "rain_chance": 0, "code": 0},  # big sun
+        {"cloud_cover": 0, "rain_chance": 0, "code": 0, "is_day": False},  # moon and stars
+        {"code": 45},  # fog
+    ],
+)
+def test_wind_arrow_has_its_box_to_itself(changes):
+    w = make(wind_speed=12.0, **changes)
+    for grid in weather.frames(w):
+        assert colours(grid, weather.ARROW_BOX) == {render.OFF, weather.wind_colour(w.beaufort)}
 
 
 def test_everything_in_the_sky_moves_between_frames():
     first, second = weather.frames(make())
-    for box in (weather.ARROW_BOX, (0, weather.SKY_TOP, 19, 19)):
+    for box in (weather.ARROW_BOX, (0, weather.SKY_TOP, 19, weather.SKY_BOTTOM)):
         assert lit(first, box) != lit(second, box), box
 
 
-def test_numbers_are_in_the_top_row_and_stay_put():
-    w = make(temperature=7.6, feels_like=3.2)
-    first, second = weather.frames(w)
-    assert first[: weather.SKY_TOP] == second[: weather.SKY_TOP]
-    assert weather.temperature_colour(7.6) in colours(first, (0, 0, 9, 6))
-    assert weather.temperature_colour(3.2) in colours(first, (13, 0, 19, 6))
+NUMBERS = (0, weather.SKY_BOTTOM + 1, 19, 19)
+
+
+def test_numbers_are_at_the_bottom_and_stay_put():
+    first, second = weather.frames(make(temperature=7.6, feels_like=3.2))
+    assert first[weather.SKY_BOTTOM + 1 :] == second[weather.SKY_BOTTOM + 1 :]
+    assert lit(first, (0, weather.SKY_BOTTOM + 1, 19, weather.SKY_BOTTOM + 1)) == set()
+    assert weather.temperature_colour(7.6) in colours(first, (0, 13, 9, 19))
+    assert weather.temperature_colour(3.2) in colours(first, (11, 13, 19, 19))
+
+
+def feels_rows(grid, colour):
+    return {y for y in range(13, 20) for x in range(11, 20) if grid[y][x] == colour}
+
+
+def test_feels_like_is_as_big_as_the_temperature_when_it_fits():
+    grid = weather.frames(make(temperature=12.0, feels_like=9.0))[0]
+    assert feels_rows(grid, weather.temperature_colour(9.0)) == set(range(13, 20))
+
+
+def test_feels_like_shrinks_before_it_is_left_out():
+    grid = weather.frames(make(temperature=-12.4, feels_like=-6.0))[0]
+    assert feels_rows(grid, weather.temperature_colour(-6.0)) == set(range(15, 20))
 
 
 def test_feels_like_is_left_out_when_both_numbers_do_not_fit():
-    w = make(temperature=-12.4, feels_like=-19.6)
-    grid = weather.frames(w)[0]
-    assert weather.temperature_colour(-19.6) not in colours(grid, (13, 0, 19, 6))
-    assert weather.temperature_colour(-12.4) in colours(grid, (0, 0, 19, 6))
+    grid = weather.frames(make(temperature=-12.4, feels_like=-19.6))[0]
+    temperature_width = render.BIG.width("-12")
+    assert lit(grid, (temperature_width, 13, 19, 19)) == set()  # nothing right of "-12"
+    assert weather.temperature_colour(-12.4) in colours(grid, NUMBERS)
 
 
 @pytest.mark.parametrize(

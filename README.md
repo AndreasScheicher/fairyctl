@@ -68,16 +68,17 @@ Run `fairyctl <command> --help` for all options.
 `weather`, `tram` and `dashboard` draw live data on a 20×20 curtain. Add `--preview`
 to see the picture in your terminal instead, without a light.
 
-- **weather**: the temperature in big digits and the feels-like temperature, small,
-  next to it. Each degree has its own colour, from violet at -10 °C through blue,
-  green and yellow to red and pink at 35 °C. Below them is the sky, and it moves:
+- **weather**: the sky on top, the numbers at the bottom. Everything in the sky moves:
   - a cumulus cloud drifts past, bigger as the cloud cover rises, up to one that
-    fills the width when it is overcast
-  - rain or snow falls from it, with more drops for a higher chance in the next
-    two hours, and lightning flashes during a storm
-  - a wind arrow on the cloud points where the wind blows (north up), longer and
+    fills the width when it is overcast; in a clear sky, a big sun with pulsing rays,
+    or the moon and twinkling stars
+  - rain or snow falls from under the cloud on the left, with more drops for a
+    higher chance in the next two hours, and lightning flashes during a storm
+  - next to it, a wind arrow points where the wind blows (north up), longer and
     redder with more Beaufort force
-  - in a clear sky, a big sun with pulsing rays, or the moon and twinkling stars
+  - below, the temperature and the feels-like temperature, both in big digits.
+    Each degree has its own colour, from violet at -10 °C through blue, green and
+    yellow to red and pink at 35 °C
 - **tram**: the line badge and minutes to the next departure, plus the two after it.
   Data from [OVapi](https://v0.ovapi.nl), the Dutch open public transport feed.
   OVapi's HTTPS certificate doesn't match its host name, so fairyctl fetches it over
