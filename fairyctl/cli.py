@@ -174,6 +174,8 @@ async def upload(args: argparse.Namespace, steps: list[tuple[bytes, float]], wha
 async def cmd_weather(args: argparse.Namespace) -> None:
     place = config.weather_place(args.config, args.place)
     now = await asyncio.to_thread(weather.fetch, place.latitude, place.longitude)
+    if args.speed is None:
+        args.speed = weather.animation_speed(now)  # faster in more wind
     await show(args, weather.frames(now, curve=args.curve, flag=place.flag))
 
 
@@ -327,13 +329,13 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
                 help="show a temperature curve in place of the numbers half of the time",
             )
         if name != "tram":
-            default = weather.SPEED if name == "weather" else 0
             p.add_argument(
                 "-s",
                 "--speed",
                 type=percent,
-                default=default,
-                help=f"how fast the frames switch, percent, lower is slower (default: {default})",
+                default=None if name == "weather" else 0,
+                help="how fast the frames switch, percent, lower is slower (default: "
+                + ("faster in more wind)" if name == "weather" else "0)"),
             )
 
     p = add("demo", cmd_demo, "cycle through some colours")

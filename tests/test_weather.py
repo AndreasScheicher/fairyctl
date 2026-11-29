@@ -130,51 +130,30 @@ def test_temperature_colour_is_clamped_and_rounded():
 # Movement ---------------------------------------------------------------------------
 
 
-def shifted(pixels, dx=0, dy=0):
-    return {((x + dx) % 20, y + dy) for x, y in pixels}
-
-
 def test_eight_frames_the_most_the_light_plays():
     assert len(weather.frames(make())) == weather.FRAMES == curtain.ANIMATION_SLOTS
 
 
-def test_clouds_move_faster_with_more_wind():
-    distances = [path[-1] for path in weather.CLOUD_PATHS]
-    assert len(distances) == 13
-    assert distances == sorted(distances)
-    assert weather.CLOUD_PATHS[0] == weather.STILL
-    assert weather.CLOUD_PATHS[1] == weather.SWAY
-    assert weather.CLOUD_PATHS[2] == weather.DRIFT
-    assert weather.CLOUD_PATHS[12] == weather.GALE
-
-
-def test_any_real_wind_makes_the_clouds_drift():
-    assert all(path[1] > 0 and path[-1] > path[1] for path in weather.CLOUD_PATHS[2:])
-
-
-@pytest.mark.parametrize("path", sorted(set(weather.CLOUD_PATHS)))
-def test_cloud_paths_loop_without_a_jump(path):
-    """Each step, including from the last frame back to the first, is small or even."""
-    steps = [(path[(i + 1) % 8] - path[i]) % 20 for i in range(8)]
-    swaying = all(step in (0, 1, 19) for step in steps)
-    scrolling = min(steps) >= 2 and max(steps) - min(steps) <= 1
-    assert swaying or scrolling, steps
-
-
-@pytest.mark.parametrize("force", [0, 1, 3, 5, 9])
-def test_the_cloud_follows_its_path(force):
-    w = make(wind_speed=bft(force), cloud_cover=60, rain_hours=DRY, code=3)
-    path = weather.CLOUD_PATHS[force]
+@pytest.mark.parametrize("force", [1, 3, 6, 12])
+def test_clouds_drift_one_pixel_per_frame_and_come_round(force):
+    w = make(wind_speed=bft(force), cloud_cover=70, rain_hours=DRY, code=3)
     clouds = [pixels_of(frame, render.WHITE) for frame in weather.frames(w)]
-    for step in range(8):
-        assert clouds[step] == shifted(clouds[0], path[step] - path[0])
+    for step in range(8):  # including from the last frame back to the first
+        moved = {(x + 1, y) for x, y in clouds[step] if x < 19}
+        assert moved == {(x, y) for x, y in clouds[(step + 1) % 8] if x > 0}
 
 
-@pytest.mark.parametrize(("force", "last_step"), [(2, 3), (5, 5), (10, 8)])
-def test_scrolling_sky_comes_back_round(force, last_step):
-    w = make(wind_speed=bft(force), cloud_cover=90, rain_hours=DRY, code=3)
-    first, *_, last = weather.frames(w)
-    assert shifted(pixels_of(last, render.WHITE), last_step) == pixels_of(first, render.WHITE)
+def test_calm_clouds_stand_still():
+    w = make(wind_speed=bft(0), cloud_cover=70, rain_hours=DRY, code=3)
+    first, *others = weather.frames(w)
+    assert all(other == first for other in others)
+
+
+def test_the_light_switches_frames_faster_in_more_wind():
+    speeds = [weather.animation_speed(make(wind_speed=bft(f))) for f in range(13)]
+    assert speeds == sorted(speeds)
+    assert speeds[0] == weather.CALM_SPEED
+    assert speeds[0] < speeds[4] < speeds[8] <= speeds[12] <= 100
 
 
 # Rain timeline ------------------------------------------------------------------------
@@ -268,26 +247,42 @@ def test_a_dry_day_gives_the_sun_the_timeline_rows():
 
 @pytest.mark.parametrize(
     ("cover", "expected"),
-    [(0, None), (20, weather.SMALL_CLOUD), (60, weather.BIG_CLOUD), (90, weather.OVERCAST)],
+    [
+        (0, None),
+        (20, weather.FEW),
+        (50, weather.SCATTERED),
+        (70, weather.BROKEN),
+        (90, weather.OVERCAST),
+    ],
 )
 def test_cloud_size_follows_the_cloud_cover(cover, expected):
     assert weather.cloud_for(make(cloud_cover=cover, code=0)) is expected
 
 
 def test_rain_now_always_has_a_cloud():
-    assert weather.cloud_for(make(cloud_cover=0, code=61)) is weather.SMALL_CLOUD
+    assert weather.cloud_for(make(cloud_cover=0, code=61)) is weather.SCATTERED
 
 
 def test_rain_later_does_not_add_a_cloud_now():
     assert weather.cloud_for(make(cloud_cover=0, code=0, rain_hours=(0, 0, 90))) is None
 
 
-@pytest.mark.parametrize("cloud", [weather.SMALL_CLOUD, weather.BIG_CLOUD, weather.OVERCAST])
-def test_clouds_have_a_flat_bottom_and_fit_the_sky(cloud):
-    bottom = cloud.rows[-1].strip(".")
-    assert bottom == "w" * len(bottom)
-    assert cloud.top + len(cloud.rows) - 1 == weather.CLOUD_BOTTOM  # all share a bottom
-    assert cloud.x + len(cloud.rows[0]) <= 20
+@pytest.mark.parametrize("cloud", [cloud for _, cloud in weather.CLOUD_SIZES])
+def test_cloud_tiles_are_one_loop_wide_and_fit_the_sky(cloud):
+    assert all(len(row) == weather.FRAMES for row in cloud)
+    assert len(cloud) <= weather.CLOUD_BOTTOM + 1
+
+
+def test_more_cloud_cover_means_more_cloud():
+    sizes = [sum(row.count("w") for row in cloud) for _, cloud in weather.CLOUD_SIZES]
+    assert sizes == sorted(sizes)
+    assert len(set(sizes)) == len(sizes)
+
+
+def test_clouds_never_reach_the_timeline():
+    for cover in (20, 50, 70, 95):
+        frame = weather.frames(make(cloud_cover=cover, code=3, rain_hours=DRY))[0]
+        assert not lit(frame, TIMELINE)
 
 
 def test_lightning_flashes_in_one_frame():
@@ -296,15 +291,16 @@ def test_lightning_flashes_in_one_frame():
     assert not any(pixels_of(frame, render.YELLOW) for frame in others)
 
 
-def test_sun_or_moon_shows_unless_a_big_cloud_hides_it():
+def test_sun_or_moon_shows_unless_thick_clouds_hide_it():
     def sun(**changes):
         frame = weather.frames(make(rain_hours=DRY, code=0, **changes))[0]
         return pixels_of(frame, render.YELLOW)
 
     assert sun(cloud_cover=0, is_day=True)
     assert sun(cloud_cover=20, is_day=True)
+    assert sun(cloud_cover=50, is_day=True)
     assert sun(cloud_cover=0, is_day=False)
-    assert not sun(cloud_cover=60, is_day=True)
+    assert not sun(cloud_cover=70, is_day=True)
     assert not sun(cloud_cover=95, is_day=True)
 
 

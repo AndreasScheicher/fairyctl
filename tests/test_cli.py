@@ -237,7 +237,8 @@ def test_weather_is_uploaded_as_an_animation(monkeypatch, recording_light, scene
     monkeypatch.setattr(cli.weather, "fetch", fake_weather)
     assert cli.main(["weather", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
     frames = cli.weather.frames(fake_weather(52.0, 4.0))
-    steps = cli.curtain.frames_upload(frames, speed=cli.weather.SPEED)
+    speed = cli.weather.animation_speed(fake_weather(52.0, 4.0))
+    steps = cli.curtain.frames_upload(frames, speed=speed)
     assert recording_light.sent == [p for p, _ in steps]
 
 

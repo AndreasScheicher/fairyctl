@@ -12,9 +12,10 @@ When no rain is forecast, the sun, moon and stars use the timeline rows too. A s
 flag in the top-right corner can say which place it is.
 
 It is an eight-frame loop, and the last frame leads straight back into the first, so
-rain falls continuously. The wind shows in how fast the clouds move, not where it
-comes from: still when it is calm, a sway in light air, and from Beaufort 2 they
-drift past, faster and faster as the wind picks up.
+rain falls continuously. The clouds are a pattern that repeats every eight pixels,
+so they can drift one pixel per frame and still come round seamlessly. The wind
+shows in how fast they drift, not where it comes from: they stand still when it is
+calm, and the light switches frames faster as the wind picks up (`animation_speed`).
 """
 
 from __future__ import annotations
@@ -141,37 +142,28 @@ def temperature_colour(celsius: float) -> render.RGB:
 
 # Movement -----------------------------------------------------------------------------
 #
-# The light loops FRAMES pictures (eight is the most it plays). Everything moves so
-# that the last frame leads straight back into the first: drops come round every
-# DROP_PERIOD rows, and a scrolling sky moves round the WIDTH a whole number of times.
+# The light loops FRAMES pictures (eight is the most it plays). Everything moves one
+# pixel per frame and comes round after FRAMES pixels, so the last frame leads straight
+# back into the first and nothing jumps. How fast that looks is up to the light's
+# animation speed, which follows the wind.
 
 FRAMES = 8
 WIDTH = 20
-SPEED = 75  # the light's animation speed, 0-100: how quickly it switches frames
-
-
-def scroll(laps: int) -> tuple[int, ...]:
-    """Offsets that move `laps` times round the width in FRAMES nearly even steps."""
-    return tuple(step * laps * WIDTH // FRAMES for step in range(FRAMES))
-
-
-# Cloud offset in each frame, per Beaufort force: still when calm, a sway in light
-# air, then drifting right once, twice or three times round per loop. Three laps
-# (7-8 pixels per frame) is about as fast as still reads as movement.
-STILL = (0,) * FRAMES
-SWAY = (0, 0, 1, 1, 1, 1, 0, 0)
-DRIFT = scroll(1)
-FAST_DRIFT = scroll(2)
-GALE = scroll(3)
-CLOUD_PATHS = [STILL, SWAY] + [DRIFT] * 2 + [FAST_DRIFT] * 2 + [GALE] * 7
+CALM_SPEED = 55  # the light's animation speed (0-100) when there is no wind
+SPEED_PER_FORCE = 5  # and how much faster it switches frames per Beaufort force
 
 
 def force(weather: Weather) -> int:
     return min(weather.beaufort, 12)
 
 
-def cloud_path(weather: Weather) -> tuple[int, ...]:
-    return CLOUD_PATHS[force(weather)]
+def animation_speed(weather: Weather) -> int:
+    return min(100, CALM_SPEED + SPEED_PER_FORCE * force(weather))
+
+
+def drift(weather: Weather, step: int) -> int:
+    """How far the clouds have moved right in this frame: not at all when it is calm."""
+    return step if force(weather) else 0
 
 
 # Drawing -----------------------------------------------------------------------------
@@ -200,18 +192,15 @@ def _frame(
     sky_bottom = CLOUD_BOTTOM if weather.rain_ahead else SKY_BOTTOM
     cloud = None
     if weather.code in FOG_CODES:
-        fog = FOG[: sky_bottom - SKY_TOP + 1]
-        draw_wrapped(canvas, cloud_path(weather)[step], SKY_TOP, fog, SKY_PALETTE)
+        draw_tiled(canvas, drift(weather, step), SKY_TOP, FOG[: sky_bottom - SKY_TOP + 1])
     else:
         cloud = cloud_for(weather)
         draw_sun_or_moon(canvas, weather, step, cloud)
         if cloud:
-            x = cloud.x + cloud_path(weather)[step]
-            draw_wrapped(canvas, x, cloud.top, cloud.rows, SKY_PALETTE)
+            draw_tiled(canvas, drift(weather, step), CLOUD_BOTTOM - len(cloud) + 1, cloud)
     draw_precipitation(canvas, weather, step)
     if cloud and weather.code in THUNDER_CODES and step == 0:
-        x = cloud.x + cloud_path(weather)[step] + cloud.underside[len(cloud.underside) // 2]
-        draw_wrapped(canvas, x - 1, RAIN_TOP, BOLT, SKY_PALETTE)
+        canvas.bitmap(WIDTH // 2 - 1, RAIN_TOP, BOLT, SKY_PALETTE)
     if flag:
         draw_flag(canvas, flag)
     if curve and weather.temperature_hours and step >= FRAMES // 2:
@@ -256,14 +245,12 @@ def draw_numbers(canvas: Canvas, weather: Weather) -> None:
         canvas.text_right(19, top, right, temperature_colour(weather.feels_like), right_font)
 
 
-def draw_wrapped(
-    canvas: Canvas, x: int, y: int, rows: tuple[str, ...], palette: dict[str, render.RGB]
-) -> None:
-    """Draw a bitmap that wraps around the left and right edges, like a scrolling sky."""
-    for dy, row in enumerate(rows):
-        for dx, char in enumerate(row):
-            if char != ".":
-                canvas.set((x + dx) % WIDTH, y + dy, palette[char])
+def draw_tiled(canvas: Canvas, offset: int, top: int, tile: tuple[str, ...]) -> None:
+    """Fill the width with a tile repeated side by side, moved `offset` pixels right."""
+    for dy, row in enumerate(tile):
+        for x in range(WIDTH):
+            if row[(x - offset) % len(row)] != ".":
+                canvas.set(x, top + dy, WHITE)
 
 
 # Sky ----------------------------------------------------------------------------------
@@ -271,58 +258,39 @@ def draw_wrapped(
 SKY_PALETTE = {"y": YELLOW, "w": WHITE, "b": BLUE}
 
 
-@dataclass(frozen=True)
-class Cloud:
-    rows: tuple[str, ...]
-    x: int  # where it is drawn in the first frame
+# Clouds are tiles FRAMES pixels wide, repeated across the sky, with a flat bottom on
+# CLOUD_BOTTOM. More cloud cover means more and bigger clouds.
+Cloud = tuple[str, ...]
 
-    @property
-    def top(self) -> int:
-        return CLOUD_BOTTOM - len(self.rows) + 1
-
-    @property
-    def underside(self) -> list[int]:
-        """The columns of its flat bottom, relative to x: where lightning strikes from."""
-        row = self.rows[-1]
-        return list(range(row.index("w"), row.rindex("w") + 1))
-
-
-# Cumulus clouds: rounded bumps on top, a flat bottom. Bigger for more cloud cover.
-SMALL_CLOUD = Cloud(
-    (
-        "....www...",
-        ".ww.wwww..",
-        "wwwwwwwww.",
-        "wwwwwwwwww",
-        ".wwwwwwww.",
-    ),
-    x=7,  # on the right, with the small sun peeking out on its left
+FEW = (
+    "..ww....",
+    ".wwww.w.",
+    "wwwwwww.",
 )
-BIG_CLOUD = Cloud(
-    (
-        "......wwww......",
-        ".....wwwwww.....",
-        "..www.wwwwww.ww.",
-        ".wwwwwwwwwwwwww.",
-        "wwwwwwwwwwwwwwww",
-        "wwwwwwwwwwwwwwww",
-        ".wwwwwwwwwwwwww.",
-    ),
-    x=2,
+SCATTERED = (
+    "..ww....",
+    ".wwwww..",
+    "wwwwwww.",
+    "wwwwwww.",
 )
-OVERCAST = Cloud(
-    (
-        "...www......wwww....",
-        "..wwwww...wwwwwww...",
-        ".wwwwwww.wwwwwwwww..",
-        "wwwwwwwwwwwwwwwwwwww",
-        "wwwwwwwwwwwwwwwwwwww",
-        "wwwwwwwwwwwwwwwwwwww",
-        ".wwwwwwwwwwwwwwwwww.",
-    ),
-    x=0,
+BROKEN = (
+    "..www...",
+    ".wwwww.w",
+    "wwwwwwww",
+    "wwwwwwww",
+    "wwwwwwww",
+    ".wwwwww.",
 )
-CLOUD_SIZES = [(15, SMALL_CLOUD), (50, BIG_CLOUD), (85, OVERCAST)]  # (lowest cover %, cloud)
+OVERCAST = (
+    "..ww....",
+    ".wwww.ww",
+    "wwwwwwww",
+    "wwwwwwww",
+    "wwwwwwww",
+    "wwwwwwww",
+    "wwwwwwww",
+)
+CLOUD_SIZES = [(15, FEW), (40, SCATTERED), (65, BROKEN), (85, OVERCAST)]  # (lowest cover %)
 
 BIG_SUN = (  # 11x11, for a clear sky with no rain ahead; the rays pulse
     (
@@ -364,18 +332,18 @@ STARS = (  # around the moon, twinkling in turns
     ((11, 3), (15, 0), (18, 6), (6, 11), (12, 8), (9, 1)),
     ((10, 5), (16, 2), (19, 4), (15, 9), (0, 11), (11, 11)),
 )
-FOG = (
-    "wwwwwwwww...........",
-    "....................",
-    "......wwwwwwwwwww...",
-    "....................",
-    "wwww.......wwwwwwwww",
-    "....................",
-    "...wwwwwwwww........",
-    "....................",
-    ".........wwwwwwwwwww",
-    "....................",
-    "wwwwww.......wwwwww.",
+FOG = (  # bands of mist, a tile like the clouds
+    "wwwww...",
+    "........",
+    "..wwwww.",
+    "........",
+    "w...wwww",
+    "........",
+    ".wwwww..",
+    "........",
+    "wwww...w",
+    "........",
+    "..wwwww.",
 )
 PULSE = (0, 0, 0, 0, 1, 1, 1, 1)  # which sun picture each frame shows: rays long, then short
 
@@ -383,7 +351,7 @@ PULSE = (0, 0, 0, 0, 1, 1, 1, 1)  # which sun picture each frame shows: rays lon
 def cloud_for(weather: Weather) -> Cloud | None:
     cover = weather.cloud_cover
     if weather.code in PRECIPITATION_CODES:
-        cover = max(cover, CLOUD_SIZES[0][0])  # rain or snow now needs a cloud to fall from
+        cover = max(cover, CLOUD_SIZES[1][0])  # rain or snow now needs clouds to fall from
     chosen = None
     for threshold, cloud in CLOUD_SIZES:
         if cover >= threshold:
@@ -393,8 +361,8 @@ def cloud_for(weather: Weather) -> Cloud | None:
 
 def draw_sun_or_moon(canvas: Canvas, weather: Weather, step: int, cloud: Cloud | None) -> None:
     """The sun or the moon in a clear sky, small if the rain timeline needs the rows
-    below; a small sun behind a small cloud, and none behind a big one."""
-    if cloud in (BIG_CLOUD, OVERCAST):
+    below; a small sun behind a few or scattered clouds, and none behind more."""
+    if cloud in (BROKEN, OVERCAST):
         return
     if weather.is_day:
         if cloud is not None:

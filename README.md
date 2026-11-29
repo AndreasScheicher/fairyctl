@@ -70,20 +70,21 @@ to see the picture in your terminal instead, without a light.
 
 - **weather**: the sky now on top, a rain timeline under it, the numbers at the
   bottom. Everything above the numbers moves:
-  - a cumulus cloud, bigger as the cloud cover rises, up to one that fills the width
-    when it is overcast; in a clear sky, the sun with pulsing rays, or the moon and
-    twinkling stars
+  - clouds across the sky, more and bigger as the cloud cover rises: a few small
+    puffs, scattered clouds, a broken cloud bank, or a thick overcast layer. The
+    sun peeks out behind the smaller ones. In a clear sky, the sun with pulsing
+    rays, or the moon and twinkling stars
   - the rain timeline: every other column is an hour, starting with the current hour
     on the left, ten hours in all. Drops fall in each column, longer for a higher
     chance: one pixel up to 25%, two up to 50%, three up to 75%, four above. Snow
     falls as single flakes. Lightning flashes during a storm. With no rain ahead,
     the sun or moon uses these rows too
   - it is an eight-frame loop (the most the light plays) that runs straight back into
-    its start, so rain falls continuously, one row per frame. `--speed` (0-100) sets
-    how fast the light switches frames
-  - the wind shows in how fast the clouds move: still when it is calm, a sway in
-    light air, and from Beaufort 2 they drift past, twice as fast from Beaufort 4
-    and three times from Beaufort 6
+    its start. Everything moves one pixel per frame: rain falls, and the clouds, a
+    pattern that repeats every eight pixels, drift past
+  - the wind sets how fast: the clouds stand still when it is calm, and the light
+    switches frames faster as the wind picks up, from speed 55 to 100 at Beaufort 9.
+    `--speed` (0-100) overrides it
   - below, the temperature and the feels-like temperature, both in big digits.
     Each degree has its own colour, from violet at -10 °C through blue, green and
     yellow to red and pink at 35 °C. With `--curve`, half of the loop shows the
