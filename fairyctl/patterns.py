@@ -5,6 +5,7 @@ from __future__ import annotations
 import colorsys
 from collections.abc import Callable
 
+from fairyctl import render
 from fairyctl.drivers.hello_fairy_curtain import CURTAIN_COLUMNS, CURTAIN_ROWS, RGB
 
 OFF: RGB = (0, 0, 0)
@@ -112,6 +113,27 @@ def rgb3() -> tuple[list[list[RGB]], ...]:
     return solid(RED), solid(GREEN), solid(BLUE)
 
 
+COUNT_MAX = 99  # two big digits fit across the curtain
+
+
+def count(frames: int = 8) -> tuple[list[list[RGB]], ...]:
+    """Frames showing 1, 2, 3, ... in big digits, each in its own colour.
+
+    Played as an animation, it shows how many frames the light really cycles through.
+    """
+    if not 2 <= frames <= COUNT_MAX:
+        raise ValueError(f"frames must be between 2 and {COUNT_MAX}, got {frames}")
+    pictures = []
+    for number in range(1, frames + 1):
+        canvas = render.Canvas()
+        text = str(number)
+        left = (CURTAIN_COLUMNS - render.BIG.width(text)) // 2
+        top = (CURTAIN_ROWS - render.BIG.height) // 2
+        canvas.text(left, top, text, _hue(number * 137.5), render.BIG)  # golden-angle hues
+        pictures.append(canvas.grid())
+    return tuple(pictures)
+
+
 def _hue(degrees: float) -> RGB:
     r, g, b = colorsys.hsv_to_rgb(degrees / 360, 1.0, 1.0)
     return round(r * 255), round(g * 255), round(b * 255)
@@ -124,6 +146,7 @@ PATTERNS: dict[str, Callable[[], list[list[RGB]]]] = {
 
 ANIMATIONS: dict[str, Callable[[], tuple[list[list[RGB]], ...]]] = {
     "checker": checker,
+    "count": count,
     "heartbeat": heartbeat,
     "rgb3": rgb3,
 }

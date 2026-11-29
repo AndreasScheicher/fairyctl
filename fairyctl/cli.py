@@ -149,7 +149,12 @@ async def cmd_picture(args: argparse.Namespace) -> None:
 
 
 async def cmd_animation(args: argparse.Namespace) -> None:
-    frames = patterns.ANIMATIONS[args.pattern]()
+    if args.frames is not None:
+        if args.pattern != "count":
+            raise ValueError("--frames only works with the count animation")
+        frames = patterns.count(args.frames)
+    else:
+        frames = patterns.ANIMATIONS[args.pattern]()
     if len(frames) > curtain.ANIMATION_SLOTS:
         print(
             f"Experimental: {len(frames)} frames uses slots above {curtain.ANIMATION_SLOTS}, "
@@ -299,6 +304,7 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
         "animation", cmd_animation, "play a two-picture animation on a 20x20 curtain (asks first)"
     )
     p.add_argument("pattern", choices=sorted(patterns.ANIMATIONS))
+    p.add_argument("-n", "--frames", type=int, help="number of frames for `count` (default: 8)")
     p.add_argument("-b", "--brightness", type=percent, default=100, help="percent (default: 100)")
     p.add_argument(
         "-s", "--speed", type=percent, default=0, help="percent, lower is slower (default: 0)"

@@ -239,3 +239,17 @@ def test_animation_rejects_out_of_range(kwargs):
 def test_animation_defaults_to_the_slowest_speed():
     packets = [p for p, _ in curtain.animation_upload(solid((255, 0, 0)), solid((0, 0, 255)))]
     assert all(p[5] == 0 for p in packets if p[1] == curtain.CMD_DIY_MODE)
+
+
+def test_count_frames_show_their_numbers_in_different_colours():
+    frames = patterns.count(5)
+    assert len(frames) == 5
+    colours = [{c for row in frame for c in row} - {(0, 0, 0)} for frame in frames]
+    assert all(len(c) == 1 for c in colours)  # one colour per frame
+    assert len({next(iter(c)) for c in colours}) == 5  # all different
+
+
+@pytest.mark.parametrize("frames", [1, 100])
+def test_count_rejects_bad_frame_numbers(frames):
+    with pytest.raises(ValueError):
+        patterns.count(frames)
