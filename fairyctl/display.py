@@ -49,5 +49,5 @@ async def play_animation(
 async def play_frames(
     light: Light, frames: Sequence[curtain.Grid], brightness: int = 100, speed: int = 0
 ) -> None:
-    """Experimental beyond two frames; see curtain.frames_upload."""
+    """Any number of frames; beyond curtain.ANIMATION_SLOTS it is experimental."""
     await upload(light, curtain.frames_upload(frames, brightness, speed))

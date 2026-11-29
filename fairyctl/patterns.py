@@ -108,7 +108,7 @@ def solid(colour: RGB) -> list[list[RGB]]:
 
 
 def rgb3() -> tuple[list[list[RGB]], ...]:
-    """Experimental: three solid frames, to test whether the light plays more than two."""
+    """Three solid frames: red, green, blue. Showed that the light plays more than two."""
     return solid(RED), solid(GREEN), solid(BLUE)
 
 

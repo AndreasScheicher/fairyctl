@@ -33,7 +33,7 @@ PIXEL_OFF = 0xFE
 PIXEL_WHITE = 0xFF
 PIXEL_HUE_MAX = 180  # one step per 2 degrees of hue
 PIXELS_PER_PACKET = 79
-ANIMATION_SLOTS = 2  # slots known to work: 1 for a still picture, 1 and 2 for an animation
+ANIMATION_SLOTS = 3  # slots tested on the light; the app itself only ever uses 1 and 2
 MAX_SLOT = 255  # what a slot byte can hold; beyond ANIMATION_SLOTS is experimental
 MIN_MTU = 245  # the largest pixel packet is 242 bytes, plus 3 bytes of ATT header
 
@@ -130,7 +130,7 @@ def picture_upload(
     ]
 
 
-# Two-picture animations ------------------------------------------------------------
+# Animations --------------------------------------------------------------------------
 #
 # The light stores two pictures and switches between them by itself. This follows
 # a capture of the official app, as documented by hello_fairy_ble. Values that are
@@ -180,8 +180,8 @@ def frames_upload(
 ) -> list[tuple[bytes, float]]:
     """Like animation_upload, for any number of frames, one slot each.
 
-    EXPERIMENTAL beyond two frames: slots 3 and up follow slot 2's pattern, which
-    nobody has confirmed the light accepts.
+    Slots 3 and up follow slot 2's pattern. Three frames are confirmed on the light;
+    beyond ANIMATION_SLOTS is experimental.
     """
     protocol.check_range("number of frames", len(frames), 2, MAX_SLOT)
 

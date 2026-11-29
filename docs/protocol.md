@@ -232,7 +232,7 @@ fairycurtain also sends five setup packets once per connection
 and a clock sync (`05`). Most of these aren't understood. ✅ My curtain shows pictures without them,
 so `fairyctl` doesn't send them.
 
-## Two-picture animations ✅
+## Animations ✅
 
 The light can store two pictures and switch between them by itself. The
 [hello_fairy_ble](https://github.com/nzrutman/hello_fairy_ble) notes document the
@@ -259,7 +259,10 @@ was physically confirmed on an earlier build. ✅ It works on my curtain
 - `DC` sets the playback style. `00` is said to be blink and `01` breathe.
 - `D0` action `02` plays the animation.
 - The leading `05` and action `07` aren't understood, so they're kept exactly as captured.
-- Only two pictures are known to work, and no packet sets how long each one is shown.
+- ✅ More than two pictures work. The app only sends two, but slot 3 follows the same
+  pattern (`AA D7 02 03 00 86`, three `DA` packets with slot byte `03`, then
+  `AA D7 02 03 02 88`), and my curtain cycles red → green → blue. The upper limit
+  isn't known yet. No packet sets how long each picture is shown.
 - ✅ The third byte of the animation's `D0` packets sets the speed. At the
   captured value (`64` = 100) the switching is very fast. Lower values are
   slower, and 0 looks best on my curtain, so `fairyctl animation` uses 0 unless
