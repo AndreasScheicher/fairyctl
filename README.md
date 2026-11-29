@@ -81,10 +81,9 @@ to see the picture in your terminal instead, without a light.
   - it is an eight-frame loop (the most the light plays) that runs straight back into
     its start, so rain falls continuously, one row per frame. `--speed` (0-100) sets
     how fast the light switches frames
-  - the wind shows in the movement: calm keeps the cloud still, a light wind sways
-    it, from Beaufort 5 the whole sky scrolls past, and from Beaufort 8 twice as
-    fast. In an empty patch of sky, gust lines race past, more and longer ones with
-    more wind
+  - the wind shows in how fast the clouds move: still when it is calm, a sway in
+    light air, and from Beaufort 2 they drift past, twice as fast from Beaufort 4
+    and three times from Beaufort 6
   - below, the temperature and the feels-like temperature, both in big digits.
     Each degree has its own colour, from violet at -10 °C through blue, green and
     yellow to red and pink at 35 °C. With `--curve`, half of the loop shows the

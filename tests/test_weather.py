@@ -138,19 +138,18 @@ def test_eight_frames_the_most_the_light_plays():
     assert len(weather.frames(make())) == weather.FRAMES == curtain.ANIMATION_SLOTS
 
 
-@pytest.mark.parametrize("table", [weather.GUSTS, weather.GUST_LENGTH])
-def test_wind_effects_never_shrink_with_more_wind(table):
-    assert len(table) == 13
-    assert table == sorted(table)
-
-
-def test_cloud_paths_go_from_still_through_sway_to_scrolling():
-    amplitudes = [max(path) for path in weather.CLOUD_PATHS]
-    assert len(amplitudes) == 13
-    assert amplitudes == sorted(amplitudes)
+def test_clouds_move_faster_with_more_wind():
+    distances = [path[-1] for path in weather.CLOUD_PATHS]
+    assert len(distances) == 13
+    assert distances == sorted(distances)
     assert weather.CLOUD_PATHS[0] == weather.STILL
-    assert weather.CLOUD_PATHS[5] == weather.SCROLL
-    assert weather.CLOUD_PATHS[12] == weather.FAST_SCROLL
+    assert weather.CLOUD_PATHS[1] == weather.SWAY
+    assert weather.CLOUD_PATHS[2] == weather.DRIFT
+    assert weather.CLOUD_PATHS[12] == weather.GALE
+
+
+def test_any_real_wind_makes_the_clouds_drift():
+    assert all(path[1] > 0 and path[-1] > path[1] for path in weather.CLOUD_PATHS[2:])
 
 
 @pytest.mark.parametrize("path", sorted(set(weather.CLOUD_PATHS)))
@@ -171,7 +170,7 @@ def test_the_cloud_follows_its_path(force):
         assert clouds[step] == shifted(clouds[0], path[step] - path[0])
 
 
-@pytest.mark.parametrize(("force", "last_step"), [(6, 3), (10, 5)])
+@pytest.mark.parametrize(("force", "last_step"), [(2, 3), (5, 5), (10, 8)])
 def test_scrolling_sky_comes_back_round(force, last_step):
     w = make(wind_speed=bft(force), cloud_cover=90, rain_hours=DRY, code=3)
     first, *_, last = weather.frames(w)
@@ -262,41 +261,6 @@ def test_rain_ahead_keeps_the_timeline_rows_for_the_rain(changes):
 def test_a_dry_day_gives_the_sun_the_timeline_rows():
     w = make(cloud_cover=0, code=0, rain_hours=DRY)
     assert pixels_of(weather.frames(w)[0], render.YELLOW, TIMELINE)
-
-
-# Gusts --------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("force", [0, 2, 5, 9])
-def test_gusts_show_wind_in_a_clear_sky(force):
-    w = make(wind_speed=bft(force), cloud_cover=0, rain_hours=DRY, code=0)
-    gusts = [pixels_of(frame, render.CYAN) for frame in weather.frames(w)]
-    assert len(gusts[0]) == weather.GUSTS[force] * weather.GUST_LENGTH[force]
-    assert all(x >= 10 for x, _ in gusts[0])  # beside the sun, not over it
-    if force:
-        assert all(gusts[step] != gusts[step + 1] for step in range(7))  # always moving
-
-
-def test_strong_gusts_loop_twice_without_a_jump():
-    w = make(wind_speed=bft(9), cloud_cover=60, rain_hours=DRY, code=3)
-    gusts = [pixels_of(frame, render.CYAN) for frame in weather.frames(w)]
-    for step in range(8):
-        assert shifted(gusts[step], 5) == gusts[(step + 1) % 8]
-
-
-def test_gusts_under_a_dry_cloud_but_not_over_the_rain():
-    dry = weather.frames(make(wind_speed=bft(5), cloud_cover=60, rain_hours=DRY, code=3))[0]
-    wet = weather.frames(make(wind_speed=bft(5), cloud_cover=60))[0]
-    assert pixels_of(dry, render.CYAN)
-    assert not pixels_of(wet, render.CYAN)
-    assert all(y > weather.CLOUD_BOTTOM for _, y in pixels_of(dry, render.CYAN))
-
-
-def test_gusts_stay_above_rain_that_is_still_to_come():
-    w = make(wind_speed=bft(5), cloud_cover=0, code=0, rain_hours=(0, 0, 0, 80))
-    gusts = pixels_of(weather.frames(w)[0], render.CYAN)
-    assert gusts
-    assert all(y <= weather.CLOUD_BOTTOM for _, y in gusts)
 
 
 # Sky ----------------------------------------------------------------------------------

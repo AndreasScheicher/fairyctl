@@ -12,10 +12,9 @@ When no rain is forecast, the sun, moon and stars use the timeline rows too. A s
 flag in the top-right corner can say which place it is.
 
 It is an eight-frame loop, and the last frame leads straight back into the first, so
-rain falls continuously. The wind shows in how things move, not where it comes from:
-a calm sky is still, a light wind sways the cloud, and from Beaufort 5 the whole sky
-scrolls. Without rain, gust lines streak across the empty sky, more and longer ones
-with more wind.
+rain falls continuously. The wind shows in how fast the clouds move, not where it
+comes from: still when it is calm, a sway in light air, and from Beaufort 2 they
+drift past, faster and faster as the wind picks up.
 """
 
 from __future__ import annotations
@@ -26,7 +25,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fairyctl import flags, render
-from fairyctl.render import BIG, BLUE, CYAN, SMALL, WHITE, YELLOW, Canvas
+from fairyctl.render import BIG, BLUE, SMALL, WHITE, YELLOW, Canvas
 from fairyctl.web import FetchError, fetch_json
 
 API_URL = "https://api.open-meteo.com/v1/forecast"
@@ -144,11 +143,10 @@ def temperature_colour(celsius: float) -> render.RGB:
 #
 # The light loops FRAMES pictures (eight is the most it plays). Everything moves so
 # that the last frame leads straight back into the first: drops come round every
-# DROP_PERIOD rows, and a scrolling sky moves round the WIDTH once or twice per loop.
+# DROP_PERIOD rows, and a scrolling sky moves round the WIDTH a whole number of times.
 
 FRAMES = 8
 WIDTH = 20
-FAST_WIND = 8  # from this Beaufort force, the sky and the gusts go round twice per loop
 SPEED = 75  # the light's animation speed, 0-100: how quickly it switches frames
 
 
@@ -157,17 +155,15 @@ def scroll(laps: int) -> tuple[int, ...]:
     return tuple(step * laps * WIDTH // FRAMES for step in range(FRAMES))
 
 
-# Cloud offset in each frame, per Beaufort force: still, a gentle sway, or (from
-# force 5) the whole sky scrolling right.
+# Cloud offset in each frame, per Beaufort force: still when calm, a sway in light
+# air, then drifting right once, twice or three times round per loop. Three laps
+# (7-8 pixels per frame) is about as fast as still reads as movement.
 STILL = (0,) * FRAMES
 SWAY = (0, 0, 1, 1, 1, 1, 0, 0)
-WIDE_SWAY = (0, 1, 2, 2, 2, 2, 1, 0)
-SCROLL = scroll(1)
-FAST_SCROLL = scroll(2)
-CLOUD_PATHS = [STILL, SWAY, SWAY, WIDE_SWAY, WIDE_SWAY] + [SCROLL] * 3 + [FAST_SCROLL] * 5
-
-GUSTS = [0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 5, 5]  # gust lines in an empty sky
-GUST_LENGTH = [0, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6]
+DRIFT = scroll(1)
+FAST_DRIFT = scroll(2)
+GALE = scroll(3)
+CLOUD_PATHS = [STILL, SWAY] + [DRIFT] * 2 + [FAST_DRIFT] * 2 + [GALE] * 7
 
 
 def force(weather: Weather) -> int:
@@ -212,7 +208,6 @@ def _frame(
         if cloud:
             x = cloud.x + cloud_path(weather)[step]
             draw_wrapped(canvas, x, cloud.top, cloud.rows, SKY_PALETTE)
-        draw_gusts(canvas, weather, step, gust_area(cloud, weather.rain_ahead))
     draw_precipitation(canvas, weather, step)
     if cloud and weather.code in THUNDER_CODES and step == 0:
         x = cloud.x + cloud_path(weather)[step] + cloud.underside[len(cloud.underside) // 2]
@@ -464,41 +459,3 @@ def draw_curve(canvas: Canvas, temperatures: tuple[float, ...]) -> None:
             y = NUMBERS_BOTTOM - round((degrees - low) / (high - low) * rows)
         for dx in range(HOUR_WIDTH):
             canvas.set(hour * HOUR_WIDTH + dx, y, temperature_colour(degrees))
-
-
-# Gusts --------------------------------------------------------------------------------
-
-# Where gust lines start, as (x, row in the area); a fixed list keeps them spread out.
-GUST_STARTS = [(1, 1), (5, 4), (0, 7), (4, 10), (2, 2), (6, 6), (3, 9), (7, 0)]
-
-
-@dataclass(frozen=True)
-class Area:
-    left: int
-    top: int
-    right: int
-    bottom: int
-
-
-def gust_area(cloud: Cloud | None, rain_ahead: bool) -> Area | None:
-    """Empty sky for gusts: beside a clear-sky sun or moon, or under a dry cloud."""
-    if cloud is None:
-        return Area(WIDTH // 2, SKY_TOP, WIDTH - 1, CLOUD_BOTTOM if rain_ahead else SKY_BOTTOM)
-    if rain_ahead:
-        return None  # the timeline is under the cloud; its movement shows the wind
-    return Area(0, CLOUD_BOTTOM + 2, WIDTH - 1, SKY_BOTTOM)
-
-
-def draw_gusts(canvas: Canvas, weather: Weather, step: int, area: Area | None) -> None:
-    """Short lines that race right, round their area once per loop, or twice in a
-    strong wind."""
-    if area is None or not GUSTS[force(weather)]:
-        return
-    width = area.right - area.left + 1
-    height = area.bottom - area.top + 1
-    laps = 2 if force(weather) >= FAST_WIND else 1
-    starts = [(x % width, y) for x, y in GUST_STARTS if y < height]
-    for x, y in starts[: GUSTS[force(weather)]]:
-        start = x + step * laps * width // FRAMES
-        for dx in range(GUST_LENGTH[force(weather)]):
-            canvas.set(area.left + (start + dx) % width, area.top + y, CYAN)
