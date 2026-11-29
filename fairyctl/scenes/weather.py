@@ -148,7 +148,7 @@ def temperature_colour(celsius: float) -> render.RGB:
 FRAMES = 8
 WIDTH = 20
 FAST_WIND = 8  # from this Beaufort force, the sky and the gusts go round twice per loop
-SPEED = 30  # the light's animation speed, 0-100: how quickly it switches frames
+SPEED = 75  # the light's animation speed, 0-100: how quickly it switches frames
 
 
 def scroll(laps: int) -> tuple[int, ...]:
