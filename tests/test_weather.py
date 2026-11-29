@@ -2,7 +2,7 @@
 
 import pytest
 
-from fairyctl import render
+from fairyctl import flags, render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import as_shown
 from fairyctl.scenes import weather
@@ -134,13 +134,14 @@ def test_eight_frames_the_most_the_light_plays():
     assert len(weather.frames(make())) == weather.FRAMES == curtain.ANIMATION_SLOTS
 
 
-@pytest.mark.parametrize("force", [1, 3, 6, 12])
-def test_clouds_drift_one_pixel_per_frame_and_come_round(force):
+@pytest.mark.parametrize("force", [1, 3, 4, 7, 12])
+def test_clouds_drift_with_the_wind_and_come_round(force):
     w = make(wind_speed=bft(force), cloud_cover=70, rain_hours=DRY, code=3)
     clouds = [pixels_of(frame, render.WHITE) for frame in weather.frames(w)]
+    dx = weather.DRIFT[force]
     for step in range(8):  # including from the last frame back to the first
-        moved = {(x + 1, y) for x, y in clouds[step] if x < 19}
-        assert moved == {(x, y) for x, y in clouds[(step + 1) % 8] if x > 0}
+        moved = {(x + dx, y) for x, y in clouds[step] if x + dx < 20}
+        assert moved == {(x, y) for x, y in clouds[(step + 1) % 8] if x >= dx}
 
 
 def test_calm_clouds_stand_still():
@@ -149,11 +150,18 @@ def test_calm_clouds_stand_still():
     assert all(other == first for other in others)
 
 
-def test_the_light_switches_frames_faster_in_more_wind():
-    speeds = [weather.animation_speed(make(wind_speed=bft(f))) for f in range(13)]
-    assert speeds == sorted(speeds)
-    assert speeds[0] == weather.CALM_SPEED
-    assert speeds[0] < speeds[4] < speeds[8] <= speeds[12] <= 100
+def test_more_wind_never_slows_the_clouds():
+    assert len(weather.DRIFT) == 13
+    assert sorted(weather.DRIFT) == weather.DRIFT
+    assert weather.DRIFT[0] == 0 < weather.DRIFT[1]
+
+
+@pytest.mark.parametrize("force", [0, 4, 9])
+def test_the_wind_does_not_change_how_fast_rain_and_snow_fall(force):
+    rain = make(wind_speed=bft(force), code=61)
+    snow = make(wind_speed=bft(force), code=73)
+    assert weather.animation_speed(rain) == weather.RAIN_SPEED
+    assert weather.animation_speed(snow) == weather.SNOW_SPEED
 
 
 # Rain timeline ------------------------------------------------------------------------
@@ -364,6 +372,21 @@ def test_the_flag_sits_in_the_top_right_corner_with_a_dark_edge(cover):
 def test_without_a_flag_the_sky_fills_the_corner():
     w = make(cloud_cover=90, code=3)
     assert lit(weather.frames(w)[0], CORNER) - lit(weather.frames(w, flag="at")[0], CORNER)
+
+
+@pytest.mark.parametrize("cover", [50, 95])
+def test_clouds_can_pass_in_front_of_the_flag(cover):
+    w = make(cloud_cover=cover, code=3, wind_speed=bft(3), rain_hours=DRY)
+    behind = weather.frames(w, flag="at", flag_behind=True)
+    plain = weather.frames(w)
+    austria = {"r": render.RED, "w": render.WHITE}
+    for frame, sky in zip(behind, plain, strict=True):
+        for y, row in enumerate(flags.flag("at")):
+            for dx, char in enumerate(row):
+                x = 15 + dx
+                expected = render.WHITE if sky[y][x] == render.WHITE else austria[char]
+                assert frame[y][x] == expected
+        assert frame[3][14:] == sky[3][14:]  # no dark edge
 
 
 def test_unknown_flags_are_refused():

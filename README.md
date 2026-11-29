@@ -80,11 +80,11 @@ to see the picture in your terminal instead, without a light.
     falls as single flakes. Lightning flashes during a storm. With no rain ahead,
     the sun or moon uses these rows too
   - it is an eight-frame loop (the most the light plays) that runs straight back into
-    its start. Everything moves one pixel per frame: rain falls, and the clouds, a
-    pattern that repeats every eight pixels, drift past
-  - the wind sets how fast: the clouds stand still when it is calm, and the light
-    switches frames faster as the wind picks up, from speed 55 to 100 at Beaufort 9.
-    `--speed` (0-100) overrides it
+    its start. Rain falls one row per frame, at animation speed 75; snow at 0, so it
+    drifts down slower. `--speed` (0-100) overrides it
+  - the wind shows in how fast the clouds drift, as a pattern that repeats every
+    eight pixels: still when it is calm, then one, two or three pixels per frame
+    from Beaufort 1, 4 and 7
   - below, the temperature and the feels-like temperature, both in big digits.
     Each degree has its own colour, from violet at -10 °C through blue, green and
     yellow to red and pink at 35 °C. With `--curve`, half of the loop shows the
@@ -92,6 +92,9 @@ to see the picture in your terminal instead, without a light.
     fits, under the matching rain columns
   - `--place NAME` shows the weather somewhere else from the config file, with a
     small flag in the top-right corner if the place has one
+  - `--scenario NAME` shows made-up weather instead, to try out snow, a
+    thunderstorm, fog, a gale and more (`fairyctl weather --help` lists them).
+    `--flag CODE` adds a flag, and `--flag-behind` lets the clouds pass in front of it
 - **tram**: the line badge and minutes to the next departure, plus the two after it.
   Data from [OVapi](https://v0.ovapi.nl), the Dutch open public transport feed.
   OVapi's HTTPS certificate doesn't match its host name, so fairyctl fetches it over
@@ -103,7 +106,7 @@ Both need a section in the config file:
 [weather]
 latitude = 52.37   # two decimals is plenty
 longitude = 4.90
-flag = "nl"        # optional: at, br, fr, it or nl, in fairyctl/flags.py
+flag = "nl"        # optional: at, br, fr, is, it or nl, in fairyctl/flags.py
 
 [weather.places.rome]   # any number of these, for `fairyctl weather --place rome`
 latitude = 41.90

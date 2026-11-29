@@ -17,6 +17,7 @@ FLAGS: dict[str, tuple[str, ...]] = {
     "at": ("rrrrr", "wwwww", "rrrrr"),
     "br": ("ggygg", "gybyg", "ggygg"),  # the yellow diamond with the blue globe
     "fr": ("bbwrr", "bbwrr", "bbwrr"),
+    "is": ("brbbb", "rrrrr", "brbbb"),  # the red Nordic cross; too small for its white edge
     "it": ("ggwrr", "ggwrr", "ggwrr"),
     "nl": ("rrrrr", "wwwww", "bbbbb"),
 }

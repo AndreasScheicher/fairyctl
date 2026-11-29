@@ -17,6 +17,7 @@ from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.scenes import tram, weather
+from fairyctl.scenes.weather_scenarios import SCENARIOS
 from fairyctl.web import FetchError
 
 ADDRESS_ENV = "FAIRYCTL_ADDRESS"
@@ -172,11 +173,17 @@ async def upload(args: argparse.Namespace, steps: list[tuple[bytes, float]], wha
 
 
 async def cmd_weather(args: argparse.Namespace) -> None:
-    place = config.weather_place(args.config, args.place)
-    now = await asyncio.to_thread(weather.fetch, place.latitude, place.longitude)
+    flag = args.flag
+    if args.scenario:
+        now = SCENARIOS[args.scenario]
+    else:
+        place = config.weather_place(args.config, args.place)
+        now = await asyncio.to_thread(weather.fetch, place.latitude, place.longitude)
+        flag = flag or place.flag
     if args.speed is None:
-        args.speed = weather.animation_speed(now)  # faster in more wind
-    await show(args, weather.frames(now, curve=args.curve, flag=place.flag))
+        args.speed = weather.animation_speed(now)  # slower for snow
+    frames = weather.frames(now, curve=args.curve, flag=flag, flag_behind=args.flag_behind)
+    await show(args, frames)
 
 
 async def cmd_tram(args: argparse.Namespace) -> None:
@@ -324,6 +331,18 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
                 help="a place from [weather.places.NAME] in the config (default: [weather])",
             )
             p.add_argument(
+                "--scenario",
+                choices=sorted(SCENARIOS),
+                metavar="NAME",
+                help="made-up weather to try the scene with: " + ", ".join(sorted(SCENARIOS)),
+            )
+            p.add_argument("--flag", metavar="CODE", help="show this flag, e.g. nl")
+            p.add_argument(
+                "--flag-behind",
+                action="store_true",
+                help="let the clouds pass in front of the flag",
+            )
+            p.add_argument(
                 "--curve",
                 action="store_true",
                 help="show a temperature curve in place of the numbers half of the time",
@@ -335,7 +354,7 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
                 type=percent,
                 default=None if name == "weather" else 0,
                 help="how fast the frames switch, percent, lower is slower (default: "
-                + ("faster in more wind)" if name == "weather" else "0)"),
+                + ("75, or 0 for snow)" if name == "weather" else "0)"),
             )
 
     p = add("demo", cmd_demo, "cycle through some colours")

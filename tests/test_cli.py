@@ -261,6 +261,23 @@ def test_weather_for_another_place_shows_its_flag(monkeypatch, capsys, scene_con
     assert str([green, green, white, red, red]) in capsys.readouterr().out
 
 
+def test_scenarios_need_no_config_or_network(monkeypatch, recording_light):
+    monkeypatch.setattr(cli.weather, "fetch", None)  # would fail if called
+    assert (
+        cli.main(["weather", "--scenario", "snow", "--flag", "is", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    )
+    snow = cli.SCENARIOS["snow"]
+    frames = cli.weather.frames(snow, flag="is")
+    expected = cli.curtain.frames_upload(frames, speed=cli.weather.SNOW_SPEED)
+    assert recording_light.sent == [p for p, _ in expected]
+
+
+def test_the_flag_can_go_behind_the_clouds(monkeypatch, capsys):
+    monkeypatch.setattr(cli.render, "preview", lambda grid: "x")
+    args = ["weather", "--scenario", "partly-cloudy", "--flag", "at", "--flag-behind", "-p"]
+    assert cli.main(args) == 0
+
+
 def test_missing_scene_config_is_reported(capsys):
     assert cli.main(["tram", "--preview"]) == 2
     assert "[tram]" in capsys.readouterr().err

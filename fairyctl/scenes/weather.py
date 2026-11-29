@@ -13,9 +13,9 @@ flag in the top-right corner can say which place it is.
 
 It is an eight-frame loop, and the last frame leads straight back into the first, so
 rain falls continuously. The clouds are a pattern that repeats every eight pixels,
-so they can drift one pixel per frame and still come round seamlessly. The wind
+so they come round seamlessly however many pixels they move per frame. The wind
 shows in how fast they drift, not where it comes from: they stand still when it is
-calm, and the light switches frames faster as the wind picks up (`animation_speed`).
+calm and drift one, two or three pixels per frame as the wind picks up.
 """
 
 from __future__ import annotations
@@ -142,15 +142,17 @@ def temperature_colour(celsius: float) -> render.RGB:
 
 # Movement -----------------------------------------------------------------------------
 #
-# The light loops FRAMES pictures (eight is the most it plays). Everything moves one
-# pixel per frame and comes round after FRAMES pixels, so the last frame leads straight
-# back into the first and nothing jumps. How fast that looks is up to the light's
-# animation speed, which follows the wind.
+# The light loops FRAMES pictures (eight is the most it plays). Everything comes round
+# after FRAMES frames, so the last frame leads straight back into the first and nothing
+# jumps: drops fall one row per frame, and the clouds repeat every FRAMES pixels.
 
 FRAMES = 8
 WIDTH = 20
-CALM_SPEED = 55  # the light's animation speed (0-100) when there is no wind
-SPEED_PER_FORCE = 5  # and how much faster it switches frames per Beaufort force
+RAIN_SPEED = 75  # the light's animation speed (0-100); 75 suits falling rain
+SNOW_SPEED = 0  # snow drifts down slower
+
+# Pixels per frame that the clouds drift, per Beaufort force.
+DRIFT = [0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3]
 
 
 def force(weather: Weather) -> int:
@@ -158,12 +160,14 @@ def force(weather: Weather) -> int:
 
 
 def animation_speed(weather: Weather) -> int:
-    return min(100, CALM_SPEED + SPEED_PER_FORCE * force(weather))
+    """How fast the light should switch frames. The wind doesn't change it, so rain
+    and snow always fall at the same pace."""
+    return SNOW_SPEED if weather.code in SNOW_CODES else RAIN_SPEED
 
 
 def drift(weather: Weather, step: int) -> int:
-    """How far the clouds have moved right in this frame: not at all when it is calm."""
-    return step if force(weather) else 0
+    """How far the clouds have moved right in this frame."""
+    return step * DRIFT[force(weather)]
 
 
 # Drawing -----------------------------------------------------------------------------
@@ -177,18 +181,28 @@ NUMBERS_BOTTOM = 19
 
 
 def frames(
-    weather: Weather, curve: bool = False, flag: str | None = None
+    weather: Weather,
+    curve: bool = False,
+    flag: str | None = None,
+    flag_behind: bool = False,
 ) -> tuple[list[list[render.RGB]], ...]:
     """The animation. With `curve`, the second half of the loop shows the temperature
-    curve instead of the numbers. `flag` is a country code from fairyctl.flags."""
+    curve instead of the numbers. `flag` is a country code from fairyctl.flags; with
+    `flag_behind`, clouds pass in front of it."""
     bitmap = flags.flag(flag) if flag else None
-    return tuple(_frame(weather, step, curve, bitmap) for step in range(FRAMES))
+    return tuple(_frame(weather, step, curve, bitmap, flag_behind) for step in range(FRAMES))
 
 
 def _frame(
-    weather: Weather, step: int, curve: bool, flag: tuple[str, ...] | None
+    weather: Weather,
+    step: int,
+    curve: bool,
+    flag: tuple[str, ...] | None,
+    flag_behind: bool,
 ) -> list[list[render.RGB]]:
     canvas = Canvas()
+    if flag and flag_behind:
+        canvas.bitmap(WIDTH - flags.WIDTH, SKY_TOP, flag, flags.PALETTE)
     sky_bottom = CLOUD_BOTTOM if weather.rain_ahead else SKY_BOTTOM
     cloud = None
     if weather.code in FOG_CODES:
@@ -201,7 +215,7 @@ def _frame(
     draw_precipitation(canvas, weather, step)
     if cloud and weather.code in THUNDER_CODES and step == 0:
         canvas.bitmap(WIDTH // 2 - 1, RAIN_TOP, BOLT, SKY_PALETTE)
-    if flag:
+    if flag and not flag_behind:
         draw_flag(canvas, flag)
     if curve and weather.temperature_hours and step >= FRAMES // 2:
         draw_curve(canvas, weather.temperature_hours)
