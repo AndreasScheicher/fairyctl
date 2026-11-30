@@ -119,18 +119,20 @@ class Scene:
     blink: tuple[tuple[int, int], ...] = ()  # pixels that light up in the last frame
 
 
-def _wave(amplitude: float, periods: int = 1) -> tuple[float, ...]:
-    return tuple(
-        amplitude * math.sin(2 * math.pi * periods * step / FRAMES) for step in range(FRAMES)
-    )
+def _wave(amplitude: float) -> tuple[float, ...]:
+    """One swing over the whole loop: right, back, left, back."""
+    return tuple(amplitude * math.sin(2 * math.pi * step / FRAMES) for step in range(FRAMES))
 
 
+# Every move takes all eight frames and no pixel moves more than one step per frame,
+# so the motion looks fluid. The light's speed setting makes it lively.
 SCENES: dict[str, Scene] = {
     "tree": Scene(TREE),
-    "sway": Scene(TREE, sway=_wave(2.5)),
-    "hop": Scene(TREE, speed=60, hop=(0, 1, 2, 3, 3, 2, 1, 0), sway=_wave(1, periods=2)),
-    "dance": Scene(TREE, speed=65, sway=_wave(3, periods=2), hop=(0, 2) * 4, party=1),
-    "rave": Scene(TREE, speed=80, wiggle=2, hop=(0, 1) * 4, party=2),
+    "sway": Scene(TREE, speed=65, sway=_wave(2)),
+    "hop": Scene(TREE, speed=70, hop=(0, 1, 2, 3, 3, 2, 1, 0), sway=_wave(1)),
+    # bobs up through the middle of each swing and dips into the lean
+    "dance": Scene(TREE, speed=75, sway=_wave(2), hop=(1, 1, 0, 1, 1, 1, 0, 1), party=1),
+    "rave": Scene(TREE, speed=85, wiggle=2, hop=(0, 1) * 4, party=2),
     "snowman": Scene(SNOWMAN, blink=((8, 6), (10, 6))),
 }
 
@@ -153,11 +155,9 @@ def frame(scene: Scene, step: int) -> curtain.Grid:
     for x, y in falling_snow(art, step):
         grid[y][x] = hue((x * 53 + y * 31) % 360) if scene.party == 2 else WHITE
 
-    top = art.ground - 1
     for index, (x, y, letter) in enumerate(sprite(art)):
-        lean = scene.sway[step] * (top - y) / top
-        wave = scene.wiggle * math.sin(2 * math.pi * (y - 2 * step) / FRAMES)
-        nx, ny = x + round(lean + wave), y - scene.hop[step]
+        dx, dy = shift(scene, y, step)
+        nx, ny = x + dx, y + dy
         if 0 <= nx < SIZE and 0 <= ny < SIZE:
             grid[ny][nx] = _colour(scene, letter, index, x, y, step)
 
@@ -165,6 +165,15 @@ def frame(scene: Scene, step: int) -> curtain.Grid:
         for x, y in scene.blink:
             grid[y][x] = WHITE
     return grid
+
+
+def shift(scene: Scene, y: int, step: int) -> tuple[int, int]:
+    """How far the sprite's row y is moved in this frame: the lean grows towards the
+    top, and the wiggle is a wave that runs down the sprite one row per frame."""
+    top = scene.art.ground - 1
+    lean = scene.sway[step] * (top - y) / top
+    wave = scene.wiggle * math.sin(2 * math.pi * (y - step) / FRAMES)
+    return round(lean + wave), -scene.hop[step]
 
 
 def _colour(scene: Scene, letter: str, index: int, x: int, y: int, step: int) -> RGB:

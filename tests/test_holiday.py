@@ -52,6 +52,16 @@ def test_snow_stays_off_the_row_above_the_ground():
         assert all(y < art.ground - 1 for _, y in holiday.falling_snow(art, step))
 
 
+@pytest.mark.parametrize("name", list(holiday.SCENES))
+def test_nothing_moves_more_than_a_pixel_per_frame(name):
+    scene = holiday.SCENES[name]
+    for y in range(scene.art.ground):
+        shifts = [holiday.shift(scene, y, step) for step in range(holiday.FRAMES)]
+        following = shifts[1:] + shifts[:1]  # the last frame runs back into the first
+        for (x1, y1), (x2, y2) in zip(shifts, following, strict=True):
+            assert abs(x2 - x1) <= 1 and abs(y2 - y1) <= 1, (y, shifts)
+
+
 def test_the_calm_tree_keeps_its_trunk_and_ground():
     grid = holiday.frame(holiday.SCENES["tree"], 0)
     assert grid[17][9:12] == [TRUNK] * 3
