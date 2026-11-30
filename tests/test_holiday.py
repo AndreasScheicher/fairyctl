@@ -46,6 +46,14 @@ def test_snow_falls_one_row_per_frame_and_loops():
     assert holiday.falling_snow(art, holiday.FRAMES) == first
 
 
+@pytest.mark.parametrize("step", range(holiday.FRAMES))
+def test_snowflakes_never_touch(step):
+    snow = holiday.falling_snow(holiday.TREE, step)
+    for x, y in snow:
+        neighbours = {(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)} - {(x, y)}
+        assert not neighbours & snow
+
+
 def test_snow_stays_off_the_row_above_the_ground():
     art = holiday.TREE
     for step in range(holiday.FRAMES):

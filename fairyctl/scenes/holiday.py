@@ -20,6 +20,8 @@ from fairyctl.render import OFF, RGB, WHITE, hue
 FRAMES = 8
 SIZE = 20
 SNOW_PERIOD = 8  # a flake every 8 rows in its column, falling one row per frame
+SNOW_COLUMNS = range(1, SIZE, 2)  # every other column
+SNOW_STAGGER = 3  # rows each snowy column is behind the one before
 
 # One letter per pixel. In the app the trunk is sent as byte FD, a brown that
 # fairyctl can't encode yet, so it shows as dark orange here.
@@ -214,13 +216,15 @@ def flakes(art: Art) -> set[tuple[int, int]]:
 
 
 def falling_snow(art: Art, step: int) -> set[tuple[int, int]]:
-    """Each flake falls a row per frame and comes back every SNOW_PERIOD rows, so the
-    loop is seamless. They stop a row above the ground so they don't look like bumps."""
+    """Evenly spread snow: a flake every SNOW_PERIOD rows in every other column, each
+    column SNOW_STAGGER rows behind the one before, so no two flakes touch. Each flake
+    falls a row per frame, so the loop is seamless. They stop a row above the ground
+    so they don't look like bumps in it."""
     return {
         (x, y)
-        for x, start in flakes(art)
+        for i, x in enumerate(SNOW_COLUMNS)
         for y in range(art.ground - 1)
-        if (y - start - step) % SNOW_PERIOD == 0
+        if (y - i * SNOW_STAGGER - step) % SNOW_PERIOD == 0
     }
 
 
