@@ -358,9 +358,9 @@ def test_ambient_preview_needs_no_light(capsys):
 
 
 def test_ambient_uses_the_scene_speed(recording_light):
-    assert cli.main(["ambient", "matrix", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
-    scene = cli.ambient.SCENES["matrix"]
-    frames = cli.ambient.frames("matrix")
+    assert cli.main(["ambient", "fire", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    scene = cli.ambient.SCENES["fire"]
+    frames = cli.ambient.frames("fire")
     steps = cli.curtain.frames_upload(frames, scene.brightness, scene.speed)
     assert recording_light.sent == [p for p, _ in steps]
 

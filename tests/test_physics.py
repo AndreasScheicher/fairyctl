@@ -7,7 +7,15 @@ from fairyctl.scenes import physics
 
 
 @pytest.mark.parametrize(
-    "draw", [physics.lorenz, physics.black_hole, physics.vortex, physics.ripples, physics.flames]
+    "draw",
+    [
+        physics.lorenz,
+        physics.black_hole,
+        physics.vortex,
+        physics.ripples,
+        physics.double_slit,
+        physics.flames,
+    ],
 )
 def test_eight_full_frames_that_loop(draw):
     frames = [draw(step) for step in range(physics.FRAMES + 1)]
@@ -81,3 +89,24 @@ def test_vortices_alternate_sides_and_spin():
     below = physics._vorticity(8, physics.CENTRE + 1.9, 0)
     above = physics._vorticity(12, physics.CENTRE - 2.4, 0)
     assert below < -0.5 and above > 0.5
+
+
+def test_double_slit_wall_is_open_only_at_the_slits():
+    grid = physics.double_slit(0)
+    wall = [grid[y][physics.BARRIER_X] for y in range(physics.SIZE)]
+    assert [y for y, rgb in enumerate(wall) if rgb == OFF] == list(physics.SLITS)
+
+
+def test_double_slit_screen_is_bright_in_the_middle_with_dark_fringes():
+    screen = [physics.double_slit(0)[y][physics.SCREEN_X] for y in range(physics.SIZE)]
+    middle = physics.SIZE // 2
+    assert screen[middle] == WHITE and screen[middle - 1] == WHITE
+    assert OFF in screen[:middle] and OFF in screen[middle:]
+    assert screen == screen[::-1]  # the slits are placed symmetrically
+
+
+def test_double_slit_waves_travel_right():
+    """Half a wavelength on, the crests sit where the troughs were."""
+    before = physics.double_slit(0)
+    after = physics.double_slit(physics.FRAMES // 2)
+    assert before[0][: physics.BARRIER_X] != after[0][: physics.BARRIER_X]

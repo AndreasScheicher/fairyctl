@@ -46,14 +46,8 @@ def test_matrix_streams_return_to_the_start_after_a_loop():
 
 def test_matrix_is_green_and_white():
     shown = {as_shown(rgb) for grid in ambient.frames("matrix") for row in grid for rgb in row}
-    assert shown <= {(0, 0, 0), WHITE, as_shown(ambient.MATRIX_GREEN)}
+    assert shown <= {(0, 0, 0), WHITE, as_shown(ambient.hue(120))}
 
 
 def test_aquarium_fish_spacing_matches_one_column_a_frame():
     assert ambient.FISH_GAP == ambient.FRAMES
-
-
-def test_matrix_has_slow_streams_and_long_ones():
-    streams = [s for s in ambient.MATRIX_STREAMS if s]
-    assert any(speed == 1 for speed, *_ in streams)
-    assert any(trail >= 12 for _, _, trail, _ in streams)

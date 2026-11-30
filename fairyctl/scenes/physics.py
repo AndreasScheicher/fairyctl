@@ -1,5 +1,5 @@
 """Physics as eight-frame loops: the Lorenz attractor, a black hole, a vortex street
-behind a cylinder and interfering ripples.
+behind a cylinder, interfering ripples and the double slit experiment.
 
 Each picks something in the physics that really repeats, so the loop is seamless:
 the attractor's symmetry, an orbit, the shedding of vortices, a wave's period.
@@ -197,7 +197,45 @@ def ripples(step: int) -> curtain.Grid:
             if amplitude < QUIET:
                 continue
             wave = math.sin(math.pi * (near + far) / WAVELENGTH - phase)
-            grid[y][x] = WHITE if wave > 0.6 else hue(190) if wave > -0.2 else hue(235)
+            grid[y][x] = _water(wave)
+    return grid
+
+
+def _water(wave: float) -> RGB:
+    """A wave's height from -1 to 1 as colour: white crests, cyan, blue troughs."""
+    return WHITE if wave > 0.6 else hue(190) if wave > -0.2 else hue(235)
+
+
+# Double slit -----------------------------------------------------------------------
+
+BARRIER_X = 5
+SLITS = (6, 13)  # rows of the two openings in the barrier
+SCREEN_X = SIZE - 1
+SLIT_WAVELENGTH = 4.0  # half a pixel a frame
+
+
+def double_slit(step: int) -> curtain.Grid:
+    """Young's double slit: straight waves come from the left and hit a wall with
+    two slits. Each slit sends out rings that interfere, leaving dark lines where
+    they cancel. The screen on the right shows the bright and dark fringes."""
+    grid = _blank()
+    phase = 2 * math.pi * _turn(step)
+    k = 2 * math.pi / SLIT_WAVELENGTH
+    for y in range(SIZE):
+        for x in range(BARRIER_X):
+            grid[y][x] = _water(math.sin(k * x - phase))
+        grid[y][BARRIER_X] = OFF if y in SLITS else hue(30)
+        for x in range(BARRIER_X + 1, SIZE):
+            near, far = (math.hypot(x - BARRIER_X, y - slit) for slit in SLITS)
+            # Both slits are lit by the same wave, so they send out rings in step.
+            # Their sum is a standing factor times a wave running at the average distance.
+            standing = math.cos(k * (near - far) / 2)
+            if x == SCREEN_X:
+                brightness = standing**2  # what the screen collects over time
+                grid[y][x] = WHITE if brightness > 0.7 else hue(50) if brightness > 0.3 else OFF
+            elif abs(2 * standing) >= QUIET:
+                running = math.sin(k * (BARRIER_X + (near + far) / 2) - phase)
+                grid[y][x] = _water(running if standing > 0 else -running)
     return grid
 
 
