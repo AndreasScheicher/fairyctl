@@ -350,3 +350,15 @@ def test_holiday_uses_the_scene_speed(recording_light):
     scene = cli.holiday.SCENES["dance"]
     steps = cli.curtain.frames_upload(cli.holiday.frames(scene), speed=scene.speed)
     assert recording_light.sent == [p for p, _ in steps]
+
+
+def test_advent_preview_needs_no_light(capsys):
+    assert cli.main(["advent", "calendar", "--date", "2026-12-24", "--preview"]) == 0
+    assert capsys.readouterr().out.count("┘") == cli.advent.FRAMES
+
+
+def test_advent_uses_the_scene_speed_and_date(recording_light):
+    assert cli.main(["advent", "-d", "2026-12-06", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    frames = cli.advent.wreath(cli.date(2026, 12, 6))
+    steps = cli.curtain.frames_upload(frames, speed=cli.advent.WREATH_SPEED)
+    assert recording_light.sent == [p for p, _ in steps]

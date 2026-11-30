@@ -8,7 +8,7 @@ import io
 import os
 import sys
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
@@ -16,7 +16,7 @@ from fairyctl import config, cycle, display, patterns, protocol, render
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.scenes import holiday, tram, weather
+from fairyctl.scenes import advent, holiday, tram, weather
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 from fairyctl.web import FetchError
 
@@ -189,6 +189,13 @@ async def cmd_holiday(args: argparse.Namespace) -> None:
     if args.speed is None:
         args.speed = scene.speed
     await show(args, holiday.frames(scene))
+
+
+async def cmd_advent(args: argparse.Namespace) -> None:
+    draw, speed = advent.SCENES[args.scene]
+    if args.speed is None:
+        args.speed = speed
+    await show(args, draw(args.date or date.today()))
 
 
 async def cmd_cycle(args: argparse.Namespace) -> None:
@@ -396,6 +403,25 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
                 help="how fast the frames switch, percent, lower is slower (default: "
                 + (f"{weather.SPEED})" if name == "weather" else "0)"),
             )
+
+    p = add("advent", cmd_advent, "an Advent wreath or calendar for today on a 20x20 curtain")
+    p.add_argument(
+        "scene",
+        nargs="?",
+        default="wreath",
+        choices=list(advent.SCENES),
+        help="wreath: a candle more each Advent Sunday; calendar: today's door (default: wreath)",
+    )
+    p.add_argument(
+        "-d", "--date", type=date.fromisoformat, help="pretend it is this day, YYYY-MM-DD"
+    )
+    p.add_argument("-p", "--preview", action="store_true", help="draw it in the terminal instead")
+    p.add_argument(
+        "-s",
+        "--speed",
+        type=percent,
+        help="how fast the frames switch, percent (default: per scene)",
+    )
 
     p = add("holiday", cmd_holiday, "an animated Christmas tree or snowman on a 20x20 curtain")
     p.add_argument(

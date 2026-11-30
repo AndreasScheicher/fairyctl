@@ -51,6 +51,7 @@ Then:
 | `fairyctl dashboard`             | The light alternates between weather and tram   |
 | `fairyctl cycle`                 | Weather for each place in turn, until stopped   |
 | `fairyctl holiday dance`         | An animated Christmas tree or snowman           |
+| `fairyctl advent calendar`       | Advent wreath or calendar for today             |
 | `fairyctl on` / `off`            | Power on or off                                 |
 | `fairyctl color 240 -s 80 -b 50` | Hue 0–359, saturation and brightness in percent |
 | `fairyctl rgb 255 120 0`         | Colour from RGB, optional `-b` brightness       |
@@ -117,6 +118,10 @@ to see the picture in your terminal instead, without a light.
   ```powershell
   Start-Process fairyctl -ArgumentList cycle -WindowStyle Hidden -RedirectStandardOutput $HOME\fairyctl-cycle.log
   ```
+- **advent**: an Advent wreath that lights one more candle each Advent Sunday,
+  with flickering flames, or an Advent calendar that opens today's door to a small
+  surprise, with a light for each door opened so far. `--date 2026-12-24` previews
+  any day. They need no config.
 - **holiday**: a Christmas tree and a snowman, drawn in the Hello Fairy app and
   animated here, with snow falling behind them. The tree scenes get wilder in turn:
   `tree` (twinkling lights), `sway`, `hop`, `dance` and `rave`. `snowman` blinks.
@@ -181,7 +186,7 @@ fairyctl/
   display.py               show pictures and animations on a connected curtain
   render.py                draw text and pixel art on 20x20 pictures, terminal preview
   flags.py                 5x3 country flags
-  scenes/                  weather and tram from live data, holiday animations
+  scenes/                  weather and tram from live data, holiday and advent
   web.py                   fetch JSON from web APIs
   cycle.py                 the outer loop: places in turn, fresh weather each time
   patterns.py              test pictures and animations for 20x20 curtains

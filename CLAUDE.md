@@ -42,6 +42,8 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/holiday.py`: the owner's tree and snowman from the app (pictures as
   letter grids), with scenes from calm to rave. The app sends the trunk as `FD`, which
   fairyctl can't encode yet.
+- `fairyctl/scenes/advent.py`: an Advent wreath (a candle more each Advent Sunday)
+  and calendar (today's door opens), both following the date.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
   Update it when hardware testing confirms or disproves something.
