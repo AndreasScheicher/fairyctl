@@ -50,6 +50,7 @@ Then:
 | `fairyctl tram`                  | Minutes to the next departures at your stop     |
 | `fairyctl dashboard`             | The light alternates between weather and tram   |
 | `fairyctl cycle`                 | Weather for each place in turn, until stopped   |
+| `fairyctl holiday dance`         | An animated Christmas tree or snowman           |
 | `fairyctl on` / `off`            | Power on or off                                 |
 | `fairyctl color 240 -s 80 -b 50` | Hue 0–359, saturation and brightness in percent |
 | `fairyctl rgb 255 120 0`         | Colour from RGB, optional `-b` brightness       |
@@ -116,6 +117,10 @@ to see the picture in your terminal instead, without a light.
   ```powershell
   Start-Process fairyctl -ArgumentList cycle -WindowStyle Hidden -RedirectStandardOutput $HOME\fairyctl-cycle.log
   ```
+- **holiday**: a Christmas tree and a snowman, drawn in the Hello Fairy app and
+  animated here, with snow falling behind them. The tree scenes get wilder in turn:
+  `tree` (twinkling lights), `sway`, `hop`, `dance` and `rave`. `snowman` blinks.
+  Each has its own speed; `--speed` overrides it
 - **tram**: the line badge and minutes to the next departure, plus the two after it.
   Data from [OVapi](https://v0.ovapi.nl), the Dutch open public transport feed.
   OVapi's HTTPS certificate doesn't match its host name, so fairyctl fetches it over
@@ -176,7 +181,7 @@ fairyctl/
   display.py               show pictures and animations on a connected curtain
   render.py                draw text and pixel art on 20x20 pictures, terminal preview
   flags.py                 5x3 country flags
-  scenes/                  weather and tram pictures from live data
+  scenes/                  weather and tram from live data, holiday animations
   web.py                   fetch JSON from web APIs
   cycle.py                 the outer loop: places in turn, fresh weather each time
   patterns.py              test pictures and animations for 20x20 curtains

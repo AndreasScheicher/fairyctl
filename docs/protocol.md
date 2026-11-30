@@ -188,9 +188,15 @@ Each LED takes a single byte:
 | 0–180   | hue in steps of 2° (0 = red, 60 = green) |
 | `FE`    | off                                      |
 | `FF`    | white                                    |
+| `FD`    | ❓ probably brown, see below              |
 
 There's no per-pixel brightness or saturation. `fairyctl` turns very dark
 colours off and very pale ones white.
+
+❓ The official Android app sent `FD` for the trunk of a
+Christmas tree drawn in its editor, so it is likely a brown or another fixed colour
+like `FE` and `FF`. Found in the app's own log, which prints every packet it writes;
+not yet tried from fairyctl.
 
 Each strand hangs top to bottom, and the light numbers the LEDs strand by strand.
 Seen from the front with (0, 0) at the top left, pixel (x, y) has index `x × 20 + y`.

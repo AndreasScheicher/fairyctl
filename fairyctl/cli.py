@@ -16,7 +16,7 @@ from fairyctl import config, cycle, display, patterns, protocol, render
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.scenes import tram, weather
+from fairyctl.scenes import holiday, tram, weather
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 from fairyctl.web import FetchError
 
@@ -182,6 +182,13 @@ async def cmd_weather(args: argparse.Namespace) -> None:
         flag = flag or place.flag
     frames = weather.frames(now, flag=flag, flag_behind=args.flag_behind)
     await show(args, frames)
+
+
+async def cmd_holiday(args: argparse.Namespace) -> None:
+    scene = holiday.SCENES[args.scene]
+    if args.speed is None:
+        args.speed = scene.speed
+    await show(args, holiday.frames(scene))
 
 
 async def cmd_cycle(args: argparse.Namespace) -> None:
@@ -389,6 +396,22 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
                 help="how fast the frames switch, percent, lower is slower (default: "
                 + (f"{weather.SPEED})" if name == "weather" else "0)"),
             )
+
+    p = add("holiday", cmd_holiday, "an animated Christmas tree or snowman on a 20x20 curtain")
+    p.add_argument(
+        "scene",
+        nargs="?",
+        default="tree",
+        choices=list(holiday.SCENES),
+        help="tree, then ever wilder: sway, hop, dance, rave; or snowman (default: tree)",
+    )
+    p.add_argument("-p", "--preview", action="store_true", help="draw it in the terminal instead")
+    p.add_argument(
+        "-s",
+        "--speed",
+        type=percent,
+        help="how fast the frames switch, percent (default: per scene)",
+    )
 
     p = add("cycle", cmd_cycle, "show the weather for each place in turn, until stopped")
     p.add_argument(

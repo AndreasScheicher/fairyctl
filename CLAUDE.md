@@ -39,6 +39,9 @@ good docs, and avoid over-engineering.
 - `fairyctl/flags.py`: 5x3 country flags for the weather's top-right corner.
 - `fairyctl/scenes/`: `weather` (Open-Meteo) and `tram` (OVapi, plain HTTP because its
   certificate is broken). Each has pure `parse` + drawing functions and a small `fetch`.
+- `fairyctl/scenes/holiday.py`: the owner's tree and snowman from the app (pictures as
+  letter grids), with scenes from calm to rave. The app sends the trunk as `FD`, which
+  fairyctl can't encode yet.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
   Update it when hardware testing confirms or disproves something.

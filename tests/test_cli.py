@@ -338,3 +338,15 @@ def test_frames_only_works_with_count(capsys):
     with pytest.raises(SystemExit):
         cli.main(["animation", "heartbeat", "-n", "5", "-a", "AA:BB:CC:DD:EE:FF"])
     assert "--frames only works" in capsys.readouterr().err
+
+
+def test_holiday_preview_needs_no_light(capsys):
+    assert cli.main(["holiday", "rave", "--preview"]) == 0
+    assert capsys.readouterr().out.count("┘") == cli.holiday.FRAMES
+
+
+def test_holiday_uses_the_scene_speed(recording_light):
+    assert cli.main(["holiday", "dance", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    scene = cli.holiday.SCENES["dance"]
+    steps = cli.curtain.frames_upload(cli.holiday.frames(scene), speed=scene.speed)
+    assert recording_light.sent == [p for p, _ in steps]
