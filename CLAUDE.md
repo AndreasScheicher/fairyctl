@@ -45,7 +45,10 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/advent.py`: an Advent wreath (a candle more each Advent Sunday)
   and calendar (today's door opens), both following the date.
 - `fairyctl/scenes/ambient.py`: data-free loops (fire, matrix, plasma, tunnel, spiral,
-  aurora, aquarium, life). Motion repeats every 8 frames so each loops seamlessly.
+  aurora, aquarium, life) and the `SCENES` registry with each one's speed and brightness.
+  Motion repeats every 8 frames so each loops seamlessly.
+- `fairyctl/scenes/physics.py`: Lorenz attractor, black hole, vortex street, ripples and
+  the flames heat simulation, each looping on a real symmetry or period.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
   Update it when hardware testing confirms or disproves something.

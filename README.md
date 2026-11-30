@@ -51,7 +51,7 @@ Then:
 | `fairyctl dashboard`             | The light alternates between weather and tram   |
 | `fairyctl cycle`                 | Weather for each place in turn, until stopped   |
 | `fairyctl holiday dance`         | An animated Christmas tree or snowman           |
-| `fairyctl ambient matrix`        | Fire, digital rain, plasma and other loops      |
+| `fairyctl ambient matrix`        | Digital rain, fire, Lorenz and other loops      |
 | `fairyctl advent calendar`       | Advent wreath or calendar for today             |
 | `fairyctl on` / `off`            | Power on or off                                 |
 | `fairyctl color 240 -s 80 -b 50` | Hue 0–359, saturation and brightness in percent |
@@ -119,9 +119,15 @@ to see the picture in your terminal instead, without a light.
   ```powershell
   Start-Process fairyctl -ArgumentList cycle -WindowStyle Hidden -RedirectStandardOutput $HOME\fairyctl-cycle.log
   ```
-- **ambient**: loops that need no data or config: `fire`, `matrix` (green digital
-  rain), `plasma`, `tunnel`, `spiral`, `aurora`, `aquarium` and `life` (Conway's
-  Game of Life, seeded with oscillators that repeat every 8 generations).
+- **ambient**: loops that need no data or config: `fire`, `flames` (a heat
+  simulation: each pixel takes the heat from below, drifts sideways and cools at
+  random), `matrix` (green digital rain at three speeds, dimmed), `plasma`,
+  `tunnel`, `spiral`, `aurora`, `aquarium` and `life` (Conway's Game of Life,
+  seeded with oscillators that repeat every 8 generations). And some physics:
+  `lorenz` (the Lorenz attractor turning, coloured by depth), `blackhole` (the
+  glowing ring of a black hole's shadow with an orbiting hot spot), `vortex` (a
+  von Kármán vortex street behind a cylinder) and `ripples` (two-source
+  interference). Each has its own speed and brightness; `-s` and `-b` override them.
 - **advent**: an Advent wreath that lights one more candle each Advent Sunday,
   with flickering flames, or an Advent calendar that opens today's door to a small
   surprise, with a light for each door opened so far. `--date 2026-12-24` previews

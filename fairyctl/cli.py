@@ -192,9 +192,11 @@ async def cmd_holiday(args: argparse.Namespace) -> None:
 
 
 async def cmd_ambient(args: argparse.Namespace) -> None:
-    _, speed = ambient.SCENES[args.scene]
+    scene = ambient.SCENES[args.scene]
     if args.speed is None:
-        args.speed = speed
+        args.speed = scene.speed
+    if args.brightness is None:
+        args.brightness = scene.brightness
     await show(args, ambient.frames(args.scene))
 
 
@@ -268,7 +270,8 @@ async def show(args: argparse.Namespace, frames: Sequence[curtain.Grid]) -> None
         if len(frames) == 1:
             await display.show_picture(light, frames[0])
         else:
-            await display.play_frames(light, frames, speed=args.speed)
+            brightness = getattr(args, "brightness", None) or 100
+            await display.play_frames(light, frames, brightness, args.speed)
         await asyncio.sleep(REPLY_WAIT)
 
 
@@ -414,6 +417,9 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
     p = add("ambient", cmd_ambient, "an ambient, generative loop on a 20x20 curtain")
     p.add_argument("scene", choices=list(ambient.SCENES), help="which loop to play")
     p.add_argument("-p", "--preview", action="store_true", help="draw it in the terminal instead")
+    p.add_argument(
+        "-b", "--brightness", type=percent, help="percent (default: per scene, mostly 100)"
+    )
     p.add_argument(
         "-s",
         "--speed",

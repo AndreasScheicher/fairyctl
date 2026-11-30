@@ -11,10 +11,12 @@ from __future__ import annotations
 import math
 import random
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE, hue
+from fairyctl.scenes import physics
 
 FRAMES = 8
 SIZE = 20
@@ -66,19 +68,25 @@ def fire(step: int) -> curtain.Grid:
 # Matrix ----------------------------------------------------------------------------
 
 
+MATRIX_GREEN = hue(135)  # a deeper, slightly blue green; the scene also runs dimmer
+# Rows a frame, and the trail lengths for that speed. A stream repeats every 8 times
+# its speed in rows, so after 8 frames it is back where it began. That is also why
+# nothing can fall slower than a row a frame: it would repeat every 4 rows.
+MATRIX_SPEEDS = {1: (3, 6), 2: (7, 14), 3: (9, 20)}
+
+
 def _matrix_streams() -> list[tuple[int, int, int, int] | None]:
     """For each column, (speed, period, trail, phase), or None for an empty column.
-    A column repeats every `period` rows and moves `speed` rows a frame, and period is
-    8 times the speed, so after 8 frames every stream is back where it began."""
-    rng = random.Random(1999)
+    The fast streams get the long trails: they build up a line most of the way down."""
+    rng = random.Random(12)  # picked for a good mix: few gaps, slow streams spread out
     streams: list[tuple[int, int, int, int] | None] = []
     for _ in range(SIZE):
-        if rng.random() < 0.2:
+        if rng.random() < 0.1:
             streams.append(None)
             continue
-        speed = rng.choice((1, 1, 2))
+        speed = rng.choice((1, 2, 2, 3, 3))
         period = FRAMES * speed
-        trail = rng.randint(3, 4) if speed == 1 else rng.randint(4, 8)
+        trail = rng.randint(*MATRIX_SPEEDS[speed])
         streams.append((speed, period, trail, rng.randrange(period)))
     return streams
 
@@ -87,8 +95,8 @@ MATRIX_STREAMS = _matrix_streams()
 
 
 def matrix(step: int) -> curtain.Grid:
-    """Green code raining down: a white head on each stream, a green trail behind it,
-    and trail glyphs that blink as they change."""
+    """Green code raining down at three speeds: a white head on each stream, a green
+    trail behind it, and trail glyphs that blink as they change."""
     canvas = render.Canvas()
     for x, stream in enumerate(MATRIX_STREAMS):
         if stream is None:
@@ -101,7 +109,7 @@ def matrix(step: int) -> curtain.Grid:
             elif behind > period - trail:  # the rows just above the head
                 if _noise(x, y, step % FRAMES) < 0.15:
                     continue
-                canvas.set(x, y, hue(120))
+                canvas.set(x, y, MATRIX_GREEN)
     return canvas.grid()
 
 
@@ -280,19 +288,33 @@ def life(step: int) -> curtain.Grid:
 
 # Scenes ----------------------------------------------------------------------------
 
-# Each scene: how to draw a frame, and the light's speed for it (percent).
-SCENES: dict[str, tuple[Callable[[int], curtain.Grid], int]] = {
-    "fire": (fire, 70),
-    "matrix": (matrix, 70),
-    "plasma": (plasma, 40),
-    "tunnel": (tunnel, 60),
-    "spiral": (spiral, 60),
-    "aurora": (aurora, 35),
-    "aquarium": (aquarium, 45),
-    "life": (life, 40),
+
+@dataclass(frozen=True)
+class Scene:
+    """How to draw a frame, and the light's settings for it (percent)."""
+
+    draw: Callable[[int], curtain.Grid]
+    speed: int
+    brightness: int = 100
+
+
+SCENES: dict[str, Scene] = {
+    "fire": Scene(fire, 70),
+    "flames": Scene(physics.flames, 80),
+    "matrix": Scene(matrix, 100, brightness=45),
+    "plasma": Scene(plasma, 40),
+    "tunnel": Scene(tunnel, 60),
+    "spiral": Scene(spiral, 60),
+    "aurora": Scene(aurora, 35),
+    "aquarium": Scene(aquarium, 45),
+    "life": Scene(life, 40),
+    "lorenz": Scene(physics.lorenz, 50),
+    "blackhole": Scene(physics.black_hole, 40),
+    "vortex": Scene(physics.vortex, 60),
+    "ripples": Scene(physics.ripples, 55),
 }
 
 
 def frames(name: str) -> list[curtain.Grid]:
-    draw, _ = SCENES[name]
+    draw = SCENES[name].draw
     return [draw(step) for step in range(FRAMES)]

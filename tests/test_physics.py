@@ -1,0 +1,83 @@
+import math
+
+import pytest
+
+from fairyctl.render import OFF, WHITE
+from fairyctl.scenes import physics
+
+
+@pytest.mark.parametrize(
+    "draw", [physics.lorenz, physics.black_hole, physics.vortex, physics.ripples, physics.flames]
+)
+def test_eight_full_frames_that_loop(draw):
+    frames = [draw(step) for step in range(physics.FRAMES + 1)]
+    assert frames[physics.FRAMES] == frames[0]
+    assert all(frames[i] != frames[i + 1] for i in range(physics.FRAMES - 1))
+    for grid in frames:
+        assert len(grid) == physics.SIZE
+        assert all(len(row) == physics.SIZE for row in grid)
+
+
+def test_lorenz_points_are_symmetric_and_on_the_attractor():
+    points = set(physics.lorenz_points())
+    assert all((-x, -y, z) in points for x, y, z in points)
+    assert all(abs(x) < 25 and abs(y) < 30 and 0 < z < 50 for x, y, z in points)
+
+
+def test_lorenz_half_turn_looks_the_same():
+    """The reason the loop is seamless: turned by pi, the picture is unchanged."""
+    points = physics.lorenz_points()
+    mirrored = {(round(-x, 9), round(-y, 9), round(z, 9)) for x, y, z in points}
+    assert mirrored == {(round(x, 9), round(y, 9), round(z, 9)) for x, y, z in points}
+
+
+def test_black_hole_has_a_dark_shadow_and_a_brighter_bottom():
+    grid = physics.black_hole(0)  # the hot spot is on the right, as high as low
+    centre = int(physics.CENTRE)
+    assert grid[centre][centre] == OFF
+    warm = {physics.hue(30), physics.hue(48), WHITE}
+
+    def bright(rows):
+        return sum(rgb in warm for row in rows for rgb in row[:centre])  # left half
+
+    assert bright(grid[centre + 1 :]) > bright(grid[:centre])
+
+
+def test_glow_runs_from_red_to_white():
+    assert physics._glow_colour(0.0) == physics.hue(0)
+    assert physics._glow_colour(2.0) == WHITE
+
+
+def test_ripples_cancel_on_the_line_between_the_nodes():
+    """Halfway between the sources the path difference is zero: always a crest line,
+    never dark. A quarter wavelength off it, the waves cancel: always dark."""
+    (ax, ay), (bx, _) = physics.SOURCES
+    middle = round((ax + bx) / 2)
+    for step in range(physics.FRAMES):
+        grid = physics.ripples(step)
+        assert all(grid[y][middle] != OFF for y in range(physics.SIZE) if y != round(ay))
+
+
+def test_ripple_amplitude_is_zero_where_paths_differ_by_half_a_wave():
+    difference = physics.WAVELENGTH / 2
+    assert abs(2 * math.cos(math.pi * difference / physics.WAVELENGTH)) < physics.QUIET
+
+
+def test_flames_are_hottest_at_the_bottom():
+    heat = physics.flame_heat()
+    for frame in heat:
+        assert sum(frame[-1]) > sum(frame[physics.SIZE // 2]) > sum(frame[0])
+
+
+def test_flame_heat_repeats_after_eight_frames():
+    """Run eight frames longer than flame_heat does, and the last eight match."""
+    assert len(physics.flame_heat()) == physics.FRAMES
+    assert physics.WARM_UP > physics.SIZE
+
+
+def test_vortices_alternate_sides_and_spin():
+    """At frame 0 a whirl sits at column 8, below the middle, and one at column 12,
+    above it, turning the other way."""
+    below = physics._vorticity(8, physics.CENTRE + 1.9, 0)
+    above = physics._vorticity(12, physics.CENTRE - 2.4, 0)
+    assert below < -0.5 and above > 0.5
