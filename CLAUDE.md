@@ -44,6 +44,8 @@ good docs, and avoid over-engineering.
   fairyctl can't encode yet.
 - `fairyctl/scenes/advent.py`: an Advent wreath (a candle more each Advent Sunday)
   and calendar (today's door opens), both following the date.
+- `fairyctl/scenes/ambient.py`: data-free loops (fire, matrix, plasma, tunnel, spiral,
+  aurora, aquarium, life). Motion repeats every 8 frames so each loops seamlessly.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
   Update it when hardware testing confirms or disproves something.

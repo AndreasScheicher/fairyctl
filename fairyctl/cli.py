@@ -16,7 +16,7 @@ from fairyctl import config, cycle, display, patterns, protocol, render
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.scenes import advent, holiday, tram, weather
+from fairyctl.scenes import advent, ambient, holiday, tram, weather
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 from fairyctl.web import FetchError
 
@@ -189,6 +189,13 @@ async def cmd_holiday(args: argparse.Namespace) -> None:
     if args.speed is None:
         args.speed = scene.speed
     await show(args, holiday.frames(scene))
+
+
+async def cmd_ambient(args: argparse.Namespace) -> None:
+    _, speed = ambient.SCENES[args.scene]
+    if args.speed is None:
+        args.speed = speed
+    await show(args, ambient.frames(args.scene))
 
 
 async def cmd_advent(args: argparse.Namespace) -> None:
@@ -403,6 +410,16 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
                 help="how fast the frames switch, percent, lower is slower (default: "
                 + (f"{weather.SPEED})" if name == "weather" else "0)"),
             )
+
+    p = add("ambient", cmd_ambient, "an ambient, generative loop on a 20x20 curtain")
+    p.add_argument("scene", choices=list(ambient.SCENES), help="which loop to play")
+    p.add_argument("-p", "--preview", action="store_true", help="draw it in the terminal instead")
+    p.add_argument(
+        "-s",
+        "--speed",
+        type=percent,
+        help="how fast the frames switch, percent (default: per scene)",
+    )
 
     p = add("advent", cmd_advent, "an Advent wreath or calendar for today on a 20x20 curtain")
     p.add_argument(
