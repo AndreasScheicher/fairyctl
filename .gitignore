@@ -8,3 +8,6 @@ dist/
 .pytest_cache/
 .ruff_cache/
 .env
+
+# local captures and other personal data
+data/
