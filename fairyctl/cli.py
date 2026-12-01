@@ -7,17 +7,20 @@ import asyncio
 import io
 import itertools
 import os
+import random
 import sys
-from collections.abc import Iterable, Iterator, Sequence
+import time
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import date, datetime
 from pathlib import Path
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
-from fairyctl import catalog, config, cycle, display, drawing, patterns, protocol, render
+from fairyctl import catalog, config, cycle, display, drawing, games, patterns, protocol, render
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
+from fairyctl.games import engine, keyboard
 from fairyctl.scenes import advent, ambient, holiday, live, tram, weather
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 from fairyctl.web import FetchError
@@ -288,6 +291,56 @@ async def preview_stream(frames: Iterable[curtain.Grid], fps: float) -> None:
         print(up + picture, flush=True)
         up = f"\x1b[{picture.count(chr(10)) + 1}F"  # back to the first line
         await asyncio.sleep(1 / fps)
+
+
+async def cmd_play(args: argparse.Namespace) -> None:
+    """Play a game with the keyboard, streamed to the light or in the terminal."""
+    if args.game is None:
+        list_games()
+        return
+    info = games.GAMES[args.game]
+    brightness = 100 if args.brightness is None else args.brightness
+    print(f"{args.game}: {info.controls} q quits.", flush=True)
+    try:
+        with keyboard.terminal() as typed:
+            on_over = None if args.preview else print_score
+            frames = game_frames(info, typed, on_over=on_over)
+            if args.preview:
+                await preview_stream(frames, info.fps)
+                return
+            light = Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR)
+            async with light:
+                await display.stream(light, frames, info.fps, brightness)
+    except keyboard.Quit:
+        pass
+
+
+def list_games() -> None:
+    print("Games (`fairyctl play <name>`, or the web app's Games section):")
+    for name, info in games.GAMES.items():
+        print(f"  {name:8} {info.about}")
+
+
+def print_score(play: engine.Play) -> None:
+    print(f"Game over: {play.score} (best {play.best}). Any key plays again.", flush=True)
+
+
+def game_frames(
+    info: engine.GameInfo,
+    typed: Callable[[], list[str]],
+    rng: random.Random | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    on_over: Callable[[engine.Play], None] | None = None,
+) -> Iterator[curtain.Grid]:
+    """A game's pictures, one a tick, played with the keys `typed` returns."""
+    play = engine.Play(info, rng or random.Random())
+    held = keyboard.HeldKeys()
+    while True:
+        was_over = play.over
+        grid = play.tick(held.read(typed(), clock()))
+        if play.over and not was_over and on_over:
+            on_over(play)
+        yield grid
 
 
 async def cmd_drawing(args: argparse.Namespace) -> None:
@@ -585,6 +638,11 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
     )
     p.add_argument("-p", "--preview", action="store_true", help="play it in the terminal instead")
 
+    p = add("play", cmd_play, "play a game with the arrow keys, live on the light (no name: list)")
+    p.add_argument("game", nargs="?", choices=list(games.GAMES), help="which game")
+    p.add_argument("-b", "--brightness", type=percent, help="percent (default: 100)")
+    p.add_argument("-p", "--preview", action="store_true", help="play it in the terminal instead")
+
     p = add("drawing", cmd_drawing, "show a drawing from the web app's editor (no name: list)")
     p.add_argument("name", nargs="?", help="a drawing's file name, or the path to a .json file")
     p.add_argument("-p", "--preview", action="store_true", help="draw it in the terminal instead")
@@ -678,8 +736,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser(address)
     args = parser.parse_args(argv)
     args.config = settings
-    listing = (args.command == "drawing" and args.name is None) or (
-        args.command in ("show", "stream") and args.item is None
+    listing = (
+        (args.command == "drawing" and args.name is None)
+        or (args.command in ("show", "stream") and args.item is None)
+        or (args.command == "play" and args.game is None)
     )
     if (
         args.needs_light

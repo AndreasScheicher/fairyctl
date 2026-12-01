@@ -1,13 +1,16 @@
 """CLI tests that never open a Bluetooth connection."""
 
 import functools
+import itertools
+import random
 import textwrap
 from datetime import datetime, timedelta
 
 import pytest
 from bleak.exc import BleakDeviceNotFoundError
 
-from fairyctl import cli
+from fairyctl import cli, games
+from fairyctl.games import engine
 
 
 @pytest.fixture(autouse=True)
@@ -442,3 +445,42 @@ def test_stream_preview_needs_no_light(monkeypatch, capsys):
     monkeypatch.setattr(cli.asyncio, "sleep", no_sleep)
     assert cli.main(["stream", "live/pond", "--preview", "--seconds", "0.3"]) == 0
     assert capsys.readouterr().out.count("┘") == 3  # 0.3 s at the pond's 10 fps
+
+
+def test_play_without_a_name_lists_the_games(capsys):
+    assert cli.main(["play"]) == 0
+    out = capsys.readouterr().out
+    assert all(name in out for name in games.GAMES)
+
+
+def test_play_needs_a_known_game(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["play", "chess", "--preview"])
+    assert "invalid choice" in capsys.readouterr().err
+
+
+def test_game_frames_play_the_typed_keys_and_report_each_end():
+    typed = iter([["up"], [], []])
+    ended = []
+    info = engine.GameInfo(lambda rng: _Ending(), fps=1, about="", controls="")
+    frames = cli.game_frames(
+        info, lambda: next(typed), random.Random(1), itertools.count().__next__, ended.append
+    )
+    next(frames)
+    assert len(ended) == 1 and ended[0].over
+    next(frames)
+    assert len(ended) == 1  # once a round
+
+
+class _Ending:
+    """A game that ends on its first tick."""
+
+    score = 3
+    over = False
+
+    def step(self, keys):
+        assert keys.pressed == ("up",)
+        self.over = True
+
+    def draw(self):
+        return [[(0, 0, 0)] * 20 for _ in range(20)]
