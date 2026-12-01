@@ -1,6 +1,7 @@
 """live: endless scenes for streaming."""
 
 import itertools
+import random
 
 import pytest
 
@@ -53,7 +54,7 @@ def test_pond_drop_keeps_the_level():
 
 def test_pond_still_water_stays_still():
     flat = [[0.5] * 6 for _ in range(6)]
-    after = live._wave_step(flat, flat)
+    after = live._wave_step(flat, flat, [[0.01] * 6 for _ in range(6)])
     assert [h for row in after for h in row] == pytest.approx([0.5] * 36)
 
 
@@ -97,3 +98,52 @@ def test_earth_has_north_up_and_east_on_the_right():
 def test_earth_corners_are_space():
     grid = take("earth", 1)[0]
     assert grid[0][0] in (OFF, WHITE)  # black, or a star
+
+
+def test_pond_rings_run_out_of_the_picture():
+    # After one drop and nothing more, the absorbing border leaves the water still.
+    n = live.SIZE * live.POND_CELLS + 2 * live.POND_BORDER
+    damping = [
+        [live._pond_damping(x, n) + live._pond_damping(y, n) for x in range(n)] for y in range(n)
+    ]
+    now = [[0.0] * n for _ in range(n)]
+    before = [row[:] for row in now]
+    live._drop(now, n / 2, n / 2)
+    for _ in range(400):
+        now, before = live._wave_step(now, before, damping), now
+    assert max(abs(h) for row in now for h in row) < 0.05
+
+
+def test_lorenz_view_holds_still():
+    # The same path seen twice from a fixed angle draws the same pixels.
+    first, second = take("lorenz", 50, seed=3), take("lorenz", 50, seed=3)
+    assert first == second
+
+
+def test_earth_has_space_all_round_and_an_icy_arctic():
+    grid = take("earth", 1)[0]
+    edges = grid[0] + grid[-1] + [row[0] for row in grid] + [row[-1] for row in grid]
+    assert set(edges) <= {OFF, WHITE}  # space or stars: the globe isn't cut off
+    assert live._surface(85, 0) == "i"
+
+
+def test_aurora_has_substorms_with_pink_edges():
+    frames = take("aurora", 1000)
+    assert any(live.AURORA_PINK in row for grid in frames for row in grid)
+    calm = sum(not any(live.AURORA_PINK in row for row in grid) for grid in frames)
+    assert calm > len(frames) / 2  # mostly calm green
+
+
+def test_aquarium_water_is_blue():
+    for grid in take("aquarium", 50):
+        assert sum(p == live.WATER for row in grid for p in row) > 200
+
+
+def test_aquarium_fish_stay_in_view():
+    rng = random.Random(5)
+    rows, palette = live.FISH["clownfish"]
+    fish = live._Fish(rows, palette, x=10, y=5, speed=0.45, target_y=5)
+    for _ in range(3000):
+        live._swim(fish, rng)
+        assert -1 <= fish.x <= live.SIZE - len(rows[0]) + 1
+        assert 0 <= fish.y <= live.SIZE - 4

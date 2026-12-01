@@ -144,13 +144,16 @@ to see the picture in your terminal instead, without a light.
   `fairyctl stream` lists everything; any item above works (`ambient/fire`), and
   `live/...` scenes never repeat: `life` (Game of Life on a wrapping board, cells
   ageing from white through cyan to red, with fresh cells dropping in when it goes
-  stale), `lorenz` (one point tracing the attractor live with a long tail, the view
-  slowly turning), `flames` (the heat simulation with a wandering wind), `matrix`
-  (rain that respawns at new speeds), `pond` (raindrops on a pond, simulated with
-  the wave equation: rings spread, bounce off the banks and cross) and `earth` (the
-  Earth turning eastwards as seen from the Sun, axis tilted towards us, with oceans,
-  land, deserts and ice from [Natural Earth](https://www.naturalearthdata.com/)'s
-  public-domain map). `--fps` sets
+  stale), `lorenz` (one point tracing the attractor live with a long tail, both
+  wings side by side), `flames` (the heat simulation with a wandering wind),
+  `matrix` (rain that respawns at new speeds), `pond` (raindrops on a still pond,
+  simulated with the wave equation: rings spread and run out of the picture, and
+  cross when two drops fall close together), `earth` (the Earth turning eastwards
+  as seen from the Sun, axis tilted towards us, with oceans, land, deserts and ice
+  from [Natural Earth](https://www.naturalearthdata.com/)'s public-domain map),
+  `aurora` (a green curtain drifting over a snowy hill, with substorms now and
+  then: racing rays, a pink lower edge and dancing violet, red and blue tops) and
+  `aquarium` (four fish wandering on their own through blue water). `--fps` sets
   the pace, `--seconds` a time limit, and `--preview` plays it in the terminal.
 - **advent**: an Advent wreath that lights one more candle each Advent Sunday,
   with flickering flames, or an Advent calendar that opens today's door to a small

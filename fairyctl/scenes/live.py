@@ -19,7 +19,7 @@ from functools import cache
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
-from fairyctl.scenes import earth_map, physics
+from fairyctl.scenes import ambient, earth_map, physics
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -89,29 +89,25 @@ def _life_colour(age: int) -> RGB:
 LORENZ_STEPS = 2  # integration steps per frame
 LORENZ_TAIL = 240  # positions remembered for the tail
 LORENZ_BANDS = 8  # tail colours; a band at a time changes, which keeps the stream small
-LORENZ_TURN = 2 * math.pi / 600  # view rotation per frame
 
 
 def lorenz(rng: random.Random) -> Frames:
     """One point following the Lorenz equations, live: a white head with a tail
-    that cools from yellow through red to blue, while the view slowly turns round
-    the butterfly's upright axis. The path is chaotic, so it never repeats."""
+    that cools from yellow through red to blue, seen along the y axis so both wings
+    of the butterfly show side by side. The path is chaotic, so it never repeats."""
     p = (rng.uniform(-1, 1), rng.uniform(-1, 1), 20.0)
     tail: deque[tuple[float, float, float]] = deque(maxlen=LORENZ_TAIL)
-    angle = rng.uniform(0, 2 * math.pi)
     while True:
         for _ in range(LORENZ_STEPS):
             p = physics._lorenz_step(p, 0.01)
             tail.append(p)
-        angle += LORENZ_TURN
-        cos, sin = math.cos(angle), math.sin(angle)
         canvas = render.Canvas()
         drawn = set()
-        for age, (x, y, z) in enumerate(reversed(tail)):  # newest first, so it stays on top
+        for age, (x, _, z) in enumerate(reversed(tail)):  # newest first, so it stays on top
             spot = (
-                # Seen from any side the butterfly is about 52 wide (rarely more) and 42 tall.
-                round((x * cos - y * sin + 26) * (SIZE - 1) / 52),
-                round((46 - z) * (SIZE - 1) / 42),
+                # x stays within about +-20 and z between 4 and 47
+                round((x + 21) * (SIZE - 1) / 42),
+                round((47 - z) * (SIZE - 1) / 43),
             )
             if spot not in drawn:
                 drawn.add(spot)
@@ -187,25 +183,39 @@ def matrix(rng: random.Random) -> Frames:
 # Rain on a pond (the wave equation) ------------------------------------------------
 
 POND_CELLS = 2  # simulation cells along each side of a pixel
+POND_BORDER = 10  # cells of absorbing water round the picture, so rings run out of it
 POND_STEPS = 2  # simulation steps per frame
 POND_COURANT = 0.25  # (wave speed x time step / cell)^2; stable below 0.5 in 2D
-POND_DAMPING = 0.01  # share of the motion lost each step
-POND_DROP_CHANCE = 0.08  # per frame
+POND_DAMPING = 0.004  # share of the motion lost each step in open water
+POND_WAIT = (12, 40)  # frames between drops
+POND_PAIR = 0.3  # chance that a second drop follows quickly, so two rings cross
 
 
 def pond(rng: random.Random) -> Frames:
-    """Raindrops falling on a pond, simulated with the wave equation: each drop
-    sends out a ring that spreads, bounces off the banks and runs through the
-    others. Crests are white, the water cyan, and troughs deep blue."""
-    n = SIZE * POND_CELLS
+    """Raindrops falling on a still pond, simulated with the wave equation: each
+    drop sends out a ring that spreads and runs out past the edge of the picture.
+    Now and then two drops fall close together, and where their rings cross they
+    add up and cancel. Crests are white, the water cyan, and troughs deep blue."""
+    n = SIZE * POND_CELLS + 2 * POND_BORDER
+    damping = [[_pond_damping(x, n) + _pond_damping(y, n) for x in range(n)] for y in range(n)]
     now = [[0.0] * n for _ in range(n)]
     before = [row[:] for row in now]
+    wait = 0
     while True:
-        if rng.random() < POND_DROP_CHANCE or not any(map(any, now)):
-            _drop(now, rng.uniform(4, n - 5), rng.uniform(4, n - 5))
+        wait -= 1
+        if wait <= 0:
+            inner = (POND_BORDER + 6, n - POND_BORDER - 6)
+            _drop(now, rng.uniform(*inner), rng.uniform(*inner))
+            wait = rng.randint(3, 8) if rng.random() < POND_PAIR else rng.randint(*POND_WAIT)
         for _ in range(POND_STEPS):
-            now, before = _wave_step(now, before), now
+            now, before = _wave_step(now, before, damping), now
         yield [[_pond_colour(_pond_pixel(now, px, py)) for px in range(SIZE)] for py in range(SIZE)]
+
+
+def _pond_damping(i: int, n: int) -> float:
+    """Open water loses a little; the hidden border more and more towards its edge."""
+    depth = max(POND_BORDER - i, i - (n - 1 - POND_BORDER), 0) / POND_BORDER
+    return POND_DAMPING / 2 + 0.3 * depth**2
 
 
 def _drop(height: list[list[float]], cx: float, cy: float) -> None:
@@ -218,35 +228,30 @@ def _drop(height: list[list[float]], cx: float, cy: float) -> None:
                 row[x] -= 5 * (1 - r2) * math.exp(-r2)  # a "Mexican hat": sums to zero
 
 
-def _wave_step(now: list[list[float]], before: list[list[float]]) -> list[list[float]]:
+def _wave_step(
+    now: list[list[float]], before: list[list[float]], damping: list[list[float]]
+) -> list[list[float]]:
     n = len(now)
     new = []
     for y in range(n):
-        up, here, down = now[max(y - 1, 0)], now[y], now[min(y + 1, n - 1)]  # banks reflect
+        up, here, down = now[max(y - 1, 0)], now[y], now[min(y + 1, n - 1)]
         row = []
         for x in range(n):
-            centre = here[x]
+            centre, d = here[x], damping[y][x]
             laplacian = up[x] + down[x] + here[max(x - 1, 0)] + here[min(x + 1, n - 1)] - 4 * centre
-            row.append(
-                (2 - POND_DAMPING) * centre
-                - (1 - POND_DAMPING) * before[y][x]
-                + POND_COURANT * laplacian
-            )
+            row.append((2 - d) * centre - (1 - d) * before[y][x] + POND_COURANT * laplacian)
         new.append(row)
     return new
 
 
 def _pond_pixel(height: list[list[float]], px: int, py: int) -> float:
-    cells = [
-        height[py * POND_CELLS + dy][px * POND_CELLS + dx]
-        for dy in range(POND_CELLS)
-        for dx in range(POND_CELLS)
-    ]
+    left, top = POND_BORDER + px * POND_CELLS, POND_BORDER + py * POND_CELLS
+    cells = [height[top + dy][left + dx] for dy in range(POND_CELLS) for dx in range(POND_CELLS)]
     return sum(cells) / len(cells)
 
 
 def _pond_colour(height: float) -> RGB:
-    return WHITE if height > 0.15 else hue(190) if height > -0.15 else hue(235)
+    return WHITE if height > 0.12 else hue(190) if height > -0.12 else hue(235)
 
 
 # Earth -----------------------------------------------------------------------------
@@ -254,7 +259,8 @@ def _pond_colour(height: float) -> RGB:
 EARTH_TILT = 23.44  # degrees: seen from the Sun at the June solstice, the pole leans this far
 EARTH_TURN = 1.5  # degrees of longitude per frame: a day in 30 s at 8 fps
 EARTH_SAMPLES = 4  # per side of a pixel, so coastlines move smoothly
-EARTH_RADIUS = SIZE / 2  # pixels: the globe fills the picture
+EARTH_RADIUS = SIZE / 2 - 1  # pixels: a margin all round for the atmosphere
+ARCTIC_ICE = 78  # degrees north: the Arctic Ocean's sea ice, even in late summer
 EARTH_COLOURS = {".": hue(225), "#": hue(110), "d": hue(40), "i": WHITE}
 ATMOSPHERE = hue(195)  # a pixel only partly on the globe
 STARS = 6
@@ -289,13 +295,14 @@ def _earth_samples() -> tuple[tuple[tuple[float, float], ...], ...]:
 def _surface(lat: float, lon: float) -> str:
     row = min(int((90 - lat) / earth_map.STEP), len(earth_map.MAP) - 1)
     column = int((lon + 180) % 360 / earth_map.STEP)
-    return earth_map.MAP[row][column]
+    kind = earth_map.MAP[row][column]
+    return "i" if kind == "." and lat > ARCTIC_ICE else kind
 
 
 def earth(rng: random.Random) -> Frames:
     """The Earth turning, as seen from the Sun: oceans, green land, deserts and ice
     from a real map (Natural Earth), turning eastwards with its axis tilted towards
-    us, a thin rim of atmosphere and a few twinkling stars."""
+    us, the Arctic's sea ice, a thin rim of atmosphere and a few twinkling stars."""
     full = EARTH_SAMPLES * EARTH_SAMPLES
     samples = _earth_samples()
     space = [i for i, s in enumerate(samples) if not s]
@@ -306,13 +313,7 @@ def earth(rng: random.Random) -> Frames:
         for i, points in enumerate(samples):
             if len(points) * 2 < full:  # mostly space
                 twinkle = rng.random() < 0.97
-                frame.append(
-                    ATMOSPHERE
-                    if len(points) * 6 >= full
-                    else WHITE
-                    if i in stars and twinkle
-                    else OFF
-                )
+                frame.append(ATMOSPHERE if points else WHITE if i in stars and twinkle else OFF)
                 continue
             counts: dict[str, int] = {}
             for lat, lon in points:
@@ -321,6 +322,151 @@ def earth(rng: random.Random) -> Frames:
             frame.append(EARTH_COLOURS[max(counts, key=lambda k: (counts[k], k != "."))])
         yield [frame[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
         centre -= EARTH_TURN  # the ground turns east, so the Sun's longitude falls
+
+
+# Aurora ----------------------------------------------------------------------------
+
+AURORA_GREEN = hue(120)  # oxygen, 100 to 200 km up: the everyday colour
+AURORA_PINK = hue(320)  # nitrogen at the lower edge, in strong displays
+AURORA_TOPS = (hue(0), hue(285), hue(250))  # red oxygen high up, violet and blue nitrogen
+SUBSTORM_CHANCE = 0.006  # per frame: one every 15 s or so at 10 fps
+SUBSTORM_FADE = 0.97  # activity left after each frame of a substorm
+
+
+class _Noise:
+    """Smooth random values along a line: a random number at each whole step, with
+    cosine curves between them."""
+
+    def __init__(self, rng: random.Random, size: int = 64) -> None:
+        self._values = [rng.random() for _ in range(size)]
+
+    def __call__(self, x: float) -> float:
+        i = math.floor(x)
+        a = self._values[i % len(self._values)]
+        b = self._values[(i + 1) % len(self._values)]
+        share = (1 - math.cos(math.pi * (x - i))) / 2
+        return a + (b - a) * share
+
+
+def aurora(rng: random.Random) -> Frames:
+    """Northern lights over a snowy hill. Most of the time a green curtain drifts
+    slowly, its folds moving and its rays sliding along it. Now and then a substorm
+    breaks out: the rays race and grow, the lower edge turns pink and the tops dance
+    in red, violet and blue, then it calms down again over a few seconds."""
+    folds, rays, heights = _Noise(rng), _Noise(rng), _Noise(rng)
+    stars = [(rng.randrange(SIZE), rng.randrange(0, 12)) for _ in range(9)]
+    activity, drift, t = 0.0, 0.0, 0.0
+    while True:
+        if rng.random() < SUBSTORM_CHANCE:
+            activity = 1.0
+        activity *= SUBSTORM_FADE
+        storm = max(activity, 0.12 * heights(t / 40))  # a calm curtain keeps moving a little
+        drift += 0.04 + 0.5 * activity  # the rays slide along the curtain, fast in a storm
+        t += 1
+        canvas = render.Canvas()
+        for x, y in stars:
+            if rng.random() < 0.97:
+                canvas.set(x, y, WHITE)
+        tops = AURORA_TOPS[int(t / 3) % len(AURORA_TOPS)]  # the dancing colour changes
+        for x in range(SIZE):
+            # The curtain's hem folds deeply and slowly, between rows 6 and 13.
+            bottom = round(
+                9.5 + 6 * (folds(x / 6 + t / 70) - 0.5) + 3 * (folds(x / 3 - t / 45) - 0.5)
+            )
+            ray = rays(x * 0.6 - drift)
+            height = round((2 + 7 * ray) * (0.7 + 1.2 * storm))
+            for k in range(height + 1):
+                y = bottom - k
+                # Strong rays are dense, weak ones leave gaps, and all thin out upwards.
+                density = (0.25 + 0.75 * ray) * (1 - k / (height + 1)) ** 0.5
+                if k and rng.random() > density:
+                    continue
+                if activity > 0.35 and k <= 1:
+                    colour = AURORA_PINK
+                elif activity > 0.35 and k >= height - 1 and height > 5:
+                    colour = tops
+                else:
+                    colour = AURORA_GREEN
+                canvas.set(x, y, colour)
+        land = ambient.LANDSCAPE
+        canvas.bitmap(0, SIZE - len(land), land, {"g": hue(120), "W": WHITE})
+        yield canvas.grid()
+
+
+# Aquarium --------------------------------------------------------------------------
+
+WATER = hue(230)
+EYE = OFF  # black against the water
+FISH = {  # facing right (tail on the left); mirrored to swim left
+    "clownfish": (("o.Wo.", "ooWok", "o.Wo."), {"o": hue(25), "W": WHITE, "k": EYE}),
+    "tang": (("y.yy.", "yyyyk", "y.yy."), {"y": hue(55), "k": EYE}),
+    "wrasse": (("p.pp", "pppk"), {"p": hue(300), "k": EYE}),
+    "neon": (("rggk",), {"r": hue(0), "g": hue(165), "k": EYE}),
+}
+SAND = ("y..yy....yyy...y.yy", "yyyyyyyyyyyyyyyyyyyy")
+WEED_SPOTS = ((2, 8), (6, 5), (13, 9), (17, 6))  # (column, height)
+
+
+@dataclass
+class _Fish:
+    rows: tuple[str, ...]
+    palette: dict[str, RGB]
+    x: float
+    y: float
+    speed: float  # columns per frame, negative to the left
+    target_y: float
+    rest: int = 0  # frames left to hover in place
+
+
+def aquarium(rng: random.Random) -> Frames:
+    """A reef tank: four fish wander about on their own, each at its own pace,
+    turning round, changing depth and sometimes stopping to hover, over swaying
+    weed and sand, with now and then a stream of bubbles rising."""
+    fish = []
+    for rows, palette in FISH.values():
+        speed = rng.uniform(0.15, 0.45) * rng.choice((-1, 1))
+        y = rng.uniform(1, 12)
+        fish.append(_Fish(rows, palette, rng.uniform(0, SIZE - 5), y, speed, y))
+    bubbles: list[list[float]] = []
+    t = 0
+    while True:
+        t += 1
+        canvas = render.Canvas()
+        canvas.fill(0, 0, SIZE, SIZE, WATER)
+        for column, height in WEED_SPOTS:
+            for up in range(height):
+                sway = math.sin(t / 9 + column) * up / height
+                canvas.set(column + round(sway), SIZE - 3 - up, hue(130))
+        if rng.random() < 0.03:
+            bubbles.append([rng.choice((4, 10, 15)), SIZE - 3.0])
+        for bubble in bubbles:
+            bubble[1] -= 0.5
+            canvas.set(bubble[0] + round(math.sin(bubble[1])), round(bubble[1]), WHITE)
+        bubbles = [b for b in bubbles if b[1] > -1]
+        for f in fish:
+            _swim(f, rng)
+            rows = f.rows if f.speed > 0 else tuple(row[::-1] for row in f.rows)
+            canvas.bitmap(round(f.x), round(f.y), rows, f.palette)
+        canvas.bitmap(0, SIZE - len(SAND), SAND, {"y": hue(45)})
+        yield canvas.grid()
+
+
+def _swim(f: _Fish, rng: random.Random) -> None:
+    width = max(len(row) for row in f.rows)
+    if f.rest:
+        f.rest -= 1
+        return
+    if rng.random() < 0.01:
+        f.rest = rng.randint(10, 30)  # hover for a while
+    if rng.random() < 0.008:
+        f.speed = -f.speed  # change of mind
+    if rng.random() < 0.02:
+        f.target_y = rng.uniform(0, SIZE - 4 - len(f.rows))
+    f.x += f.speed
+    if f.x < -1 or f.x > SIZE - width + 1:
+        f.speed = -f.speed  # turn at the glass
+        f.x = min(max(f.x, -1), SIZE - width + 1)
+    f.y += max(-0.15, min(0.15, f.target_y - f.y))
 
 
 # Scenes ----------------------------------------------------------------------------
@@ -340,6 +486,8 @@ SCENES: dict[str, LiveScene] = {
     "matrix": LiveScene(matrix, 10),
     "pond": LiveScene(pond, 10),
     "earth": LiveScene(earth, 8),
+    "aurora": LiveScene(aurora, 10),
+    "aquarium": LiveScene(aquarium, 10),
 }
 
 

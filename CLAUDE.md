@@ -55,7 +55,7 @@ good docs, and avoid over-engineering.
   collapse and revival, box revivals and two entangling qubits. Each is a real
   calculation (state vectors, Fock states) that loops on an exact period.
 - `fairyctl/scenes/live.py`: endless scenes for `fairyctl stream` (life, lorenz, flames,
-  matrix, pond, earth), generators seeded by a `random.Random`. Few pixels should change
+  matrix, pond, earth, aurora, aquarium), generators seeded by a `random.Random`. Few pixels should change
   between frames, which keeps the stream light. `earth_map.py` is a 3-degree world map
   written by `scripts/make_earth_map.py` from Natural Earth (public domain).
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
