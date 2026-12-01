@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0d12">
   <title>fairyctl</title>
-  <meta name="description" content="Pick a picture or animation and send it to a Hello Fairy curtain light over Bluetooth.">
+  <meta name="description" content="Send loops to a Hello Fairy curtain light over Bluetooth, or stream live simulations to it.">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
@@ -20,6 +20,7 @@
       <span id="status" class="status" data-state="off"><i></i><span>Not connected</span></span>
       <button id="connect" class="button primary" disabled>Connect</button>
       <button id="search-all" class="button subtle" disabled title="List every Bluetooth device, in case the light isn't found">All devices</button>
+      <button id="stop-stream" class="button primary" hidden>Stop stream</button>
     </div>
     <div class="power" role="group" aria-label="Power">
       <button class="button" data-command="on" disabled>On</button>
@@ -32,6 +33,8 @@
     the previews work everywhere.
   </p>
 
+  <nav id="views" class="views" aria-label="Sections"></nav>
+  <p id="view-note" class="view-note"></p>
   <nav id="tabs" class="tabs" aria-label="Groups"></nav>
 
   <main>
@@ -133,6 +136,7 @@
           <input id="speed" type="range" min="0" max="100" value="50"></label>
         <label id="effect-row" class="select-row">Effect <select id="effect"></select></label>
         <button id="send" class="button primary wide needs-light" disabled>Send to light</button>
+        <button id="stop" class="button wide" hidden>Stop streaming</button>
         <div id="progress" class="progress" hidden><div></div></div>
         <p id="send-note" class="hint"></p>
         <div id="detail-actions" class="actions"></div>

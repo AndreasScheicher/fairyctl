@@ -3,23 +3,31 @@
 Python builds every packet, so the page only writes bytes over Web Bluetooth and
 waits the given pauses. Pixels go to the page as the colours the curtain really
 shows, each frame one hex string of 400 RRGGBB values (row by row).
+
+Two kinds of things to show: loops (the catalog), uploaded once and played by the
+light on its own, and live scenes, which Python draws frame by frame while the page
+streams them (fairyctl.streaming decides what to send and when).
 """
 
 from __future__ import annotations
 
 import json
-from datetime import date
+from collections.abc import Iterator
+from datetime import date, datetime, timedelta, timezone
 
-from fairyctl import catalog, drawing, flags, protocol
+from fairyctl import catalog, drawing, flags, protocol, streaming
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import as_shown
-from fairyctl.scenes import weather
+from fairyctl.scenes import live, weather
 
 LIVE_WEATHER = "weather/live"
 
 # The frames last drawn for each id, so an upload sends exactly what the page shows.
 _frames: dict[str, catalog.Frames] = {}
+# Live scenes running for the page, by a key the page picks (a card, the detail sheet).
+_live: dict[str, Iterator[curtain.Grid]] = {}
+_session: streaming.Session | None = None
 
 
 def light_settings() -> str:
@@ -96,6 +104,72 @@ def command(name: str, hue: int = 0, saturation: int = 100, brightness: int = 10
         "preset": lambda: hf.preset(hue, level),  # `hue` carries the preset number
     }
     return _steps([(packets[name](), 0.0)])
+
+
+def live_scenes() -> str:
+    """Every live scene, with its group, what it shows and its pace."""
+    return json.dumps(
+        [
+            {
+                "id": f"live/{name}",
+                "name": name,
+                "group": scene.group,
+                "about": scene.about,
+                "fps": scene.fps,
+                "brightness": scene.brightness,
+                "clock": scene.clock,
+            }
+            for name, scene in live.SCENES.items()
+        ]
+    )
+
+
+def live_open(key: str, name: str, seed: int, home: str = "", utc_offset: int = 0) -> None:
+    """Start a live scene's frames under `key`. `home` is JSON [latitude, longitude]
+    or empty; `utc_offset` is the browser's in minutes, as Pyodide's clock is UTC."""
+    zone = timezone(timedelta(minutes=utc_offset))
+    place = tuple(json.loads(home)) if home else None
+    _live[key] = live.frames(name, seed, place, lambda: datetime.now(zone))
+
+
+def live_next(key: str) -> str:
+    """The next frame of a live scene, as shown colours."""
+    return _pixels(next(_live[key]))
+
+
+def live_close(key: str) -> None:
+    _live.pop(key, None)
+
+
+def stream_begin(brightness: int, now: float) -> str:
+    """Start streaming: the packets that open a live session. `now` is in seconds,
+    on any clock the page keeps using for this stream."""
+    global _session
+    _session = streaming.Session(now)
+    return _steps(curtain.live_begin(brightness))
+
+
+def stream_frame(key: str, now: float) -> str:
+    """The next frame of a live scene: its colours for the preview, and the packets
+    to send now (none while the light is still busy)."""
+    if _session is None:
+        raise RuntimeError("no stream: call stream_begin first")
+    grid = next(_live[key])
+    packets = _session.packets(grid, now)
+    return json.dumps({"pixels": _pixels(grid), "packets": [p.hex() for p in packets]})
+
+
+def stream_notified(hex_bytes: str, now: float) -> None:
+    """Every notification while streaming: the light's info replies set the pace."""
+    if _session is not None:
+        _session.notified(bytes.fromhex(hex_bytes), now)
+
+
+def stream_end(brightness: int) -> str:
+    """Stop streaming: the packets that close the session, leaving the last frame up."""
+    global _session
+    _session = None
+    return _steps(curtain.live_end(brightness))
 
 
 def describe(hex_bytes: str) -> str:

@@ -5,11 +5,11 @@ import zipfile
 
 import pytest
 
-from fairyctl import catalog
+from fairyctl import catalog, streaming
 from fairyctl.app import bridge, server
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.scenes import advent, ambient, holiday
+from fairyctl.scenes import advent, ambient, holiday, live
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 
 DAY = "2026-12-06"  # the second Advent Sunday's eve
@@ -93,6 +93,41 @@ def test_live_weather_is_drawn_and_can_be_uploaded():
     assert item["id"] == bridge.LIVE_WEATHER
     assert len(item["frames"]) == 8
     assert json.loads(bridge.upload(bridge.LIVE_WEATHER, 100, 75))
+
+
+def test_live_scenes_are_listed_with_what_they_show():
+    scenes = json.loads(bridge.live_scenes())
+    assert [s["id"] for s in scenes] == [f"live/{name}" for name in live.SCENES]
+    assert all(s["about"] and s["fps"] > 0 for s in scenes)
+
+
+def test_live_previews_draw_frame_after_frame():
+    bridge.live_open("card", "pendulum", 3)
+    frames = [bridge.live_next("card") for _ in range(5)]
+    assert all(len(f) == 400 * 6 for f in frames)
+    assert len(set(frames)) > 1
+    bridge.live_close("card")
+    assert "card" not in bridge._live
+
+
+def test_clock_scenes_use_the_browsers_offset():
+    bridge.live_open("a", "daynight", 0, "[52.4, 4.9]", utc_offset=0)
+    bridge.live_open("b", "daynight", 0, "[52.4, 4.9]", utc_offset=180)
+    assert bridge.live_next("a") != bridge.live_next("b")  # the clock differs by 3 h
+
+
+def test_stream_sends_the_live_session_and_only_changes():
+    begin = json.loads(bridge.stream_begin(80, now=0))
+    assert [bytes.fromhex(h) for h, _ in begin] == [p for p, _ in curtain.live_begin(80)]
+    bridge.live_open("detail", "lorenz", 1)
+    first = json.loads(bridge.stream_frame("detail", now=0.5))
+    assert len(first["pixels"]) == 400 * 6
+    assert len(first["packets"]) == 6  # the whole picture at first
+    later = json.loads(bridge.stream_frame("detail", now=60))
+    assert len(later["packets"]) <= 2  # then a few pixels, and a probe
+    bridge.stream_notified((streaming.INFO_REPLY + bytes(6)).hex(), now=60.1)
+    end = json.loads(bridge.stream_end(80))
+    assert [bytes.fromhex(h) for h, _ in end] == [p for p, _ in curtain.live_end(80)]
 
 
 def test_describe_reads_an_ack():

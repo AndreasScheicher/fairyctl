@@ -1,5 +1,9 @@
 // fairyctl in the browser: Python (Pyodide) draws the scenes and builds every packet;
 // this file shows the previews and writes the packets with Web Bluetooth.
+//
+// Two kinds of things to show. Loops (up to 8 frames) are uploaded once and the light
+// plays them on its own. Live scenes are drawn here frame by frame and streamed while
+// the page stays open; Python decides which packets each frame needs and when.
 "use strict";
 
 const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.28.3/full/";
@@ -16,12 +20,24 @@ const QUICK_COLOURS = [
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const CARD_FPS = 8; // live previews in the gallery run at most this fast
+const VIEWS = ["Loops", "Live", "Draw", "Colour"];
+const VIEW_NOTES = {
+  Loops: "Loops are uploaded once, up to 8 frames, and the light plays them on its own. You can close the page afterwards.",
+  Live: "Live scenes are drawn here and streamed to the light frame by frame. They never repeat, but this page has to stay open and in front.",
+  Draw: "Draw your own pictures and loops of up to 8 frames.",
+  Colour: "One colour for the whole light, or one of its built-in presets.",
+};
+
 let bridge = null;
 let settings = null;
-let items = [];
-let currentTab = "All";
+let items = []; // loops: the catalog, the live weather and your drawings
+let liveItems = []; // live scenes
+let view = "Loops";
+const groupTab = { Loops: "All", Live: "All" };
 let selected = null;
 let busy = false;
+const streaming = { item: null, stop: false, fps: 10 };
 
 // Small helpers ----------------------------------------------------------------
 
@@ -53,6 +69,10 @@ function fromHex(hex) {
 function shortHex(bytes) {
   if (bytes.length <= HEX_PREVIEW) return toHex(bytes);
   return `${toHex(bytes.slice(0, HEX_PREVIEW))} ... (${bytes.length} bytes)`;
+}
+
+function clock() {
+  return performance.now() / 1000; // seconds, for the stream's pacing
 }
 
 function today() {
@@ -136,8 +156,9 @@ const light = {
     try {
       const notify = await service.getCharacteristic(settings.notify);
       notify.addEventListener("characteristicvaluechanged", (event) => {
-        const bytes = new Uint8Array(event.target.value.buffer);
-        log(`<- ${bridge.describe(toHex(bytes).replaceAll(" ", ""))}`);
+        const hex = toHex(new Uint8Array(event.target.value.buffer)).replaceAll(" ", "");
+        if (streaming.item) bridge.stream_notified(hex, clock());
+        else log(`<- ${bridge.describe(hex)}`);
       });
       await notify.startNotifications();
     } catch (error) {
@@ -153,8 +174,8 @@ const light = {
     else await this.choose();
   },
 
-  async send(packet) {
-    log(`-> ${shortHex(packet)}`);
+  async send(packet, quiet = false) {
+    if (!quiet) log(`-> ${shortHex(packet)}`);
     // Prefer write-without-response when the light supports it; it is faster.
     if (this.write.properties.writeWithoutResponse) {
       await this.write.writeValueWithoutResponse(packet);
@@ -183,6 +204,10 @@ function setStatus(state, text) {
 }
 
 function updateStatus() {
+  if (streaming.item) {
+    setStatus("busy", `Streaming ${streaming.item.name}`);
+    return;
+  }
   if (busy) return;
   if (light.connected) setStatus("on", light.device.name);
   else if (light.device) setStatus("off", `${light.device.name} (disconnected)`);
@@ -197,6 +222,7 @@ function setBusy(value) {
   document
     .querySelectorAll(".needs-light, .power .button, #connect, #search-all")
     .forEach((el) => (el.disabled = !usable || busy));
+  $("stop-stream").hidden = !streaming.item;
   updateStatus();
 }
 
@@ -278,7 +304,44 @@ function player(canvas, item, speedOf) {
   return { canvas, item, speedOf, frame: 0, last: 0, visible: true, drawn: -1 };
 }
 
+// Live scenes have no frames to keep: Python draws each one when it's due. At most
+// one a display frame, the most overdue first, so scrolling stays smooth; and the
+// gallery pauses while the detail sheet is open or a stream runs.
+const livePlayers = new Set();
+const BLANK = new Uint8Array(SIZE * SIZE * 3);
+
+function livePlayer(canvas, item, key, fpsOf) {
+  return { canvas, item, key, fpsOf, last: 0, visible: true, opened: false };
+}
+
+function liveOpen(key, item) {
+  const place = load("place", null); // the weather's place, if set: home on the day-night map
+  const home = place ? JSON.stringify([place.lat, place.lon]) : "";
+  const seed = Math.floor(Math.random() * 2 ** 31);
+  bridge.live_open(key, item.name, seed, home, -new Date().getTimezoneOffset());
+}
+
+function tickLive(now) {
+  let next = null;
+  let lateness = 0;
+  const focused = streaming.item || !$("detail").hidden; // then the gallery waits
+  for (const p of livePlayers) {
+    if (!p.visible || (p.key !== "detail" && focused)) continue;
+    if (p.key === "detail" && streaming.item === p.item) continue; // the stream draws it
+    const late = now - p.last - 1000 / p.fpsOf();
+    if (late >= 0 && (!next || late > lateness)) [next, lateness] = [p, late];
+  }
+  if (!next) return;
+  if (!next.opened) {
+    liveOpen(next.key, next.item);
+    next.opened = true;
+  }
+  drawFrame(next.canvas.getContext("2d"), fromHex(bridge.live_next(next.key)), next.canvas.width);
+  next.last = now;
+}
+
 function tick(now) {
+  tickLive(now);
   for (const p of players) {
     if (!p.visible) continue;
     if (p.item.pixels.length > 1 && now - p.last >= frameInterval(p.speedOf())) {
@@ -305,52 +368,75 @@ const watcher = new IntersectionObserver((entries) => {
 
 const cards = new Map(); // item id -> card element
 
-function groups() {
+function viewItems() {
+  return view === "Live" ? liveItems : items;
+}
+
+function groups(list = viewItems()) {
   const names = [];
-  for (const item of items) if (!names.includes(item.group)) names.push(item.group);
+  for (const item of list) if (!names.includes(item.group)) names.push(item.group);
   return names;
 }
 
-function renderTabs() {
-  const nav = $("tabs");
-  nav.replaceChildren();
-  nav.setAttribute("role", "tablist");
-  const counts = groups().map((g) => [g, items.filter((i) => i.group === g).length]);
-  const tabs = [["All", items.length], ["Draw", null], ...counts, ["Colour", null]];
-  for (const [name, count] of tabs) {
-    const button = document.createElement("button");
-    button.className = "tab";
-    button.setAttribute("role", "tab");
-    button.setAttribute("aria-selected", String(name === currentTab));
-    button.textContent = name;
-    if (count !== null) {
-      const small = document.createElement("span");
-      small.className = "count";
-      small.textContent = count;
-      button.append(small);
-    }
-    button.addEventListener("click", () => showTab(name));
-    nav.append(button);
+function tabButton(label, selected, onClick, count = null) {
+  const button = document.createElement("button");
+  button.className = "tab";
+  button.setAttribute("role", "tab");
+  button.setAttribute("aria-selected", String(selected));
+  button.textContent = label;
+  if (count !== null) {
+    const small = document.createElement("span");
+    small.className = "count";
+    small.textContent = count;
+    button.append(small);
   }
+  button.addEventListener("click", onClick);
+  return button;
 }
 
-function showTab(name) {
-  currentTab = name;
-  save("tab", name);
+function renderTabs() {
+  const views = $("views");
+  views.setAttribute("role", "tablist");
+  views.replaceChildren(
+    ...VIEWS.map((name) => {
+      const button = tabButton(name, name === view, () => showView(name));
+      button.className = `view-tab view-${name.toLowerCase()}`;
+      return button;
+    }),
+  );
+  $("view-note").textContent = VIEW_NOTES[view];
+  const nav = $("tabs");
+  nav.hidden = !(view in groupTab);
+  if (nav.hidden) return;
+  nav.setAttribute("role", "tablist");
+  const list = viewItems();
+  const tabs = [["All", list.length], ...groups(list).map((g) => [g, list.filter((i) => i.group === g).length])];
+  nav.replaceChildren(...tabs.map(([name, count]) => tabButton(name, name === groupTab[view], () => showTab(name), count)));
+}
+
+function showView(name) {
+  view = name;
+  save("view", name);
   renderTabs();
   $("colour").hidden = name !== "Colour";
   $("draw").hidden = name !== "Draw";
-  $("gallery").hidden = name === "Colour" || name === "Draw";
-  $("weather-live").hidden = name !== "Weather";
+  $("gallery").hidden = !(name in groupTab);
+  $("weather-live").hidden = !(name === "Loops" && groupTab.Loops === "Weather");
   if (name === "Draw") showEditor();
-  else if (name !== "Colour") renderGallery();
+  else if (name in groupTab) renderGallery();
+}
+
+function showTab(name) {
+  groupTab[view] = name;
+  save("tabs", groupTab);
+  showView(view);
 }
 
 function card(item) {
   if (cards.has(item.id)) return cards.get(item.id);
   const el = document.createElement("button");
   el.className = "card";
-  el.classList.toggle("live", item.name === "live");
+  el.classList.toggle("fresh", item.name === "live"); // the live weather
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = Math.round(170 * Math.min(window.devicePixelRatio || 1, 2));
   canvas.setAttribute("role", "img");
@@ -360,10 +446,26 @@ function card(item) {
   name.textContent = item.name;
   const meta = document.createElement("span");
   meta.className = "card-meta";
-  const frames = item.pixels.length;
-  meta.innerHTML = `<span>${frames === 1 ? "picture" : `${frames} frames`}</span><span>${item.group}</span>`;
+  const kind = document.createElement("span");
+  const group = document.createElement("span");
+  group.textContent = item.group;
+  meta.append(kind, group);
   el.append(canvas, name, meta);
   el.addEventListener("click", () => openDetail(item));
+  if (item.live) {
+    el.classList.add("streamed");
+    kind.textContent = "live";
+    el.title = item.about;
+    el.player = livePlayer(canvas, item, `card:${item.id}`, () => Math.min(item.fps, CARD_FPS));
+    el.player.visible = false;
+    drawFrame(canvas.getContext("2d"), BLANK, canvas.width);
+    livePlayers.add(el.player);
+    watcher.observe(el);
+    cards.set(item.id, el);
+    return el;
+  }
+  const frames = item.pixels.length;
+  kind.textContent = frames === 1 ? "picture" : `${frames} frames`;
   el.player = player(canvas, item, () => item.speed);
   el.player.visible = false; // animates once the observer sees it; until then, frame one
   canvas.getContext("2d").drawImage(frameImage(item, 0, canvas.width), 0, 0);
@@ -375,7 +477,9 @@ function card(item) {
 }
 
 function renderGallery() {
-  const shown = currentTab === "All" ? items : items.filter((i) => i.group === currentTab);
+  const tab = groupTab[view];
+  const list = viewItems();
+  const shown = tab === "All" ? list : list.filter((i) => i.group === tab);
   $("gallery").replaceChildren(...shown.map(card));
 }
 
@@ -383,6 +487,7 @@ function forgetCard(id) {
   const old = cards.get(id);
   if (!old) return;
   players.delete(old.player);
+  livePlayers.delete(old.player);
   watcher.unobserve(old);
   cards.delete(id);
 }
@@ -408,33 +513,62 @@ function removeItem(id) {
 const big = { player: null };
 
 function openDetail(item) {
+  stopBigPlayer();
   selected = item;
-  const still = item.pixels.length === 1;
-  $("detail-group").textContent = item.group;
+  const still = !item.live && item.pixels.length === 1;
+  const speed = $("speed");
+  $("detail-group").textContent = item.live ? `Live · ${item.group}` : item.group;
   $("detail-title").textContent = item.name;
   $("bri").value = item.brightness;
-  $("speed").value = item.speed;
+  [speed.min, speed.max] = item.live ? [1, 30] : [0, 100];
+  speed.value = item.live ? (streaming.item === item ? streaming.fps : item.fps) : item.speed;
   $("effect").value = "still";
   $("effect-row").hidden = !still;
-  $("speed-label").textContent = still ? "Effect speed" : "Frame speed";
+  $("speed-label").textContent = item.live ? "Frames per second" : still ? "Effect speed" : "Frame speed";
+  $("send").textContent = item.live ? "Stream to light" : "Send to light";
   $("progress").hidden = true;
   $("send-note").textContent = "";
   $("detail-actions").replaceChildren(...detailActions(item));
   updateDetail();
 
-  if (big.player) players.delete(big.player);
-  big.player = player($("big"), item, () => Number($("speed").value));
-  players.add(big.player);
+  if (item.live) {
+    big.player = livePlayer($("big"), item, "detail", () => Number($("speed").value));
+    if (streaming.item !== item) drawFrame($("big").getContext("2d"), BLANK, $("big").width);
+    livePlayers.add(big.player);
+  } else {
+    big.player = player($("big"), item, () => Number($("speed").value));
+    players.add(big.player);
+  }
   $("detail").hidden = false;
   $("close").focus();
+}
+
+function stopBigPlayer() {
+  if (!big.player) return;
+  players.delete(big.player);
+  livePlayers.delete(big.player);
+  if (big.player.item.live) bridge.live_close("detail");
+  big.player = null;
 }
 
 function updateDetail() {
   const item = selected;
   if (!item) return;
+  const mine = streaming.item === item;
   $("bri-out").textContent = `${$("bri").value}%`;
-  $("speed-out").textContent = `${$("speed").value}%`;
   $("big").style.filter = `brightness(${0.35 + 0.65 * (Number($("bri").value) / 100)})`;
+  $("send").hidden = mine;
+  $("stop").hidden = !mine;
+  $("bri").disabled = mine; // brightness is set when the stream starts
+  if (item.live) {
+    $("speed-out").textContent = `${$("speed").value} fps`;
+    if (mine) streaming.fps = Number($("speed").value);
+    $("detail-meta").textContent =
+      `${item.about}. Drawn here and streamed live: it never repeats, and this page has to ` +
+      "stay open and in front. When you stop, the light keeps the last frame.";
+    return;
+  }
+  $("speed-out").textContent = `${$("speed").value}%`;
   const steps = uploadSteps();
   const seconds = steps.reduce((sum, [, pause]) => sum + pause, 0);
   const frames = item.pixels.length;
@@ -451,12 +585,54 @@ function uploadSteps() {
 
 function closeDetail() {
   $("detail").hidden = true;
-  if (big.player) players.delete(big.player);
-  big.player = null;
+  stopBigPlayer();
+}
+
+// Streaming: Python draws each frame and says which packets to send now (none while
+// the light is still busy with earlier ones), timing the light's replies to set the pace.
+async function streamSelected() {
+  const item = selected;
+  await withLight(async () => {
+    const brightness = Number($("bri").value);
+    const key = "stream";
+    liveOpen(key, item);
+    await light.run(JSON.parse(bridge.stream_begin(brightness, clock())));
+    Object.assign(streaming, { item, stop: false, fps: Number($("speed").value) });
+    setBusy(true);
+    updateDetail();
+    log(`streaming ${item.name}`);
+    toast(`Streaming ${item.name}`);
+    let due = performance.now();
+    let frames = 0;
+    try {
+      while (!streaming.stop && light.connected) {
+        const frame = JSON.parse(bridge.stream_frame(key, clock()));
+        if (big.player && big.player.item === item) {
+          drawFrame($("big").getContext("2d"), fromHex(frame.pixels), $("big").width);
+        }
+        for (const hex of frame.packets) await light.send(fromHex(hex), true);
+        frames += 1;
+        due = Math.max(due + 1000 / streaming.fps, performance.now()); // don't race to catch up
+        await sleep(due - performance.now());
+      }
+    } finally {
+      const end = JSON.parse(bridge.stream_end(brightness));
+      bridge.live_close(key);
+      streaming.item = null;
+      if (light.connected) await light.run(end);
+      log(`stopped streaming ${item.name} after ${frames} frames`);
+      updateDetail();
+    }
+  });
+}
+
+function stopStream() {
+  streaming.stop = true;
 }
 
 async function sendSelected() {
   const item = selected;
+  if (item.live) return streamSelected();
   await withLight(async () => {
     const steps = uploadSteps();
     $("progress").hidden = false;
@@ -914,7 +1090,7 @@ function openInEditor(text, id = null) {
   $("draw-name").value = opened.drawing.name;
   $("draw-speed").value = opened.drawing.speed;
   closeDetail();
-  showTab("Draw");
+  showView("Draw");
   saveDraft();
 }
 
@@ -1059,7 +1235,7 @@ function wireEditor() {
   canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("pointerup", stopPainting);
   canvas.addEventListener("pointercancel", stopPainting);
-  window.addEventListener("resize", () => currentTab === "Draw" && showEditor());
+  window.addEventListener("resize", () => view === "Draw" && showEditor());
 
   document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
   $("mirror").addEventListener("click", () => {
@@ -1134,6 +1310,8 @@ function wire() {
   });
   for (const id of ["bri", "speed", "effect"]) $(id).addEventListener("input", updateDetail);
   $("send").addEventListener("click", sendSelected);
+  $("stop").addEventListener("click", stopStream);
+  $("stop-stream").addEventListener("click", stopStream);
 
   for (const id of ["hue", "sat", "col-bri", "pre-bri"]) $(id).addEventListener("input", updateColour);
   $("send-colour").addEventListener("click", sendColour);
@@ -1177,6 +1355,7 @@ async function boot() {
     text.textContent = "Drawing every scene…";
     await sleep(20); // let the text paint before the busy work
     items = JSON.parse(bridge.items(today())).map(decode);
+    liveItems = JSON.parse(bridge.live_scenes()).map((scene) => ({ ...scene, live: true }));
     loadMine();
     restoreDraft();
   } catch (error) {
@@ -1197,12 +1376,16 @@ async function boot() {
   Object.entries({ hue, sat, "col-bri": bri }).forEach(([id, value]) => ($(id).value = value));
   updateColour();
 
-  const saved = load("tab", "All");
+  const savedTabs = load("tabs", {});
+  for (const [name, list] of [["Loops", items], ["Live", liveItems]]) {
+    if (groups(list).includes(savedTabs[name])) groupTab[name] = savedTabs[name];
+  }
+  const savedView = load("view", "Loops");
   setBusy(false);
   $("boot").hidden = true;
-  showTab(["Colour", "Draw", ...groups()].includes(saved) ? saved : "All");
+  showView(VIEWS.includes(savedView) ? savedView : "Loops");
   requestAnimationFrame(tick);
-  if (place && saved === "Weather") fetchWeather();
+  if (place && view === "Loops" && groupTab.Loops === "Weather") fetchWeather();
   openSharedLink();
 }
 
