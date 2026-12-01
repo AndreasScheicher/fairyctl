@@ -5,7 +5,7 @@ import random
 import pytest
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.games import GAMES, blocks, bricks, invaders, keyboard, leap, pong, snake
+from fairyctl.games import GAMES, blocks, bricks, engine, invaders, keyboard, leap, pong, snake
 from fairyctl.games.engine import (
     BUTTONS,
     DOWN,
@@ -549,3 +549,81 @@ def test_a_short_tap_moves_the_paddle_one_pixel():
     game.step(hold(RIGHT))  # still down on the next tick
     game.step(NOTHING)
     assert game.paddle == paddle + 1
+
+
+class FakeKeys:
+    """Virtual keys for KeyState: which are down, and taps since last asked."""
+
+    def __init__(self) -> None:
+        self.down: set[int] = set()
+        self.tapped: set[int] = set()
+        self.front = True
+
+    def key(self, code: int) -> tuple[bool, bool]:
+        tapped = code in self.tapped
+        self.tapped.discard(code)
+        return code in self.down, tapped
+
+
+def test_real_key_state_gives_presses_holds_and_releases():
+    keys = FakeKeys()
+    keys.tapped.add(0x0D)  # Enter, from starting the command
+    state = keyboard.KeyState(keys.key, lambda: keys.front)
+    assert state.read() == NOTHING
+    keys.down.add(0x27)  # right arrow
+    assert state.read() == press(RIGHT)
+    assert state.read() == hold(RIGHT)
+    keys.down.clear()
+    assert state.read() == NOTHING
+    keys.tapped.add(ord("Z"))  # down and up between two ticks
+    assert state.read() == Input((A,))
+
+
+def test_real_key_state_ignores_keys_for_other_windows():
+    keys = FakeKeys()
+    state = keyboard.KeyState(keys.key, lambda: keys.front)
+    keys.front = False
+    keys.down.add(0x25)
+    assert state.read() == NOTHING
+    keys.front = True
+    assert state.read() == press(LEFT)
+
+
+def test_presses_in_one_tick_add_up():
+    sideways = Repeat(LEFT, RIGHT, delay=3, every=2)
+    assert sideways.step(Input((RIGHT, RIGHT, RIGHT, LEFT))) == 2
+
+
+def test_a_fast_drag_slides_a_shape_several_columns():
+    game = blocks.Blocks(random.Random(1))
+    x = game.x
+    game.step(Input((LEFT, LEFT)))
+    assert game.x == x - 2
+
+
+def test_down_presses_lower_a_shape_a_row_each():
+    game = blocks.Blocks(random.Random(1))
+    y = game.y
+    game.step(Input((DOWN, DOWN)))
+    assert game.y == y + 2
+
+
+def test_each_press_moves_the_pong_paddle_a_pixel():
+    game = pong.Pong(random.Random(1))
+    top = game.player
+    game.step(Input((UP, UP, UP)))
+    assert game.player == top - 3
+
+
+def test_invaders_fire_again_while_a_is_held():
+    game = invaders.Invaders(random.Random(1))
+    game.player = 5  # clear of the shields
+    game.step(hold(A))
+    assert game.shot is not None
+
+
+def test_every_game_says_how_to_play_it_by_touch():
+    for name, info in GAMES.items():
+        assert info.touch in engine.TOUCH_MODES, name
+    with pytest.raises(ValueError, match="touch"):
+        GameInfo(lambda rng: None, 10, "", "", touch="tilt")

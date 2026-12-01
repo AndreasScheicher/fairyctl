@@ -95,8 +95,11 @@ good docs, and avoid over-engineering.
   rate, registered in `GAMES`: snake, blocks, leap (a platformer through generated
   land), invaders, bricks, pong. `Repeat` gives side buttons one step a press and a
   slow repeat while held (a tap spanning a few ticks must not move several steps).
-  `keyboard.py` reads a terminal, which never reports a key let go: a tap is a press,
-  and a key counts as held only while its steady repeats come. Leap collides in the
+  `GameInfo.touch` says how a phone plays it (pad, swipe, drag-x, drag-y); app.js
+  turns gestures into the same button presses. `keyboard.py` reads real key state
+  on Windows (GetAsyncKeyState, while the starting window is in front); elsewhere a
+  terminal never reports a key let go, so a tap is a press and a key counts as held
+  only while its steady repeats come. Leap collides in the
   two columns the hero is drawn in. The owner is fine with familiar colours and genre
   names (leap is coloured like a well-known platformer), but sprites and levels are
   our own. Keep colours solid (a black or one-colour sky) so few pixels change per tick.

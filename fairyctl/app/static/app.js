@@ -1350,6 +1350,8 @@ function showGame(name) {
   $("game-title").textContent = info.name[0].toUpperCase() + info.name.slice(1);
   $("game-about").textContent = info.about;
   $("game-controls").textContent = info.controls;
+  $("games").dataset.touch = info.touch;
+  $("touch-hint").textContent = info.touch_help;
   $("game-score").textContent = "0";
   $("game-best").textContent = bests()[info.name] || 0;
   const first = bridge.game_open(info.name, randomSeed());
@@ -1490,7 +1492,103 @@ function setDpad(direction) {
   $("dpad").querySelectorAll("span").forEach((el) => el.classList.toggle("on", el.dataset.dir === direction));
 }
 
+// Touch gestures, for the games that don't use the pad: how each game is played by
+// touch comes from Python (GameInfo.touch). Gestures become the same button presses
+// as keys, so the games don't know the difference. Drags are relative, so the
+// finger can be anywhere: on the screen, or below it, out of the way.
+const TAP_MS = 250; // shorter, without moving: a tap, which presses A
+const FLICK_MS = 300; // a drag down this quick and long presses B (drop, in Blocks)
+const FLICK_CELLS = 3;
+const SWIPE_CELLS = 1.5; // how far a finger moves before a swipe counts
+const gesture = { id: null };
+
+function touchMode() {
+  return game.info ? game.info.touch : "pad";
+}
+
+function cellSize() {
+  return $("game-canvas").getBoundingClientRect().width / SIZE; // a pixel on screen
+}
+
+function step(button) {
+  buttons.pressed.push(button); // a press, without holding the button
+  gesture.moved = true;
+}
+
+function onGestureStart(event) {
+  const mode = touchMode();
+  if (!game.running || mode === "pad" || event.pointerType === "mouse" || gesture.id !== null) return;
+  event.preventDefault();
+  event.currentTarget.setPointerCapture(event.pointerId);
+  Object.assign(gesture, {
+    id: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    startY: event.clientY,
+    start: performance.now(),
+    moved: false,
+    axis: null,
+  });
+  if (mode !== "swipe") buttons.held.add("a"); // Invaders fires while the finger is down
+}
+
+function onGestureMove(event) {
+  if (event.pointerId !== gesture.id) return;
+  const mode = touchMode();
+  const cell = cellSize();
+  const dx = event.clientX - gesture.x;
+  const dy = event.clientY - gesture.y;
+  if (mode === "swipe") {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < cell * SWIPE_CELLS) return;
+    step(Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down");
+    [gesture.x, gesture.y] = [event.clientX, event.clientY]; // keep going: another turn
+    return;
+  }
+  if (mode === "drag-y") {
+    gesture.y = drag(gesture.y, event.clientY, cell, "up", "down");
+    return;
+  }
+  // drag-x: sideways moves; down lowers (Blocks). Each drag sticks to the way it
+  // set off, so moving sideways doesn't lower a shape by accident.
+  if (!gesture.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= cell) {
+    gesture.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
+  }
+  if (gesture.axis === "x") gesture.x = drag(gesture.x, event.clientX, cell, "left", "right");
+  if (gesture.axis === "y") gesture.y = drag(gesture.y, event.clientY, cell, null, "down");
+}
+
+// Press `back` or `forth` once for each cell the finger moved; returns the new anchor.
+function drag(anchor, position, cell, back, forth) {
+  while (position - anchor >= cell) {
+    step(forth);
+    anchor += cell;
+  }
+  while (anchor - position >= cell) {
+    if (back) step(back);
+    anchor -= cell;
+  }
+  return anchor;
+}
+
+function onGestureEnd(event) {
+  if (event.pointerId !== gesture.id) return;
+  const quick = performance.now() - gesture.start;
+  const down = event.clientY - gesture.startY;
+  if (touchMode() === "drag-x" && quick < FLICK_MS && down > cellSize() * FLICK_CELLS) step("b");
+  else if (!gesture.moved && quick < TAP_MS) step("a");
+  buttons.held.delete("a");
+  gesture.id = null;
+}
+
+function wireGestures() {
+  const area = document.querySelector(".game-main");
+  area.addEventListener("pointerdown", onGestureStart);
+  area.addEventListener("pointermove", onGestureMove);
+  for (const type of ["pointerup", "pointercancel"]) area.addEventListener(type, onGestureEnd);
+}
+
 function wireGames() {
+  wireGestures();
   document.addEventListener("keydown", (event) => onKey(event, true));
   document.addEventListener("keyup", (event) => onKey(event, false));
   window.addEventListener("blur", releaseAll);

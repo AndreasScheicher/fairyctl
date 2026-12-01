@@ -92,7 +92,8 @@ class Invaders:
             self.pause -= 1
             return
         self.player = min(SIZE - len(PLAYER[0]), max(0, self.player + self.sideways.step(keys)))
-        if self.shot is None and any(b in (A, B, UP) for b in keys.pressed):
+        fire = {A, B, UP} & (set(keys.pressed) | keys.held)  # held: fires again at once
+        if self.shot is None and fire:
             self.shot = (self.player + 1, PLAYER_TOP - 1)
         self._move_shot()
         if not self._alive():

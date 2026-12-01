@@ -76,11 +76,12 @@ class Repeat:
         self.held_for = 0
 
     def step(self, keys: Input) -> int:
-        """-1, 0 or 1."""
+        """How many steps forth (negative: back). Presses add up, so a finger dragged
+        fast across a touch screen can move several steps in a tick."""
         pressed = [b for b in keys.pressed if b in (self.back, self.forth)]
         if pressed:
             self.held_for = 0
-            return -1 if pressed[-1] == self.back else 1
+            return pressed.count(self.forth) - pressed.count(self.back)
         held = [b for b in (self.back, self.forth) if b in keys.held]
         if len(held) != 1:
             self.held_for = 0
@@ -101,12 +102,30 @@ class Game(Protocol):
 
 @dataclass(frozen=True)
 class GameInfo:
-    """A game's maker (given a random.Random), its pace, and how to play it."""
+    """A game's maker (given a random.Random), its pace, and how to play it: with
+    buttons (`controls`), and on a touch screen (`touch`, explained by `touch_help`).
+
+    Touch screens turn gestures into the same buttons (see the web app's app.js):
+    "pad" shows a d-pad with A and B; "swipe" makes each swipe an arrow press;
+    "drag-x" makes a finger dragged sideways press left or right once per pixel's
+    width on the screen (and down for each pixel down), a tap press A, a quick
+    flick down press B, and holds A while the finger is down; "drag-y" is the same
+    with up and down.
+    """
 
     make: Callable[[random.Random], Game]
     fps: float
     about: str
     controls: str
+    touch: str = "pad"
+    touch_help: str = ""
+
+    def __post_init__(self) -> None:
+        if self.touch not in TOUCH_MODES:
+            raise ValueError(f"touch must be one of {', '.join(TOUCH_MODES)}")
+
+
+TOUCH_MODES = ("pad", "swipe", "drag-x", "drag-y")
 
 
 CROWN = ["#.#.#", "#####", "#####"]

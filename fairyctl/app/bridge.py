@@ -192,7 +192,14 @@ def game_list() -> str:
     """Every game, with what it is, how to play it and its pace."""
     return json.dumps(
         [
-            {"name": name, "about": info.about, "controls": info.controls, "fps": info.fps}
+            {
+                "name": name,
+                "about": info.about,
+                "controls": info.controls,
+                "touch": info.touch,
+                "touch_help": info.touch_help,
+                "fps": info.fps,
+            }
             for name, info in games.GAMES.items()
         ]
     )

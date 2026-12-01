@@ -205,13 +205,18 @@ the pixels that change go to the light, mostly one small packet a tick.
 
 - **Web app, laptop:** the arrow keys or WASD; A is Space or Z, B is X. A gamepad
   works too. **Play here** plays in the page; **Play on the light** streams it.
-- **Web app, phone:** while you play, the game fills the screen with a d-pad you can
-  slide your thumb around, and A and B. Turn the phone sideways for the pad on both
-  sides. The screen stays on while you play.
+- **Web app, phone:** while you play, the game fills the screen, and each game
+  steers the way it suits a finger. Swipe anywhere to turn the snake. In blocks,
+  bricks, invaders and pong, drag anywhere below the screen: the piece, paddle or
+  cannon moves a pixel for each pixel's width your finger moves; a tap turns a shape
+  or launches the ball, a flick down drops a shape, and invaders fires while your
+  finger is down. Leap gets a d-pad and A and B (turn the phone sideways for them
+  on both sides). The screen stays on while you play.
 - **Command line:** `fairyctl play leap` streams to the light; `--preview` plays in the
-  terminal. A terminal reports key repeats but never a key being let go, so a tap
-  is one step and a key only counts as held once its repeats start, about half a
-  second in (running in `leap` pauses that long).
+  terminal. On Windows it reads the keys really held down, while the terminal you
+  started it from is in front. Other terminals only report key repeats, never a key
+  being let go, so there a key counts as held once its repeats start, about half a
+  second in.
 
 A game is a class with `step(keys)` and `draw()` (see `fairyctl/games/engine.py`), so a
 new one is a file in `fairyctl/games/` and a line in its `GAMES`.

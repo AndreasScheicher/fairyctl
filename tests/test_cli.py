@@ -1,7 +1,6 @@
 """CLI tests that never open a Bluetooth connection."""
 
 import functools
-import itertools
 import random
 import textwrap
 from datetime import datetime, timedelta
@@ -482,12 +481,10 @@ def test_play_needs_a_known_game(capsys):
 
 
 def test_game_frames_play_the_typed_keys_and_report_each_end():
-    typed = iter([["up"], [], []])
+    keys = iter([engine.Input(("up",)), engine.NOTHING, engine.NOTHING])
     ended = []
     info = engine.GameInfo(lambda rng: _Ending(), fps=1, about="", controls="")
-    frames = cli.game_frames(
-        info, lambda: next(typed), random.Random(1), itertools.count().__next__, ended.append
-    )
+    frames = cli.game_frames(info, lambda: next(keys), random.Random(1), ended.append)
     next(frames)
     assert len(ended) == 1 and ended[0].over
     next(frames)

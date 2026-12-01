@@ -92,6 +92,8 @@ class Blocks:
         for button in keys.pressed:
             if button in (UP, A):
                 self._turn()
+            elif button == DOWN and self._fits(self.rows, self.x, self.y + 1):
+                self.y += 1  # a row at a time, like a finger dragged down
             elif button == B:
                 while self._fits(self.rows, self.x, self.y + 1):
                     self.y += 1
@@ -116,8 +118,11 @@ class Blocks:
                 return
 
     def _slide(self, dx: int) -> None:
-        if dx and self._fits(self.rows, self.x + dx, self.y):
-            self.x += dx
+        step = 1 if dx > 0 else -1
+        for _ in range(abs(dx)):
+            if not self._fits(self.rows, self.x + step, self.y):
+                return
+            self.x += step
 
     def _lock(self) -> None:
         for dx, dy in cells(self.rows):

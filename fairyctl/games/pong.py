@@ -46,8 +46,9 @@ class Pong:
         self.vx, self.vy = toward * self.speed * math.cos(angle), self.speed * math.sin(angle)
 
     def step(self, keys: Input) -> None:
-        move = (DOWN in keys.held or DOWN in keys.pressed) - (UP in keys.held or UP in keys.pressed)
-        self.player = self._clamp(self.player + move * PLAYER_SPEED)
+        steps = keys.pressed.count(DOWN) - keys.pressed.count(UP)  # a pixel a press
+        held = (DOWN in keys.held) - (UP in keys.held)
+        self.player = self._clamp(self.player + steps + held * PLAYER_SPEED)
         self._think()
         if self.wait:
             self.wait -= 1

@@ -10,7 +10,6 @@ import itertools
 import os
 import random
 import sys
-import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import date, datetime
 from pathlib import Path
@@ -335,9 +334,9 @@ async def play_game(args: argparse.Namespace, name: str, info: engine.GameInfo) 
     brightness = 100 if getattr(args, "brightness", None) is None else args.brightness
     print(f"{name}: {info.controls} q quits.", flush=True)
     try:
-        with keyboard.terminal() as typed:
+        with keyboard.terminal() as read_keys:
             on_over = None if args.preview else print_score
-            frames = game_frames(info, typed, on_over=on_over)
+            frames = game_frames(info, read_keys, on_over=on_over)
             if args.preview:
                 await preview_stream(frames, info.fps)
                 return
@@ -360,17 +359,15 @@ def print_score(play: engine.Play) -> None:
 
 def game_frames(
     info: engine.GameInfo,
-    typed: Callable[[], list[str]],
+    read_keys: Callable[[], engine.Input],
     rng: random.Random | None = None,
-    clock: Callable[[], float] = time.monotonic,
     on_over: Callable[[engine.Play], None] | None = None,
 ) -> Iterator[curtain.Grid]:
-    """A game's pictures, one a tick, played with the keys `typed` returns."""
+    """A game's pictures, one a tick, played with the keys `read_keys` returns."""
     play = engine.Play(info, rng or random.Random())
-    held = keyboard.HeldKeys()
     while True:
         was_over = play.over
-        grid = play.tick(held.read(typed(), clock()))
+        grid = play.tick(read_keys())
         if play.over and not was_over and on_over:
             on_over(play)
         yield grid
