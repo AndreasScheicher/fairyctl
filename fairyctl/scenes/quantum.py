@@ -184,29 +184,29 @@ def _quasi_colour(w: float) -> RGB:
 
 CAT_ALPHA = 1.6
 CAT_EXTENT = 4.5
+CAT_STEPS = 8  # steps per frame of the loop, so a stream can turn the cat smoothly
 
 
 @cache
-def cat_frames() -> tuple[tuple[tuple[float, ...], ...], ...]:
-    """An even cat state |a> + |-a> turning half a circle in phase space, which
-    brings it back to itself: a harmonic oscillator adds phase exp(-i n t), and an
-    even cat has only even n."""
+def cat_wigner(substep: int) -> tuple[tuple[float, ...], ...]:
+    """The Wigner function `substep` of FRAMES * CAT_STEPS into a half turn of an
+    even cat state |a> + |-a>, which brings it back to itself: a harmonic oscillator
+    adds phase exp(-i n t), and an even cat has only even n."""
     cat = _normalised(
         [a + b for a, b in zip(coherent(CAT_ALPHA), coherent(-CAT_ALPHA), strict=True)]
     )
-    frames = []
-    for step in range(FRAMES):
-        turn = math.pi * step / FRAMES
-        state = [c * cmath.exp(-1j * n * turn) for n, c in enumerate(cat)]
-        frames.append(tuple(tuple(row) for row in wigner(state, CAT_EXTENT)))
-    return tuple(frames)
+    turn = math.pi * substep / (FRAMES * CAT_STEPS)
+    state = [c * cmath.exp(-1j * n * turn) for n, c in enumerate(cat)]
+    return tuple(tuple(row) for row in wigner(state, CAT_EXTENT))
 
 
-def cat(step: int) -> curtain.Grid:
+def cat(step: float) -> curtain.Grid:
     """Schrodinger's cat in a harmonic oscillator: two coherent states (the blobs)
     at once, with interference fringes between them that dip below zero (blue).
-    A negative quasi-probability is the signature of a quantum state."""
-    return [[_quasi_colour(w) for w in row] for row in cat_frames()[step % FRAMES]]
+    A negative quasi-probability is the signature of a quantum state. Takes
+    fractions of a step too, to the nearest 1/CAT_STEPS."""
+    substep = round(step * CAT_STEPS) % (FRAMES * CAT_STEPS)
+    return [[_quasi_colour(w) for w in row] for row in cat_wigner(substep)]
 
 
 KERR_ALPHA = 2.5

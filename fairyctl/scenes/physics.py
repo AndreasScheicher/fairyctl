@@ -103,7 +103,7 @@ def black_hole(step: int) -> curtain.Grid:
     grid = _blank()
     orbit = 2 * math.pi * _turn(step)
     for index, (x, y) in enumerate(HOLE_STARS):
-        if (step + index * 3) % 4:
+        if (math.floor(step) + index * 3) % 4:  # whole steps, for streams too
             grid[y][x] = WHITE
     for y in range(SIZE):
         for x in range(SIZE):
@@ -155,7 +155,7 @@ def vortex(step: int) -> curtain.Grid:
                 grid[y][x] = WHITE
     for y in STREAM_ROWS:  # the free stream: tracer dots, one column a frame
         for x in range(SIZE):
-            if (x - step) % FRAMES == 0:
+            if (x - round(step)) % FRAMES == 0:  # whole steps, for streams too
                 grid[y][x] = WHITE
     return grid
 

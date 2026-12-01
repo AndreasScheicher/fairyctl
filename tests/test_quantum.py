@@ -68,7 +68,7 @@ def test_coherent_state_wigner_is_normalised_and_positive():
 
 
 def test_cat_state_wigner_goes_negative():
-    frame = quantum.cat_frames()[0]
+    frame = quantum.cat_wigner(0)
     assert min(map(min, frame)) < -0.5  # far below anything classical
 
 

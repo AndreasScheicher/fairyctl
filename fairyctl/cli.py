@@ -203,15 +203,33 @@ async def cmd_ambient(args: argparse.Namespace) -> None:
     await show(args, ambient.frames(args.scene))
 
 
+async def cmd_show(args: argparse.Namespace) -> None:
+    """Upload any loop or picture by its id; the light then plays it on its own."""
+    if args.item is None:
+        list_loops()
+        return
+    item = catalog.ITEMS.get(args.item)
+    if item is None:
+        raise ValueError(f"no item {args.item!r}; run `fairyctl show` to list them")
+    if args.speed is None:
+        args.speed = item.speed
+    if args.brightness is None:
+        args.brightness = item.brightness
+    await show(args, item.frames())
+
+
+def list_loops() -> None:
+    groups: dict[str, list[str]] = {}
+    for item in catalog.ITEMS.values():
+        groups.setdefault(item.group, []).append(item.id)
+    for group, ids in groups.items():
+        print(f"  {group}: {', '.join(ids)}")
+
+
 async def cmd_stream(args: argparse.Namespace) -> None:
     """Stream a live scene, or loop any catalog item, frame by frame."""
     if args.item is None:
-        print(f"Live: {', '.join(f'live/{name}' for name in live.SCENES)}")
-        groups: dict[str, list[str]] = {}
-        for item in catalog.ITEMS.values():
-            groups.setdefault(item.group, []).append(item.id)
-        for group, ids in groups.items():
-            print(f"{group}: {', '.join(ids)}")
+        list_streams()
         return
     frames, fps, brightness = stream_source(args.item, home_point(args.config))
     fps = args.fps or fps
@@ -226,6 +244,16 @@ async def cmd_stream(args: argparse.Namespace) -> None:
     light = Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR)  # quiet: no packet log
     async with light:
         await display.stream(light, frames, fps, brightness)
+
+
+def list_streams() -> None:
+    """Live scenes with what they show, then the loops, which stream round and round."""
+    print("Live scenes, endless:")
+    for name, scene in live.SCENES.items():
+        print(f"  {'live/' + name:18} {scene.group:8} {scene.about}")
+    print()
+    print("Loops, streamed round and round (`fairyctl show` uploads them instead):")
+    list_loops()
 
 
 def stream_source(
@@ -360,10 +388,10 @@ async def show(args: argparse.Namespace, frames: Sequence[curtain.Grid]) -> None
             print(render.preview(frame))
         return
     async with connect(args.address) as light:
+        brightness = getattr(args, "brightness", None) or 100
         if len(frames) == 1:
-            await display.show_picture(light, frames[0])
+            await display.show_picture(light, frames[0], brightness=brightness)
         else:
-            brightness = getattr(args, "brightness", None) or 100
             await display.play_frames(light, frames, brightness, args.speed)
         await asyncio.sleep(REPLY_WAIT)
 
@@ -530,7 +558,20 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
         help="how fast the frames switch, percent (default: per scene)",
     )
 
-    p = add("stream", cmd_stream, "play any item live, frame by frame (no item: list them)")
+    p = add("show", cmd_show, "upload any loop or picture by id, e.g. physics/vortex (no id: list)")
+    p.add_argument("item", nargs="?", help="an id such as quantum/kerr or holiday/dance")
+    p.add_argument("-p", "--preview", action="store_true", help="draw it in the terminal instead")
+    p.add_argument(
+        "-b", "--brightness", type=percent, help="percent (default: per item, mostly 100)"
+    )
+    p.add_argument(
+        "-s",
+        "--speed",
+        type=percent,
+        help="how fast the frames switch, percent (default: per item)",
+    )
+
+    p = add("stream", cmd_stream, "play a live scene or loop frame by frame (no id: list)")
     p.add_argument("item", nargs="?", help="an id such as live/pond or ambient/fire")
     p.add_argument(
         "-f",
@@ -638,7 +679,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     args.config = settings
     listing = (args.command == "drawing" and args.name is None) or (
-        args.command == "stream" and args.item is None
+        args.command in ("show", "stream") and args.item is None
     )
     if (
         args.needs_light

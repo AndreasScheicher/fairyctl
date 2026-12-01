@@ -391,6 +391,24 @@ def test_stream_lists_items_without_a_light(capsys):
     assert "ambient/fire" in capsys.readouterr().out
 
 
+def test_show_lists_loops_without_a_light(capsys):
+    assert cli.main(["show"]) == 0
+    assert "quantum/kerr" in capsys.readouterr().out
+
+
+def test_show_uploads_any_loop_at_its_own_speed(recording_light):
+    item = cli.catalog.ITEMS["physics/vortex"]
+    assert cli.main(["show", "physics/vortex", "-a", "AA:BB:CC:DD:EE:FF"]) == 0
+    steps = cli.curtain.frames_upload(item.frames(), item.brightness, item.speed)
+    assert recording_light.sent == [p for p, _ in steps]
+
+
+def test_show_unknown_item_is_an_error(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["show", "nope/nothing", "-a", "AA:BB:CC:DD:EE:FF"])
+    assert "no item" in capsys.readouterr().err
+
+
 def test_stream_unknown_item_is_an_error(capsys):
     with pytest.raises(SystemExit):
         cli.main(["stream", "nope/nothing", "-a", "AA:BB:CC:DD:EE:FF"])

@@ -7,9 +7,10 @@ import pytest
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE
-from fairyctl.scenes import live
+from fairyctl.scenes import ambient, live
 
 RANDOM = [name for name, scene in live.SCENES.items() if not scene.clock]
+SMOOTH = [name for name in RANDOM if "smooth" in live.SCENES[name].frames.__qualname__]
 
 
 def take(name, count, seed=1):
@@ -24,10 +25,24 @@ def test_scenes_draw_valid_frames_that_keep_changing(name):
     assert len({str(grid) for grid in frames}) > 20
 
 
-@pytest.mark.parametrize("name", RANDOM)
+@pytest.mark.parametrize("name", [name for name in RANDOM if name not in SMOOTH])
 def test_scenes_repeat_for_the_same_seed(name):
     assert take(name, 10, seed=7) == take(name, 10, seed=7)
     assert take(name, 10, seed=7) != take(name, 10, seed=8)
+
+
+def test_smooth_loops_pass_through_the_loop_frames_and_close():
+
+    frames = list(itertools.islice(live.smooth(ambient.spiral, 32)(random.Random()), 33))
+    assert frames[4] == ambient.spiral(1)  # 32 per loop: every 4th is a frame of the 8
+    assert frames[32] == frames[0]
+    assert frames[1] not in (frames[0], frames[4])
+
+
+def test_every_scene_says_what_it_shows():
+    for scene in live.SCENES.values():
+        assert scene.group in {"Earth", "Physics", "Quantum", "Ambient"}
+        assert 10 < len(scene.about) <= 60
 
 
 def test_life_wraps_round_the_edges():

@@ -14,13 +14,21 @@ import random
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import cache
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
-from fairyctl.scenes import ambient, daynight, earth_map, physics, simulations, wavefunction
+from fairyctl.scenes import (
+    ambient,
+    daynight,
+    earth_map,
+    physics,
+    quantum,
+    simulations,
+    wavefunction,
+)
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -479,47 +487,113 @@ def _swim(f: _Fish, rng: random.Random) -> None:
 
 @dataclass(frozen=True)
 class LiveScene:
-    """A scene's frames and its default pace. A clock scene follows the time of day
-    instead of chance: its frames function takes the home location (or None)."""
+    """A scene's frames, its default pace and what it shows. A clock scene follows
+    the time of day instead of chance: its frames function takes the home location
+    (or None) and a function that returns the time now."""
 
     frames: Callable[..., Frames]
     fps: float
+    group: str
+    about: str
     brightness: int = 100
     clock: bool = False
+
+
+# Loops drawn finely: some loop scenes move continuously, so a stream can draw them
+# at many more steps than the light's 8 frames, and they glide instead of jumping.
+
+
+def smooth(draw: Callable[[float], curtain.Grid], per_loop: int) -> Callable[..., Frames]:
+    """A loop scene's frames, drawn `per_loop` times per loop instead of 8."""
+
+    def frames(_: random.Random) -> Frames:
+        step = 0
+        while True:
+            yield draw(step * ambient.FRAMES / per_loop)
+            step = (step + 1) % per_loop
+
+    return frames
 
 
 DAYLAPSE_STEP = timedelta(minutes=6)  # a day in 24 s at 10 fps
 
 
-def _daynight(home: daynight.Point | None) -> Frames:
-    return daynight.frames(daynight.now, home)
+def _daynight(home: daynight.Point | None, now: Callable[[], datetime]) -> Frames:
+    return daynight.frames(now, home)
 
 
-def _daylapse(home: daynight.Point | None) -> Frames:
-    return daynight.frames(daynight.timelapse(daynight.now(), DAYLAPSE_STEP), home)
+def _daylapse(home: daynight.Point | None, now: Callable[[], datetime]) -> Frames:
+    return daynight.frames(daynight.timelapse(now(), DAYLAPSE_STEP), home)
 
 
 SCENES: dict[str, LiveScene] = {
-    "life": LiveScene(life, 6),
-    "lorenz": LiveScene(lorenz, 20),
-    "flames": LiveScene(flames, 10),
-    "matrix": LiveScene(matrix, 10),
-    "pond": LiveScene(pond, 10),
-    "earth": LiveScene(earth, 16),
-    "aurora": LiveScene(aurora, 10),
-    "aquarium": LiveScene(aquarium, 10),
-    "schrodinger": LiveScene(wavefunction.frames, 10),
-    "tunnelling": LiveScene(wavefunction.tunnelling, 10),
-    "pendulum": LiveScene(simulations.pendulum, 20),
-    "ising": LiveScene(simulations.ising, 10),
-    "turing": LiveScene(simulations.turing, 10),
-    "brownian": LiveScene(simulations.brownian, 15),
-    "daynight": LiveScene(_daynight, 1, clock=True),
-    "daylapse": LiveScene(_daylapse, 10, clock=True),
+    "earth": LiveScene(
+        earth, 16, "Earth", "The Earth turning as seen from the Sun, with deserts and ice"
+    ),
+    "daynight": LiveScene(
+        _daynight,
+        1,
+        "Earth",
+        "Where it is day and night right now, lit by the real Sun",
+        clock=True,
+    ),
+    "daylapse": LiveScene(
+        _daylapse,
+        10,
+        "Earth",
+        "A whole day of sunlight sweeping the map in 24 seconds",
+        clock=True,
+    ),
+    "pendulum": LiveScene(
+        simulations.pendulum, 20, "Physics", "Three double pendulums a hair apart: chaos"
+    ),
+    "lorenz": LiveScene(lorenz, 20, "Physics", "A point tracing the Lorenz attractor"),
+    "ising": LiveScene(
+        simulations.ising, 10, "Physics", "A magnet swept through its critical point"
+    ),
+    "turing": LiveScene(
+        simulations.turing, 10, "Physics", "Reaction-diffusion growing spots, worms and mazes"
+    ),
+    "brownian": LiveScene(
+        simulations.brownian, 15, "Physics", "A grain jostled by molecules into a random walk"
+    ),
+    "pond": LiveScene(pond, 10, "Physics", "Raindrops on a pond, by the wave equation"),
+    "flames": LiveScene(flames, 10, "Physics", "A heat simulation of flames in the wind"),
+    "blackhole": LiveScene(
+        smooth(physics.black_hole, 64), 12, "Physics", "A hot spot orbiting a black hole"
+    ),
+    "vortex": LiveScene(smooth(physics.vortex, 48), 12, "Physics", "Whirls shed behind a cylinder"),
+    "ripples": LiveScene(
+        smooth(physics.ripples, 48), 12, "Physics", "Two-source interference on water"
+    ),
+    "schrodinger": LiveScene(
+        wavefunction.frames, 10, "Quantum", "A wavefunction in a random landscape, measured"
+    ),
+    "tunnelling": LiveScene(
+        wavefunction.tunnelling, 10, "Quantum", "A wave packet tunnelling through barriers"
+    ),
+    "cat": LiveScene(
+        smooth(quantum.cat, 64), 12, "Quantum", "A Schrodinger cat state turning in phase space"
+    ),
+    "entangle": LiveScene(
+        smooth(quantum.entangle, 64), 12, "Quantum", "Two qubits entangling and back again"
+    ),
+    "life": LiveScene(life, 6, "Ambient", "The Game of Life on a wrapping board"),
+    "aurora": LiveScene(aurora, 10, "Ambient", "Northern lights with substorms over a hill"),
+    "aquarium": LiveScene(aquarium, 10, "Ambient", "Fish wandering through blue water"),
+    "matrix": LiveScene(matrix, 10, "Ambient", "Digital rain that never repeats"),
+    "spiral": LiveScene(
+        smooth(ambient.spiral, 48), 12, "Ambient", "A rainbow spiral turning smoothly"
+    ),
 }
 
 
-def frames(name: str, seed: int | None = None, home: daynight.Point | None = None) -> Frames:
-    """A scene's frames: random ones from `seed`, clock ones lit for `home`."""
+def frames(
+    name: str,
+    seed: int | None = None,
+    home: daynight.Point | None = None,
+    now: Callable[[], datetime] = daynight.now,
+) -> Frames:
+    """A scene's frames: random ones from `seed`, clock ones lit for `home` at `now`."""
     scene = SCENES[name]
-    return scene.frames(home) if scene.clock else scene.frames(random.Random(seed))
+    return scene.frames(home, now) if scene.clock else scene.frames(random.Random(seed))
