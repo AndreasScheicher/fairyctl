@@ -9,12 +9,14 @@ from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE
 from fairyctl.scenes import live
 
+RANDOM = [name for name, scene in live.SCENES.items() if not scene.clock]
+
 
 def take(name, count, seed=1):
     return list(itertools.islice(live.frames(name, seed), count))
 
 
-@pytest.mark.parametrize("name", list(live.SCENES))
+@pytest.mark.parametrize("name", RANDOM)
 def test_scenes_draw_valid_frames_that_keep_changing(name):
     frames = take(name, 60)
     for grid in frames:
@@ -22,7 +24,7 @@ def test_scenes_draw_valid_frames_that_keep_changing(name):
     assert len({str(grid) for grid in frames}) > 20
 
 
-@pytest.mark.parametrize("name", list(live.SCENES))
+@pytest.mark.parametrize("name", RANDOM)
 def test_scenes_repeat_for_the_same_seed(name):
     assert take(name, 10, seed=7) == take(name, 10, seed=7)
     assert take(name, 10, seed=7) != take(name, 10, seed=8)

@@ -314,6 +314,10 @@ pauses at all (one packet of 40 pixels per step), ending exactly where it should
 The light acknowledges each `D0` (`aa d0 00 7a`) but not `DA`. After `D0` action
 `04` and `01`, the last frame stays on.
 
+The frame's length is a single byte, so a `DA` packet can carry at most 84 pixels
+(1 + 84 × 3 = 253 bytes of payload), whatever the Bluetooth MTU. fairyctl sends 79,
+as the app does; ❓ 84 hasn't been tried.
+
 `fairyctl stream` uses this to play any scene frame by frame: as many frames as
 you like, at a pace set by the sender, sending only the pixels that changed.
 

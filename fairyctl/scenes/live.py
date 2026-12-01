@@ -14,12 +14,13 @@ import random
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import timedelta
 from functools import cache
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
-from fairyctl.scenes import ambient, earth_map, physics
+from fairyctl.scenes import ambient, daynight, earth_map, physics
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -474,9 +475,24 @@ def _swim(f: _Fish, rng: random.Random) -> None:
 
 @dataclass(frozen=True)
 class LiveScene:
-    frames: Callable[[random.Random], Frames]
+    """A scene's frames and its default pace. A clock scene follows the time of day
+    instead of chance: its frames function takes the home location (or None)."""
+
+    frames: Callable[..., Frames]
     fps: float
     brightness: int = 100
+    clock: bool = False
+
+
+DAYLAPSE_STEP = timedelta(minutes=6)  # a day in 24 s at 10 fps
+
+
+def _daynight(home: daynight.Point | None) -> Frames:
+    return daynight.frames(daynight.now, home)
+
+
+def _daylapse(home: daynight.Point | None) -> Frames:
+    return daynight.frames(daynight.timelapse(daynight.now(), DAYLAPSE_STEP), home)
 
 
 SCENES: dict[str, LiveScene] = {
@@ -488,8 +504,12 @@ SCENES: dict[str, LiveScene] = {
     "earth": LiveScene(earth, 8),
     "aurora": LiveScene(aurora, 10),
     "aquarium": LiveScene(aquarium, 10),
+    "daynight": LiveScene(_daynight, 1, clock=True),
+    "daylapse": LiveScene(_daylapse, 10, clock=True),
 }
 
 
-def frames(name: str, seed: int | None = None) -> Frames:
-    return SCENES[name].frames(random.Random(seed))
+def frames(name: str, seed: int | None = None, home: daynight.Point | None = None) -> Frames:
+    """A scene's frames: random ones from `seed`, clock ones lit for `home`."""
+    scene = SCENES[name]
+    return scene.frames(home) if scene.clock else scene.frames(random.Random(seed))

@@ -153,7 +153,12 @@ to see the picture in your terminal instead, without a light.
   from [Natural Earth](https://www.naturalearthdata.com/)'s public-domain map),
   `aurora` (a green curtain drifting over a snowy hill, with substorms now and
   then: racing rays, a pink lower edge and dancing violet, red and blue tops) and
-  `aquarium` (four fish wandering on their own through blue water). `--fps` sets
+  `aquarium` (four fish wandering on their own through blue water). `daynight`
+  shows where on Earth it is day and night right now: a world map lit by the real
+  Sun, with the twilight band, the point where the Sun is overhead, the local time,
+  and your home from `[weather]` in the config blinking (the clock is yellow while
+  the Sun is up there, blue after dark). `daylapse` runs the same map through a
+  whole day in 24 seconds. `--fps` sets
   the pace, `--seconds` a time limit, and `--preview` plays it in the terminal.
 - **advent**: an Advent wreath that lights one more candle each Advent Sunday,
   with flickering flames, or an Advent calendar that opens today's door to a small

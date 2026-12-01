@@ -213,7 +213,7 @@ async def cmd_stream(args: argparse.Namespace) -> None:
         for group, ids in groups.items():
             print(f"{group}: {', '.join(ids)}")
         return
-    frames, fps, brightness = stream_source(args.item)
+    frames, fps, brightness = stream_source(args.item, home_point(args.config))
     fps = args.fps or fps
     if args.seconds is not None:
         frames = itertools.islice(frames, max(1, round(args.seconds * fps)))
@@ -228,16 +228,27 @@ async def cmd_stream(args: argparse.Namespace) -> None:
         await display.stream(light, frames, fps, brightness)
 
 
-def stream_source(item_id: str) -> tuple[Iterator[curtain.Grid], float, int]:
+def stream_source(
+    item_id: str, home: tuple[float, float] | None = None
+) -> tuple[Iterator[curtain.Grid], float, int]:
     """(frames, default fps, brightness) for `live/<name>` or a catalog item id."""
     group, _, name = item_id.partition("/")
     if group == "live" and name in live.SCENES:
         scene = live.SCENES[name]
-        return live.frames(name), scene.fps, scene.brightness
+        return live.frames(name, home=home), scene.fps, scene.brightness
     item = catalog.ITEMS.get(item_id)
     if item is None:
         raise ValueError(f"no item {item_id!r}; run `fairyctl stream` to list them")
     return itertools.cycle(item.frames()), STREAM_FPS, item.brightness
+
+
+def home_point(settings: dict) -> tuple[float, float] | None:
+    """Home from the config's [weather] section, if there is one."""
+    try:
+        place = config.weather_place(settings)
+    except config.ConfigError:
+        return None
+    return place.latitude, place.longitude
 
 
 async def preview_stream(frames: Iterable[curtain.Grid], fps: float) -> None:
