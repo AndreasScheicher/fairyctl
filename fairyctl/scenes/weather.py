@@ -51,6 +51,7 @@ class Weather:
     temperature_hours: tuple[float, ...] = ()  # °C, per hour from now
     moon_phase: float = 0.5  # 0 new moon, 0.25 first quarter, 0.5 full, 0.75 last quarter
     southern: bool = False  # south of the equator, the moon is lit from the other side
+    wind_direction: float = 270  # degrees the wind comes from: 270 is a westerly
 
     @property
     def beaufort(self) -> int:
@@ -66,6 +67,7 @@ def query(latitude: float, longitude: float) -> dict[str, Any]:
         "temperature_2m",
         "apparent_temperature",
         "wind_speed_10m",
+        "wind_direction_10m",
         "cloud_cover",
         "weather_code",
         "is_day",
@@ -103,6 +105,7 @@ def parse(data: dict[str, Any]) -> Weather:
             temperature_hours=tuple(temperatures),
             moon_phase=moon_phase(datetime.fromisoformat(current["time"])),
             southern=float(data.get("latitude", 0)) < 0,
+            wind_direction=float(current.get("wind_direction_10m", 270)),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise FetchError(f"unexpected weather data: {exc!r}") from None
