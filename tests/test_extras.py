@@ -48,3 +48,35 @@ def test_snow_settles_and_thaws():
     ground = [sum(row[x] == WHITE for row in g[12:18] for x in (0, 1)) for g in frames]
     assert max(ground) > 1  # snow piles up beside the houses
     assert max(ground[-200:]) <= 2 * (extras.SNOW_LIMIT + 1)
+
+
+def test_countdown_to_christmas():
+    when = datetime(2026, 12, 1, 21, 48, 30, tzinfo=UTC)
+    left = extras.until_christmas(when)
+    assert (left.days, left.seconds // 60) == (23, 131)
+    assert extras.until_christmas(datetime(2026, 12, 25, 10, tzinfo=UTC)).total_seconds() == 0
+    assert extras.until_christmas(datetime(2026, 12, 27, tzinfo=UTC)).days == 363
+
+
+def test_countdown_shows_a_tree_on_christmas_day():
+    day = next(extras.countdown(None, lambda: datetime(2026, 12, 25, 9, tzinfo=UTC)))
+    assert sum(row.count(extras.hue(120)) for row in day) > 30
+
+
+def test_fourier_terms_rebuild_the_shape():
+    import cmath
+    import math
+
+    shape, _ = extras.SHAPES[0]
+    terms = extras.fourier_terms(shape)
+    for t in (0.3, 1.7, 4.0):
+        drawn = sum(c * cmath.exp(1j * speed * t) for speed, c in terms)
+        assert abs(drawn - shape(t)) < 0.05
+    assert abs(terms[0][1]) >= abs(terms[-1][1])
+    assert math.isclose(len(terms), extras.FOURIER_TERMS)
+
+
+def test_mandelbrot_inside_is_black_and_outside_coloured():
+    grid = extras.mandelbrot_frame(3.0, complex(-0.5, 0))
+    assert grid[10][10] == OFF  # the main cardioid
+    assert grid[0][0] != OFF  # far outside escapes at once

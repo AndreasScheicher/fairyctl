@@ -409,3 +409,175 @@ def _secret_frame(state: list[Vector], gate: str | None, queries: int,
     for i in range(queries):
         canvas.set(9 + 2 * i, QUERY_ROW, ORACLE)
     return canvas.grid()
+
+
+# Teleportation -----------------------------------------------------------------------
+#
+# Three qubits as a state vector of 8 amplitudes; qubit 0 is the lowest bit. Each
+# dial shows a qubit's own Bloch vector, worked out from the whole state, so while a
+# qubit is entangled its pointer shrinks towards the middle: on its own it is in no
+# definite direction at all.
+
+Matrix = tuple[tuple[complex, complex], tuple[complex, complex]]
+TELEPORT_DIALS = (2, 8, 17)  # Alice's message and her half of the pair; Bob's half
+CLASSICAL = hue(30)
+BIT_ROW = 9
+
+
+def apply(
+    state: list[complex], matrix: Matrix, target: int, control: int | None = None
+) -> list[complex]:
+    """`matrix` on qubit `target`, only where qubit `control` (if any) is 1."""
+    new = list(state)
+    bit = 1 << target
+    for i in range(len(state)):
+        if i & bit or (control is not None and not i >> control & 1):
+            continue
+        a, b = state[i], state[i | bit]
+        new[i] = matrix[0][0] * a + matrix[0][1] * b
+        new[i | bit] = matrix[1][0] * a + matrix[1][1] * b
+    return new
+
+
+def turn(axis: Vector, angle: float) -> Matrix:
+    """The rotation of a qubit by `angle` about a Bloch `axis`: exp(-i angle/2 n.sigma)."""
+    x, y, z = axis
+    c, s = math.cos(angle / 2), math.sin(angle / 2)
+    return ((c - 1j * s * z, -1j * s * (x - 1j * y)), (-1j * s * (x + 1j * y), c + 1j * s * z))
+
+
+def flip(angle: float) -> Matrix:
+    """Part way to an X gate: a turn about x times the phase that makes the whole
+    turn exactly X. Controlled, a plain turn would also shift the control's phase."""
+    phase = cmath.exp(1j * angle / 2)
+    (a, b), (c, d) = turn(X_AXIS, angle)
+    return ((phase * a, phase * b), (phase * c, phase * d))
+
+
+def bloch(state: list[complex], qubit: int) -> Vector:
+    """A qubit's own Bloch vector: <X>, <Y> and <Z> on the whole state."""
+    bit = 1 << qubit
+    x = y = z = 0.0
+    for i, a in enumerate(state):
+        if i & bit:
+            z -= abs(a) ** 2
+            continue
+        z += abs(a) ** 2
+        pair = a.conjugate() * state[i | bit]
+        x += 2 * pair.real
+        y += 2 * pair.imag
+    return x, y, z
+
+
+def measure(state: list[complex], qubit: int, rng: random.Random) -> tuple[int, list[complex]]:
+    """Measure a qubit: 1 with the probability of its 1 states, then the state
+    collapses to the outcome's part, normalised."""
+    bit = 1 << qubit
+    one = sum(abs(a) ** 2 for i, a in enumerate(state) if i & bit)
+    outcome = int(rng.random() < one)
+    kept = [a if bool(i & bit) == bool(outcome) else 0j for i, a in enumerate(state)]
+    norm = math.sqrt(sum(abs(a) ** 2 for a in kept))
+    return outcome, [a / norm for a in kept]
+
+
+X_AXIS = (1.0, 0.0, 0.0)
+
+
+def teleport(rng: random.Random) -> Frames:
+    """Quantum teleportation. Alice's first qubit (left) holds a random state. A
+    Hadamard and a CNOT entangle her second qubit with Bob's (right): both pointers
+    shrink to nothing. Alice entangles her message with her half, turns it with a
+    Hadamard and measures both her qubits, getting two random bits. They travel to
+    Bob the ordinary way (orange); depending on them he flips his qubit about x
+    and z, and it points exactly where Alice's message did, which is now gone."""
+    while True:
+        message = rotate((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), rng.uniform(0.4, 2.7))
+        message = rotate(message, (0.0, 0.0, 1.0), rng.uniform(0, 2 * math.pi))
+        state = [1 + 0j] + [0j] * 7
+        state = apply(state, _towards(message), 0)
+        bits: list[int | None] = [None, None]
+        yield from _teleport_hold(state, None, bits, 0, 10)
+        for gate, target, control in (
+            ("H", 1, None),
+            ("CNOT", 2, 1),
+            ("CNOT", 1, 0),
+            ("H", 0, None),
+        ):
+            start = state
+            for frame in range(1, TURN_FRAMES + 1):
+                angle = math.pi * _ease(frame / TURN_FRAMES)
+                matrix = turn(H_AXIS, angle) if gate == "H" else flip(angle)
+                state = apply(start, matrix, target, control)
+                yield _teleport_frame(state, (gate, target, control), bits, 0)
+            yield from _teleport_hold(state, None, bits, 0, 4)
+        for qubit in (0, 1):
+            bits[qubit], state = measure(state, qubit, rng)
+            yield from _teleport_hold(state, None, bits, 0, 6)
+        for step in range(1, 11):  # the two bits fly to Bob
+            yield _teleport_frame(state, None, bits, step / 10)
+        for axis, bit in ((X_AXIS, bits[1]), ((0.0, 0.0, 1.0), bits[0])):
+            if not bit:
+                continue
+            start = state
+            for frame in range(1, TURN_FRAMES + 1):
+                state = apply(start, turn(axis, math.pi * _ease(frame / TURN_FRAMES)), 2)
+                yield _teleport_frame(state, ("fix", 2, None), bits, 1)
+        yield from _teleport_hold(state, None, bits, 1, 40)
+
+
+def _towards(v: Vector) -> Matrix:
+    """A rotation that turns |0> (straight up) to the Bloch vector `v`."""
+    x, y, z = v
+    theta, phi = math.acos(max(-1.0, min(1.0, z))), math.atan2(y, x)
+    return (
+        (complex(math.cos(theta / 2)), -cmath.exp(-1j * phi) * math.sin(theta / 2)),
+        (cmath.exp(1j * phi) * math.sin(theta / 2), cmath.exp(0j) * math.cos(theta / 2)),
+    )
+
+
+def _teleport_hold(
+    state: list[complex],
+    gate: tuple[str, int, int | None] | None,
+    bits: list[int | None],
+    flight: float,
+    frames: int,
+) -> Frames:
+    grid = _teleport_frame(state, gate, bits, flight)
+    for _ in range(frames):
+        yield grid
+
+
+def _teleport_frame(
+    state: list[complex],
+    gate: tuple[str, int, int | None] | None,
+    bits: list[int | None],
+    flight: float,
+) -> list[list[RGB]]:
+    canvas = render.Canvas()
+    for y in range(0, 12, 2):  # Alice and Bob are far apart
+        canvas.set(12, y, RING_COLOUR)
+    for qubit, centre in enumerate(TELEPORT_DIALS):
+        x, _, z = bloch(state, qubit)
+        for dx, dy in RING:
+            canvas.set(centre + dx, DIAL_ROW + dy, RING_COLOUR)
+        canvas.set(centre, DIAL_ROW, WHITE)
+        canvas.set(centre + round(x), DIAL_ROW - round(z), WHITE)
+        canvas.set(centre + round(2 * x), DIAL_ROW - round(2 * z), YELLOW)
+    if gate:
+        name, target, control = gate
+        colour = HADAMARD if name == "H" else ORACLE
+        canvas.fill(TELEPORT_DIALS[target] - 2, GATE_ROW, 5, 1, colour)
+        if control is not None:
+            left, right = sorted((TELEPORT_DIALS[control], TELEPORT_DIALS[target]))
+            for x in range(left, right + 1):
+                canvas.set(x, GATE_ROW, colour)
+            canvas.set(TELEPORT_DIALS[control], GATE_ROW + 1, colour)  # the control's dot
+    for qubit, bit in enumerate(bits):
+        if bit is None:
+            continue
+        start = TELEPORT_DIALS[qubit]
+        x = round(start + (TELEPORT_DIALS[2] - 3 + 4 * qubit - start) * flight)
+        canvas.text(x - 1, RESULT_ROW, str(bit), WHITE if bit else RING_COLOUR)
+        if 0 < flight < 1:
+            canvas.set(x, BIT_ROW, CLASSICAL)
+    return canvas.grid()

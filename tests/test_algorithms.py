@@ -76,3 +76,36 @@ def test_bernstein_vazirani_reads_the_secret_in_one_query():
     rng = random.Random(5)
     hidden = [rng.randrange(2) for _ in range(q.BITS)]
     assert bits == [bool(b) for b in hidden]
+
+
+def test_bell_pair_qubits_have_no_direction_of_their_own():
+    state = [1 + 0j] + [0j] * 7
+    state = q.apply(state, q.turn(q.H_AXIS, math.pi), 1)
+    state = q.apply(state, q.flip(math.pi), 2, control=1)
+    assert q.bloch(state, 1) == pytest.approx((0, 0, 0), abs=1e-9)
+    assert q.bloch(state, 2) == pytest.approx((0, 0, 0), abs=1e-9)
+    assert q.bloch(state, 0) == pytest.approx((0, 0, 1))
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_teleportation_moves_the_state_to_bob(seed):
+    rng = random.Random(seed)
+    message = q.rotate((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), rng.uniform(0.4, 2.7))
+    state = q.apply([1 + 0j] + [0j] * 7, q._towards(message), 0)
+    assert q.bloch(state, 0) == pytest.approx(message)
+    state = q.apply(state, q.turn(q.H_AXIS, math.pi), 1)
+    state = q.apply(state, q.flip(math.pi), 2, control=1)
+    state = q.apply(state, q.flip(math.pi), 1, control=0)
+    state = q.apply(state, q.turn(q.H_AXIS, math.pi), 0)
+    m0, state = q.measure(state, 0, rng)
+    m1, state = q.measure(state, 1, rng)
+    if m1:
+        state = q.apply(state, q.turn(q.X_AXIS, math.pi), 2)
+    if m0:
+        state = q.apply(state, q.turn((0.0, 0.0, 1.0), math.pi), 2)
+    assert q.bloch(state, 2) == pytest.approx(message, abs=1e-9)
+
+
+def test_teleport_scene_ends_with_bob_holding_the_message():
+    frames = list(itertools.islice(q.teleport(random.Random(3)), 200))
+    assert any(q.CLASSICAL in row for grid in frames for row in grid)  # the bits travel

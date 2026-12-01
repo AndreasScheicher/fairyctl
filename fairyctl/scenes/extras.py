@@ -4,6 +4,7 @@ and snow falling on a village at Christmas.
 
 from __future__ import annotations
 
+import cmath
 import math
 import random
 from collections.abc import Callable, Iterator
@@ -247,3 +248,188 @@ def _open_sky(x: int, y: int, top: int) -> bool:
     """Whether snow can lie at (x, y): only in front of empty sky, not on a house."""
     row = y - top
     return row < 0 or VILLAGE[row][x] == "."
+
+
+# Christmas countdown -------------------------------------------------------------------
+
+COUNTDOWN_GOLD, COUNTDOWN_RED = hue(50), hue(0)
+STAR = ("..y..", ".yyy.", "yyyyy", ".yyy.", ".y.y.")
+
+
+def until_christmas(when: datetime) -> timedelta:
+    """Time left until Christmas Day begins (25 December, 00:00 where `when` is),
+    zero on the day itself."""
+    christmas = when.replace(month=12, day=25, hour=0, minute=0, second=0, microsecond=0)
+    if when.date() > christmas.date():
+        christmas = christmas.replace(year=when.year + 1)
+    return max(christmas - when, timedelta(0))
+
+
+def countdown(_: object, now: Callable[[], datetime]) -> Frames:
+    """Days to Christmas in big gold digits under a twinkling star, the hours and
+    minutes below, and a row of lights along the bottom that fills up minute by
+    minute as the seconds go by. On Christmas Day the star shines over a tree."""
+    rng = random.Random()
+    while True:
+        when = now()
+        left = until_christmas(when)
+        canvas = render.Canvas()
+        if left == timedelta(0):
+            _christmas_day(canvas, rng)
+        else:
+            canvas.bitmap(0, 0, STAR, {"y": WHITE if rng.random() < 0.15 else YELLOW})
+            days = str(left.days)
+            canvas.text(SIZE - render.BIG.width(days), 1, days, COUNTDOWN_GOLD, render.BIG)
+            hours, rest = divmod(left.seconds, 3600)
+            text = f"{hours:02}:{rest // 60:02}"
+            canvas.text((SIZE - render.SMALL.width(text)) // 2, 11, text, COUNTDOWN_RED)
+            lit = round((60 - rest % 60) / 60 * SIZE)  # empties each minute, as it counts down
+            for x in range(lit):
+                canvas.set(x, SIZE - 1, WHITE)
+        yield canvas.grid()
+
+
+def _christmas_day(canvas: render.Canvas, rng: random.Random) -> None:
+    canvas.bitmap(7, 0, STAR, {"y": YELLOW})
+    for row in range(5, 17):
+        half = (row - 5) // 2 + 1
+        for x in range(10 - half, 10 + half):
+            lights = rng.random() < 0.12
+            canvas.set(
+                x, row, rng.choice((COUNTDOWN_RED, COUNTDOWN_GOLD, WHITE)) if lights else hue(120)
+            )
+    canvas.fill(9, 17, 2, 3, hue(25))
+
+
+# Fourier epicycles -------------------------------------------------------------------
+#
+# Any closed curve is a sum of circles turning at whole-number speeds: its discrete
+# Fourier transform. Here a chain of them, biggest first, each turning on the end of
+# the one before, draws a shape with its tip, the way Ptolemy's epicycles drew the
+# planets' paths.
+
+FOURIER_POINTS = 96  # samples of each shape, and frames to draw it once
+FOURIER_TERMS = 14  # circles in the chain
+FOURIER_HOLD = 30  # frames to admire the finished shape
+
+
+def _heart(t: float) -> complex:
+    x = 16 * math.sin(t) ** 3
+    y = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
+    return complex(x, -y) / 18
+
+
+def _star(t: float) -> complex:
+    """A five-pointed star, its outline walked at an even pace."""
+    corners = [
+        (0.9 if k % 2 == 0 else 0.38) * cmath.exp(1j * (math.pi * k / 5 - math.pi / 2))
+        for k in range(10)
+    ]
+    position = t / (2 * math.pi) * 10
+    k = int(position) % 10
+    return corners[k] + (corners[(k + 1) % 10] - corners[k]) * (position - int(position))
+
+
+def _tree(t: float) -> complex:
+    outline = [(0, -0.95), (0.45, -0.3), (0.25, -0.3), (0.7, 0.4), (0.12, 0.4), (0.12, 0.85),
+               (-0.12, 0.85), (-0.12, 0.4), (-0.7, 0.4), (-0.25, -0.3), (-0.45, -0.3)]  # fmt: skip
+    corners = [complex(x, y) for x, y in outline]
+    position = t / (2 * math.pi) * len(corners)
+    k = int(position) % len(corners)
+    return corners[k] + (corners[(k + 1) % len(corners)] - corners[k]) * (position - int(position))
+
+
+SHAPES = ((_heart, hue(345)), (_star, hue(50)), (_tree, hue(120)))
+
+
+def fourier_terms(shape: Callable[[float], complex]) -> list[tuple[int, complex]]:
+    """(speed, coefficient) of the biggest FOURIER_TERMS circles, biggest first."""
+    n = FOURIER_POINTS
+    samples = [shape(2 * math.pi * k / n) for k in range(n)]
+    terms = []
+    for speed in range(-n // 2, n // 2):
+        coefficient = (
+            sum(z * cmath.exp(-2j * math.pi * speed * k / n) for k, z in enumerate(samples)) / n
+        )
+        terms.append((speed, coefficient))
+    terms.sort(key=lambda term: -abs(term[1]))
+    return terms[:FOURIER_TERMS]
+
+
+def fourier(rng: random.Random) -> Frames:
+    """A heart, a star and a Christmas tree in turn (starting with any), each drawn
+    by a chain of rotating circles (white joints) whose tip leaves a coloured trail."""
+    scale = 9.0
+    centre = complex(9.5, 9.5)
+    first = rng.randrange(len(SHAPES))
+    while True:
+        for shape, colour in SHAPES[first:] + SHAPES[:first]:
+            terms = fourier_terms(shape)
+            trail: list[tuple[int, int]] = []
+            for k in range(FOURIER_POINTS + FOURIER_HOLD):
+                t = 2 * math.pi * min(k, FOURIER_POINTS) / FOURIER_POINTS
+                grid = [[OFF] * SIZE for _ in range(SIZE)]
+                point = centre
+                joints = []
+                for speed, coefficient in terms:
+                    joints.append(point)
+                    point += scale * coefficient * cmath.exp(1j * speed * t)
+                if k <= FOURIER_POINTS:
+                    trail.append((round(point.real), round(point.imag)))
+                for x, y in trail:
+                    if 0 <= x < SIZE and 0 <= y < SIZE:
+                        grid[y][x] = colour
+                if k < FOURIER_POINTS:
+                    for joint in joints[1:6]:  # the big circles' joints; the rest blur
+                        x, y = round(joint.real), round(joint.imag)
+                        if 0 <= x < SIZE and 0 <= y < SIZE:
+                            grid[y][x] = WHITE
+                yield grid
+
+
+# Mandelbrot zoom -----------------------------------------------------------------------
+
+MANDELBROT_TARGETS = (  # well-known spots that stay interesting all the way down
+    complex(-0.743643887037151, 0.131825904205330),  # a spiral in Seahorse Valley
+    complex(-0.77568377, 0.13646737),  # a double spiral near the Seahorse
+    complex(0.001643721971153, -0.822467633298876),  # a branch point off the bottom bulb
+    complex(-1.7499, 0.0),  # a small copy of the whole set on the needle
+    complex(0.2549, 0.0005),  # Elephant Valley
+)
+MANDELBROT_ZOOM = 1.03  # per frame
+MANDELBROT_DEEPEST = 1e-6  # width at which it starts again
+MANDELBROT_BANDS = 6  # colours the escape times cycle through
+MANDELBROT_STEPS = 3  # escape times sharing a colour
+
+
+def mandelbrot_frame(width: float, centre: complex = MANDELBROT_TARGETS[0]) -> curtain.Grid:
+    """The Mandelbrot set `width` across round `centre`: black inside, and outside
+    coloured by how many steps z -> z^2 + c takes to escape, in bands."""
+    steps = int(60 + 40 * math.log10(4 / width))
+    grid = []
+    for py in range(SIZE):
+        row = []
+        for px in range(SIZE):
+            c = centre + complex(px - 9.5, py - 9.5) * width / SIZE
+            z = 0j
+            for n in range(steps):
+                z = z * z + c
+                if z.real * z.real + z.imag * z.imag > 4:
+                    row.append(
+                        hue(n // MANDELBROT_STEPS % MANDELBROT_BANDS * 360 / MANDELBROT_BANDS)
+                    )
+                    break
+            else:
+                row.append(OFF)
+        grid.append(row)
+    return grid
+
+
+def mandelbrot(rng: random.Random) -> Frames:
+    """Slow dives into the Mandelbrot set, each towards one of a few famous spots."""
+    while True:
+        target = rng.choice(MANDELBROT_TARGETS)
+        width = 3.0
+        while width > MANDELBROT_DEEPEST:
+            yield mandelbrot_frame(width, target)
+            width /= MANDELBROT_ZOOM
