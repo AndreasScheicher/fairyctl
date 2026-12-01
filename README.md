@@ -33,6 +33,9 @@ The light can show two kinds of things, and fairyctl does both:
   it is day and night right now, chaotic double pendulums, a magnet's phase
   transition, Turing patterns, Brownian motion, raindrops on a pond, and the
   Schrödinger equation in a random landscape and tunnelling through barriers.
+- **5 games**, played live on the curtain: snake, falling blocks, a platformer
+  through an endless generated land, bricks and pong. Arrow keys on a laptop, a touch
+  pad on a phone, or a gamepad ([below](#games)).
 - **A web app** for phone and laptop, with no install and no server: previews of
   everything, a pixel editor for your own drawings (kept in your browser), colours
   and presets.
@@ -83,6 +86,7 @@ Then:
 |----------------------------------|-----------------------------------------------------------|
 | `fairyctl show`                  | List every loop; `fairyctl show quantum/kerr` uploads one |
 | `fairyctl stream`                | List the live scenes; `fairyctl stream live/earth` plays one |
+| `fairyctl play`                  | List the games; `fairyctl play snake` plays one live      |
 | `fairyctl weather`               | Current weather with an animated sky                      |
 | `fairyctl cycle`                 | Weather for each place in turn, until stopped             |
 | `fairyctl tram`                  | Minutes to the next departures at your stop               |
@@ -156,7 +160,7 @@ Start-Process fairyctl -ArgumentList cycle -WindowStyle Hidden -RedirectStandard
 
 ## In the browser, on a phone or laptop
 
-The [web app](https://andreasscheicher.github.io/fairyctl/) has four sections:
+The [web app](https://andreasscheicher.github.io/fairyctl/) has five sections:
 
 - **Loops**: every loop with a moving preview. Pick one, set brightness and speed, and
   send it; the light plays it on its own from then on. The Weather group fetches the
@@ -164,6 +168,7 @@ The [web app](https://andreasscheicher.github.io/fairyctl/) has four sections:
 - **Live**: every live scene, running in the page. **Stream to light** sends it frame
   by frame, at the pace the light keeps up with, until you press **Stop**; the page
   has to stay open and in front meanwhile.
+- **Games**: the games, playable in the page or on the light (below).
 - **Draw**: a pixel editor for your own pictures and loops (below).
 - **Colour**: one colour or one of the built-in presets.
 
@@ -181,6 +186,31 @@ page or localhost. iPhone browsers don't support it; the previews still work the
 The live weather uses Open-Meteo with your phone's location or coordinates you
 type, remembered only in that browser (the day-night map uses the same place as
 home). The tram isn't in the app, because OVapi has no working https.
+
+## Games
+
+Games are streamed like the live scenes: they run on the computer or phone, and only
+the pixels that change go to the light, mostly one small packet a tick.
+
+| Game     | How to play                                                                |
+|----------|----------------------------------------------------------------------------|
+| `snake`  | Eat the apples and grow; don't bite yourself. The edges wrap round.        |
+| `blocks` | Falling shapes: fill a row to clear it. Up or A turns, B drops.            |
+| `leap`   | Run and jump through an endless land made up as you go; land on crawlers.  |
+| `bricks` | Bounce the ball off the paddle to break the wall.                          |
+| `pong`   | Against the computer, first to 7.                                          |
+
+- **Web app, laptop:** the arrow keys or WASD; A is Space or Z, B is X. A gamepad
+  works too. **Play here** plays in the page; **Play on the light** streams it.
+- **Web app, phone:** while you play, the game fills the screen with a d-pad you can
+  slide your thumb around, and A and B. Turn the phone sideways for the pad on both
+  sides. The screen stays on while you play.
+- **Command line:** `fairyctl play leap` streams to the light; `--preview` plays in the
+  terminal. A terminal reports key repeats but never a key being let go, so a key
+  counts as held until its repeats stop; running in `leap` stops a moment late.
+
+A game is a class with `step(keys)` and `draw()` (see `fairyctl/games/engine.py`), so a
+new one is a file in `fairyctl/games/` and a line in its `GAMES`.
 
 ## Drawings
 
@@ -262,6 +292,7 @@ fairyctl/
   catalog.py               every loop in one list, by id
   drawing.py               the drawing format (from the web app's editor)
   drawings/                the drawings library
+  games/                   the games, their engine, and keys from a terminal
   app/                     the browser dashboard (Pyodide + Web Bluetooth)
   patterns.py              test pictures and animations for 20x20 curtains
   config.py                reads ~/.config/fairyctl/config.toml

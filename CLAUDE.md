@@ -35,7 +35,8 @@ good docs, and avoid over-engineering.
 - `fairyctl/patterns.py`: built-in 20x20 test pictures and two-frame animations, as
   `grid[y][x]` of RGB tuples.
 - `fairyctl/cli.py`: argparse CLI. `show <id>` uploads any catalog loop, `stream <id>`
-  plays a live scene (or a loop) frame by frame; plus scan, info, on, off, color, rgb,
+  plays a live scene (or a loop) frame by frame, `play <game>` streams a game played
+  with the terminal's keys; plus scan, info, on, off, color, rgb,
   preset, picture, animation, weather, tram, dashboard, cycle, ambient, holiday, advent,
   drawing, app, demo, listen and raw.
 - `fairyctl/render.py`: `Canvas`, pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
@@ -76,6 +77,15 @@ good docs, and avoid over-engineering.
   model swept through its critical point, Gray-Scott Turing patterns, Brownian motion.
 - `fairyctl/scenes/daynight.py`: a world map lit by the real Sun (almanac formulas),
   with twilight, the subsolar point, a clock and the config's home blinking.
+- `fairyctl/games/`: games streamed live. `engine.py` has the buttons (up, down, left,
+  right, A, B), `Input` (pressed since the last tick, in order, and held now),
+  `Controller`, and `Play`, which runs rounds with a score card between them. Each
+  game is a class with `score`, `over`, `step(keys)` and `draw()` at a fixed tick
+  rate, registered in `GAMES`: snake, blocks, leap (a platformer through generated
+  land), bricks, pong. `keyboard.py` reads a terminal, which never reports a key let
+  go, so a key counts as held until its repeats stop. Games must stay original: no
+  names, characters, art or levels from existing games. Keep backgrounds black and
+  colours solid so few pixels change per tick.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
 - `fairyctl/catalog.py`: every pattern, scene and library drawing as an `Item` by id,
   plus `upload`.
@@ -87,7 +97,8 @@ good docs, and avoid over-engineering.
   in Pyodide via `bridge.py` (JSON in and out, must never import bleak) and writes
   packets with Web Bluetooth from `static/app.js`. Its sections are Loops (upload),
   Live (stream: Python draws each frame and its `Session` picks the packets; the page
-  only paces and writes), Draw and Colour. `server.py` builds the static
+  only paces and writes), Games (the same, with buttons from the keyboard, a touch
+  pad shown on touch screens while playing, or a gamepad), Draw and Colour. `server.py` builds the static
   site (static files plus `fairyctl.zip`) and serves it on localhost;
   `.github/workflows/pages.yml` publishes it to GitHub Pages for phones.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
