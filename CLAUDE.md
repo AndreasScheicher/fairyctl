@@ -8,8 +8,8 @@ good docs, and avoid over-engineering.
 ## Roadmap
 
 1. Play on the laptop. Done: power, colour, presets, pictures and animations all work.
-2. **Library with tests and CI.** We are here: `display`, `render` and the weather and
-   tram scenes exist, and CI runs ruff and pytest.
+2. **Library with tests and CI.** We are here: loops (uploaded, played by the light) and
+   live scenes (streamed) work from the CLI and the web app, and CI runs ruff and pytest.
 3. Always-on automation on a Raspberry Pi that auto-updates from a `stable` branch.
 4. Showcase docs.
 
@@ -24,15 +24,20 @@ good docs, and avoid over-engineering.
 - `fairyctl/device.py`: bleak scanning and connection (`Light`, with `on_send`,
   `on_notification` and `send_steps`). Knows nothing about packet contents.
 - `fairyctl/display.py`: async `show_picture` / `play_animation` on a connected `Light`,
-  with the MTU check, and `stream`, which plays frames live, sending only changed
-  pixels and pacing itself by timing the light's reply to an info request (`Pacer`). Scripts (weather, tram, text) should build on this.
+  with the MTU check, and `stream`, which plays frames live. Scripts (weather, tram,
+  text) should build on this.
+- `fairyctl/streaming.py`: the pure part of streaming, shared by `display.stream` and the
+  web app: `Session` sends only changed pixels and skips frames while the light is
+  busy; `Pacer` sets the pace by timing the light's reply to an info request.
 - `fairyctl/config.py`: reads `~/.config/fairyctl/config.toml` (`FAIRYCTL_CONFIG`
   overrides the path). Address order: `--address`, `FAIRYCTL_ADDRESS`, config file.
   Weather places: home in `[weather]`, others in `[weather.places.<name>]`.
 - `fairyctl/patterns.py`: built-in 20x20 test pictures and two-frame animations, as
   `grid[y][x]` of RGB tuples.
-- `fairyctl/cli.py`: argparse CLI with the commands scan, info, on, off, color, rgb, preset,
-  picture, app, drawing, stream, demo, listen and raw.
+- `fairyctl/cli.py`: argparse CLI. `show <id>` uploads any catalog loop, `stream <id>`
+  plays a live scene (or a loop) frame by frame; plus scan, info, on, off, color, rgb,
+  preset, picture, animation, weather, tram, dashboard, cycle, ambient, holiday, advent,
+  drawing, app, demo, listen and raw.
 - `fairyctl/render.py`: `Canvas`, pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
   the terminal. Pixels can only be a full hue, white or off, so design bold pixel art.
 - `fairyctl/cycle.py`: the outer loop for `fairyctl cycle`: places in turn, the
@@ -54,10 +59,15 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/quantum.py`: Grover's search, a cat state's Wigner function, Kerr
   collapse and revival, box revivals and two entangling qubits. Each is a real
   calculation (state vectors, Fock states) that loops on an exact period.
-- `fairyctl/scenes/live.py`: endless scenes for `fairyctl stream` (life, lorenz, flames,
-  matrix, pond, earth, aurora, aquarium, daynight, daylapse), generators seeded by a `random.Random`. Few pixels should change
-  between frames, which keeps the stream light. `earth_map.py` is a 3-degree world map
-  written by `scripts/make_earth_map.py` from Natural Earth (public domain).
+- `fairyctl/scenes/live.py`: the live scenes for streaming, in `SCENES` with a group
+  (Earth, Physics, Quantum, Ambient), a one-line `about` and a pace. Generators seeded
+  by a `random.Random`; clock scenes get the home and a `now` function instead. `smooth`
+  draws a continuous loop scene (black hole, vortex, ripples, cat, entangle, spiral) at
+  48 or 64 steps instead of 8. Few pixels should change between frames, which keeps
+  the stream light: check pixels and packets per frame before adding one, and leave
+  scenes that change most of the picture every frame (plasma, tunnel, kerr) as loops.
+  `earth_map.py` is a 3-degree world map written by `scripts/make_earth_map.py` from
+  Natural Earth (public domain).
 - `fairyctl/scenes/wavefunction.py`: the Schrödinger equation on a 40x40 grid
   (Visscher's method) in a random landscape, phase as colour, measured and relaunched
   once the packet has spread (`live/schrodinger`), and the same in 1D as a graph with
@@ -75,7 +85,9 @@ good docs, and avoid over-engineering.
   folder's `drawings/`. `scripts/add_drawing.py` turns a suggestion issue into a file.
 - `fairyctl/app/`: the browser dashboard (`fairyctl app`). The page runs the package
   in Pyodide via `bridge.py` (JSON in and out, must never import bleak) and writes
-  packets with Web Bluetooth from `static/app.js`. `server.py` builds the static
+  packets with Web Bluetooth from `static/app.js`. Its sections are Loops (upload),
+  Live (stream: Python draws each frame and its `Session` picks the packets; the page
+  only paces and writes), Draw and Colour. `server.py` builds the static
   site (static files plus `fairyctl.zip`) and serves it on localhost;
   `.github/workflows/pages.yml` publishes it to GitHub Pages for phones.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.

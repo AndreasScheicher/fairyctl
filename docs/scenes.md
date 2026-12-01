@@ -1,0 +1,163 @@
+# Scenes
+
+Everything fairyctl can show on a 20×20 curtain, and what it means. There are two
+kinds:
+
+- **Loops** are uploaded once. The light stores up to 8 frames and plays them round
+  and round on its own, so nothing needs to stay connected. `fairyctl show <id>`
+  uploads any of them; the commands below (`ambient`, `holiday`, ...) do the same with
+  their own options.
+- **Live scenes** are drawn on the computer or phone and streamed to the light frame by
+  frame, sending only the pixels that change. They never repeat, but the sender has
+  to stay connected. `fairyctl stream live/<name>`, or the web app's Live section.
+
+Every loop can be streamed too (`fairyctl stream physics/vortex` plays its 8 frames
+round and round), and some loops have a live version that moves more smoothly.
+
+The previews in the [web app](https://andreasscheicher.github.io/fairyctl/) show them
+all moving, and `--preview` draws any of them in the terminal.
+
+## Loops
+
+### Ambient: `fairyctl ambient <name>`
+
+| Name       | What you see |
+|------------|--------------|
+| `fire`     | Flames licking up from glowing embers, with sparks |
+| `matrix`   | Green digital rain |
+| `plasma`   | Slow waves of colour |
+| `tunnel`   | Rings of colour flowing out of the centre |
+| `spiral`   | A three-armed rainbow spiral turning |
+| `aurora`   | Northern lights rippling over a snowy hill |
+| `aquarium` | Two schools of fish swimming past each other over swaying weed, with bubbles rising |
+| `life`     | Conway's Game of Life, seeded with oscillators that repeat every 8 generations |
+
+### Physics: `fairyctl ambient <name>`
+
+| Name         | What you see |
+|--------------|--------------|
+| `flames`     | A heat simulation: each pixel takes the heat from below, drifts sideways and cools at random |
+| `lorenz`     | The Lorenz attractor turning, coloured by depth |
+| `blackhole`  | The glowing ring round a black hole's shadow, brighter where the gas comes towards us, with an orbiting hot spot |
+| `vortex`     | A von Kármán vortex street: whirls shed from alternate sides of a cylinder |
+| `ripples`    | Two-source interference: dark lines where crest meets trough |
+| `doubleslit` | A wave equation simulation of Young's double slit, with the fringes on a screen |
+
+### Quantum: `fairyctl ambient <name>`
+
+Each one is computed from the real equations and loops on an exact period.
+
+| Name       | What you see |
+|------------|--------------|
+| `grover`   | Grover's search over 16 items on four qubits, amplitude by amplitude: after three rounds the marked item holds 96% of the probability |
+| `cat`      | The Wigner function of a Schrödinger cat state; the fringes between the two blobs dip below zero (blue), which no classical state can do |
+| `kerr`     | A coherent state smearing round a circle under the Kerr effect, splitting into cat states of 4 and 2 parts, and reviving |
+| `revival`  | A wave packet in a box coming back as copies of itself, colour showing phase |
+| `entangle` | Two qubits on Bloch spheres: their Bloch vectors shrink to nothing as they entangle and grow back; the bar is the entanglement entropy |
+
+### Weather: `fairyctl weather`
+
+The sky on top, the next ten hours under it, the temperature and feels-like
+temperature at the bottom, from [Open-Meteo](https://open-meteo.com). Everything
+above the numbers moves:
+
+- Clouds drift across the sky, more and bigger as the cloud cover rises: a few small
+  puffs, scattered clouds, a broken cloud bank, or a thick overcast layer. In a clear
+  sky or behind thin clouds, a quarter of the sun in the top-left corner with turning
+  rays, or at night the moon in its current phase (the shadow side in deep blue) and
+  twinkling stars.
+- The next ten hours, starting with now on the left. If rain or snow is forecast, every
+  other column is an hour with drops falling in it, longer for a higher chance: one
+  pixel up to 25%, two up to 50%, three up to 75%, four above. Snow falls half as fast,
+  as flakes, and lightning flashes during a storm. Without rain or snow, these rows show
+  the temperature as a snake that crawls to the right, higher when it gets warmer, in
+  the colour of each hour's temperature.
+- The wind shows in how fast the clouds drift: still when it is calm, then one, two or
+  three pixels per frame from Beaufort 1, 4 and 7.
+- Each degree has its own colour, from violet at -10 °C through blue, green and yellow
+  to red and pink at 35 °C.
+
+`--place NAME` shows another place from the config, with a small flag in the top-right
+corner if it has one (`--flag-behind` lets the clouds pass in front of it).
+`--scenario NAME` shows made-up weather instead: snow, a thunderstorm, fog, a gale,
+moon phases and more (`fairyctl weather --help` lists them, and they are the Weather
+group in `fairyctl show`). `fairyctl cycle` shows each place in turn; see the README.
+
+### Tram: `fairyctl tram`
+
+The line badge and the minutes to the next departure at your stop, plus the two
+after it, from [OVapi](https://v0.ovapi.nl), the Dutch open public transport feed.
+`fairyctl dashboard` alternates between the weather and the tram.
+
+### Holiday and Advent
+
+| Command                    | What you see |
+|----------------------------|--------------|
+| `fairyctl holiday tree`    | A Christmas tree drawn in the Hello Fairy app, with twinkling lights and snow falling behind it. `sway`, `hop`, `dance` and `rave` get wilder in turn |
+| `fairyctl holiday snowman` | A snowman that blinks |
+| `fairyctl advent wreath`   | An Advent wreath that lights one more candle each Advent Sunday, with flickering flames |
+| `fairyctl advent calendar` | An Advent calendar that opens today's door to a small surprise, with a light for each door opened so far |
+
+`--date 2026-12-24` previews any day.
+
+### Drawings and tests
+
+`fairyctl drawing <name>` shows a drawing from the [library](../fairyctl/drawings/) or
+your own (see the README). `fairyctl picture rainbow` and `fairyctl animation
+heartbeat` show test pictures and animations.
+
+## Live scenes: `fairyctl stream live/<name>`
+
+`fairyctl stream` lists them all. `--fps` sets the pace, `--seconds` a time limit,
+`-b` the brightness and `--preview` plays it in the terminal.
+
+### Earth
+
+| Name       | What you see |
+|------------|--------------|
+| `earth`    | The Earth turning eastwards as seen from the Sun, equator across the middle, with oceans, land, deserts and ice from [Natural Earth](https://www.naturalearthdata.com/)'s public-domain map, and stars twinkling around it |
+| `daynight` | Where on Earth it is day and night right now: a world map lit by the real Sun (the Astronomical Almanac's formulas), with the twilight band, the point where the Sun is overhead, the local time, and your home from the config blinking. The clock is yellow while the Sun is up there, blue after dark |
+| `daylapse` | The same map running through a whole day in 24 seconds |
+
+### Physics
+
+| Name        | What you see |
+|-------------|--------------|
+| `pendulum`  | Three double pendulums started a thousandth of a radian apart. White while they overlap, they part into red, green and blue within seconds: chaos. Energy stays constant to 0.0004 J over 30 s |
+| `lorenz`    | One point tracing the Lorenz attractor live with a long tail, both wings side by side |
+| `ising`     | The Ising model of a magnet, swept up and down through its critical temperature: one big domain when cold, domains of every size near 2.27, noise when hot |
+| `turing`    | Gray-Scott reaction-diffusion growing spots that divide, worms, coral and mazes: the mechanism Turing proposed for animal markings |
+| `brownian`  | A heavy grain jostled into a random walk by a gas of light molecules, as Einstein explained in 1905 |
+| `pond`      | Raindrops on a still pond, simulated with the wave equation: rings spread, cross and run out of the picture |
+| `flames`    | The heat simulation with a wandering wind |
+| `blackhole` | The black hole loop, drawn at 64 steps per orbit so the hot spot glides |
+| `vortex`    | The vortex street, drawn at 48 steps per loop |
+| `ripples`   | Two-source interference, drawn at 48 steps per loop |
+
+### Quantum
+
+| Name          | What you see |
+|---------------|--------------|
+| `schrodinger` | The Schrödinger equation solved live: a particle in a box with a random landscape of hills and wells, coloured by the phase of its wavefunction. It bounces off hills higher than its energy (their outlines show white), tunnels, and interferes with its own reflections. Once it has spread through the box, a measurement finds it somewhere (a white flash, with probability \|ψ\|²) and it starts again from there |
+| `tunnelling`  | The same equation in one dimension, drawn as a graph: position across, \|ψ\| as the height of each column and the phase as its colour, with one or two barriers as white walls. The wave reaches into a wall and partly comes out the other side, as much as the textbook formula says |
+| `cat`         | The cat state's Wigner function, turning smoothly (64 steps per half turn) |
+| `entangle`    | The two entangling qubits, turning smoothly (64 steps per loop) |
+
+### Ambient
+
+| Name       | What you see |
+|------------|--------------|
+| `life`     | The Game of Life on a board whose edges wrap round, cells ageing from white through cyan to red, with fresh cells dropping in when it goes stale |
+| `aurora`   | A green curtain drifting over a snowy hill, with substorms now and then: racing rays, a pink lower edge and dancing violet, red and blue tops |
+| `aquarium` | Four fish wandering on their own through blue water |
+| `matrix`   | Digital rain whose streams respawn at new speeds |
+| `spiral`   | The rainbow spiral, turning smoothly |
+
+### Why some loops stay loops
+
+A stream costs one Bluetooth packet per frame for every 79 changed pixels, and the
+light manages 10 to 45 packets a second. A scene that changes most of the picture
+every frame, like `plasma`, `tunnel` or `kerr`, would crawl at a few frames a
+second, so those are better as loops that the light plays at full speed. The other
+way round, the live scenes can't be cut down to 8 frames without losing what makes
+them interesting, so they stay live.

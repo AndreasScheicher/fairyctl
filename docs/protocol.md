@@ -328,13 +328,14 @@ sender stops.
 ✅ The info request (`AA 00 00 AA`) works during a live session and its reply waits
 behind the queued pixel packets: overloading the light for 4 s, the reply time grew
 steadily from 0.1 to 3.3 s, and the pixels sent afterwards still showed.
-`display.stream` uses this to find each connection's pace: it asks once a second,
+`fairyctl.streaming` uses this to find each connection's pace: it asks once a second,
 speeds up while replies come within 250 ms and slows down when they take longer than
 400 ms, skipping frames while the light is busy. A scene that changes one packet's
 worth of pixels per frame runs at about 20 fps; a full-screen change at about 3.
 
-`fairyctl stream` uses this to play any scene frame by frame: as many frames as
-you like, at a pace set by the sender, sending only the pixels that changed.
+`fairyctl stream` and the web app's Live section use this to play scenes frame by
+frame: as many frames as you like, at a pace set by the sender, sending only the
+pixels that changed.
 
 ## Open questions
 
