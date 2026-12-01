@@ -56,6 +56,7 @@ class Light:
         self._write_char = write_char
         self._notify_char = notify_char
         self._on_notification = on_notification
+        self._watchers: list[NotificationHandler] = []
         self._on_send = on_send
 
     async def __aenter__(self) -> Light:
@@ -83,7 +84,7 @@ class Light:
 
     async def _connect_once(self) -> None:
         await self._client.connect()
-        if self._notify_char and self._on_notification:
+        if self._notify_char:
             await self._client.start_notify(self._notify_char, self._handle_notification)
 
     async def disconnect(self) -> None:
@@ -110,6 +111,13 @@ class Light:
             await self.send(packet)
             await asyncio.sleep(pause)
 
+    def watch(self, handler: NotificationHandler) -> Callable[[], None]:
+        """Also pass notifications to `handler`, until the returned function is called."""
+        self._watchers.append(handler)
+        return lambda: self._watchers.remove(handler)
+
     def _handle_notification(self, _sender: object, data: bytearray) -> None:
-        assert self._on_notification is not None
-        self._on_notification(bytes(data))
+        if self._on_notification:
+            self._on_notification(bytes(data))
+        for handler in list(self._watchers):
+            handler(bytes(data))

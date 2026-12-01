@@ -25,7 +25,7 @@ good docs, and avoid over-engineering.
   `on_notification` and `send_steps`). Knows nothing about packet contents.
 - `fairyctl/display.py`: async `show_picture` / `play_animation` on a connected `Light`,
   with the MTU check, and `stream`, which plays frames live, sending only changed
-  pixels. Scripts (weather, tram, text) should build on this.
+  pixels and pacing itself by timing the light's reply to an info request (`Pacer`). Scripts (weather, tram, text) should build on this.
 - `fairyctl/config.py`: reads `~/.config/fairyctl/config.toml` (`FAIRYCTL_CONFIG`
   overrides the path). Address order: `--address`, `FAIRYCTL_ADDRESS`, config file.
   Weather places: home in `[weather]`, others in `[weather.places.<name>]`.

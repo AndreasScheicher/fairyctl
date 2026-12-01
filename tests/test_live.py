@@ -18,7 +18,7 @@ def take(name, count, seed=1):
 
 @pytest.mark.parametrize("name", RANDOM)
 def test_scenes_draw_valid_frames_that_keep_changing(name):
-    frames = take(name, 60)
+    frames = take(name, 120)
     for grid in frames:
         curtain.pixel_bytes(grid)  # raises unless 20x20 of valid colours
     assert len({str(grid) for grid in frames}) > 20

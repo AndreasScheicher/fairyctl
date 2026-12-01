@@ -87,7 +87,7 @@ def _life_colour(age: int) -> RGB:
 
 # Lorenz attractor ------------------------------------------------------------------
 
-LORENZ_STEPS = 2  # integration steps per frame
+LORENZ_STEPS = 1  # integration steps per frame: one small packet, so 20 fps is easy
 LORENZ_TAIL = 240  # positions remembered for the tail
 LORENZ_BANDS = 8  # tail colours; a band at a time changes, which keeps the stream small
 
@@ -258,7 +258,7 @@ def _pond_colour(height: float) -> RGB:
 # Earth -----------------------------------------------------------------------------
 
 EARTH_TILT = 23.44  # degrees: seen from the Sun at the June solstice, the pole leans this far
-EARTH_TURN = 1.5  # degrees of longitude per frame: a day in 30 s at 8 fps
+EARTH_TURN = 0.75  # degrees of longitude per frame: a day in 30 s at 16 fps
 EARTH_SAMPLES = 4  # per side of a pixel, so coastlines move smoothly
 EARTH_RADIUS = SIZE / 2 - 1  # pixels: a margin all round for the atmosphere
 ARCTIC_ICE = 78  # degrees north: the Arctic Ocean's sea ice, even in late summer
@@ -497,11 +497,11 @@ def _daylapse(home: daynight.Point | None) -> Frames:
 
 SCENES: dict[str, LiveScene] = {
     "life": LiveScene(life, 6),
-    "lorenz": LiveScene(lorenz, 12),
+    "lorenz": LiveScene(lorenz, 20),
     "flames": LiveScene(flames, 10),
     "matrix": LiveScene(matrix, 10),
     "pond": LiveScene(pond, 10),
-    "earth": LiveScene(earth, 8),
+    "earth": LiveScene(earth, 16),
     "aurora": LiveScene(aurora, 10),
     "aquarium": LiveScene(aquarium, 10),
     "daynight": LiveScene(_daynight, 1, clock=True),

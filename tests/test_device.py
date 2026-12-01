@@ -86,3 +86,15 @@ def test_connect_gives_up_after_all_attempts(fake_client):
     with pytest.raises(BleakError, match="disconnected"):
         asyncio.run(make_light(attempts=3).connect())
     assert fake_client.connects == 3
+
+
+def test_watchers_see_notifications_until_they_stop(fake_client):
+    first, second = bytes.fromhex("aa0200ac"), bytes.fromhex("aa0300ad")
+    seen, watched = [], []
+    light = make_light(on_notification=seen.append)
+    stop = light.watch(watched.append)
+    light._handle_notification(None, bytearray(first))
+    stop()
+    light._handle_notification(None, bytearray(second))
+    assert seen == [first, second]
+    assert watched == [first]

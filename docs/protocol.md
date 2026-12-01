@@ -318,14 +318,20 @@ The frame's length is a single byte, so a `DA` packet could carry at most 84
 pixels (1 + 84 × 3 = 253 bytes of payload), whatever the Bluetooth MTU. ✅ But the
 light ignores a packet of 84 pixels (257 bytes): 79, as the app sends, is the most.
 
-✅ Speed: the light works through about **35 `DA` packets a second** and queues the
-rest. Streaming a scrolling rainbow (6 packets a frame) at 8 to 60 fps looked the
-same at every speed, and the light went on playing the queue long after the sender
-stopped. At 8 fps the closing `D0` was confirmed 1.3 s late: 288 packets in about
-8.2 s. So a full-screen change runs at about 6 frames a second, and sparse changes
-much faster. `display.stream` keeps to 30 packets a second and skips a frame
-whenever the light is still busy, so it never falls behind. ❓ Whether the cost is
-per packet or per pixel isn't known yet.
+✅ Speed: the light works through `DA` packets one at a time and queues whatever it
+can't keep up with. A packet of 1 pixel costs as much as one of 79, so the cost is
+per packet. The rate depends on the Bluetooth connection: 10, 24 and 44 packets a
+second on three connections from the same laptop (likely one packet per connection
+event). Sent faster, the queue grows, and the light goes on playing it long after the
+sender stops.
+
+✅ The info request (`AA 00 00 AA`) works during a live session and its reply waits
+behind the queued pixel packets: overloading the light for 4 s, the reply time grew
+steadily from 0.1 to 3.3 s, and the pixels sent afterwards still showed.
+`display.stream` uses this to find each connection's pace: it asks once a second,
+speeds up while replies come within 250 ms and slows down when they take longer than
+400 ms, skipping frames while the light is busy. A scene that changes one packet's
+worth of pixels per frame runs at about 20 fps; a full-screen change at about 3.
 
 `fairyctl stream` uses this to play any scene frame by frame: as many frames as
 you like, at a pace set by the sender, sending only the pixels that changed.

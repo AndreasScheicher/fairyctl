@@ -146,6 +146,9 @@ class RecordingLight:
     async def send(self, packet):
         RecordingLight.sent.append(packet)
 
+    def watch(self, handler):
+        return lambda: None
+
     async def send_steps(self, steps):
         for packet, _pause in steps:
             await self.send(packet)
