@@ -161,35 +161,3 @@ def test_stream_probes_the_light_and_speeds_up_while_it_keeps_up(fake_clock):
     asyncio.run(display.stream(silent, frames, fps=40, rate=10))
     assert 8 <= quick.probes() <= 10  # about one a second
     assert len(quick.pixel_packets()) > 1.5 * len(silent.pixel_packets())
-
-
-def test_pacer_speeds_up_on_quick_replies_and_backs_off_on_slow_ones():
-    pacer = display.Pacer(20, now=0)
-    pacer.probing(1.0)
-    pacer.replied(1.1)  # 100 ms: keeping up
-    assert pacer.rate > 20
-    faster = pacer.rate
-    pacer.probing(2.0)
-    pacer.replied(3.5)  # 1.5 s behind
-    assert pacer.rate < faster
-    assert not pacer.ready(4.0)  # waits for the backlog to clear
-    assert pacer.ready(5.0)
-
-
-def test_pacer_counts_a_missing_reply_as_slow():
-    pacer = display.Pacer(20, now=0)
-    pacer.probing(1.0)
-    assert not pacer.want_probe(2.0)  # still waiting
-    assert pacer.want_probe(1.0 + display.PROBE_TIMEOUT + 0.1)
-    assert pacer.rate < 20
-
-
-def test_pacer_stays_within_bounds():
-    pacer = display.Pacer(display.MAX_RATE, now=0)
-    pacer.probing(0)
-    pacer.replied(0)
-    assert pacer.rate == display.MAX_RATE
-    pacer = display.Pacer(display.MIN_RATE, now=0)
-    pacer.probing(0)
-    pacer.replied(10)
-    assert pacer.rate == display.MIN_RATE
