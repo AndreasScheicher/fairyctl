@@ -54,6 +54,9 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/quantum.py`: Grover's search, a cat state's Wigner function, Kerr
   collapse and revival, box revivals and two entangling qubits. Each is a real
   calculation (state vectors, Fock states) that loops on an exact period.
+- `fairyctl/scenes/live.py`: endless scenes for `fairyctl stream` (life, lorenz, flames,
+  matrix, pond), generators seeded by a `random.Random`. Few pixels should change
+  between frames, which keeps the stream light.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
 - `fairyctl/catalog.py`: every pattern, scene and library drawing as an `Item` by id,
   plus `upload`.

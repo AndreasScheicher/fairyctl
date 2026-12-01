@@ -53,7 +53,7 @@ Then:
 | `fairyctl holiday dance`         | An animated Christmas tree or snowman           |
 | `fairyctl ambient matrix`        | Digital rain, fire, Lorenz and other loops      |
 | `fairyctl advent calendar`       | Advent wreath or calendar for today             |
-| `fairyctl stream ambient/fire`   | Play any scene live, frame by frame             |
+| `fairyctl stream live/pond`      | Play a scene live, frame by frame, endlessly    |
 | `fairyctl on` / `off`            | Power on or off                                 |
 | `fairyctl color 240 -s 80 -b 50` | Hue 0–359, saturation and brightness in percent |
 | `fairyctl rgb 255 120 0`         | Colour from RGB, optional `-b` brightness       |
@@ -139,6 +139,16 @@ to see the picture in your terminal instead, without a light.
   back as copies of itself, colour showing phase) and `entangle` (two qubits on
   Bloch spheres losing and regaining their Bloch vectors as they entangle). Each
   has its own speed and brightness; `-s` and `-b` override them.
+- **stream**: plays frames live from the computer, sending only the pixels that
+  change, so a scene can run as long as you like instead of looping 8 frames.
+  `fairyctl stream` lists everything; any item above works (`ambient/fire`), and
+  `live/...` scenes never repeat: `life` (Game of Life on a wrapping board, cells
+  ageing from white through cyan to red, with fresh cells dropping in when it goes
+  stale), `lorenz` (one point tracing the attractor live with a long tail, the view
+  slowly turning), `flames` (the heat simulation with a wandering wind), `matrix`
+  (rain that respawns at new speeds) and `pond` (raindrops on a pond, simulated with
+  the wave equation: rings spread, bounce off the banks and cross). `--fps` sets
+  the pace, `--seconds` a time limit, and `--preview` plays it in the terminal.
 - **advent**: an Advent wreath that lights one more candle each Advent Sunday,
   with flickering flames, or an Advent calendar that opens today's door to a small
   surprise, with a light for each door opened so far. `--date 2026-12-24` previews

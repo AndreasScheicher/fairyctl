@@ -401,3 +401,23 @@ def test_stream_plays_for_the_given_time(recording_light):
     end = [packet for packet, _ in cli.curtain.live_end()]
     assert recording_light.sent[:4] == begin
     assert recording_light.sent[-2:] == end
+
+
+def test_stream_lists_live_scenes(capsys):
+    assert cli.main(["stream"]) == 0
+    assert "live/pond" in capsys.readouterr().out
+
+
+def test_stream_plays_a_live_scene(recording_light):
+    argv = ["stream", "live/life", "--seconds", "1", "-a", "AA:BB:CC:DD:EE:FF"]
+    assert cli.main(argv) == 0
+    assert len(recording_light.sent) > 4 + 2
+
+
+def test_stream_preview_needs_no_light(monkeypatch, capsys):
+    async def no_sleep(_seconds):
+        pass
+
+    monkeypatch.setattr(cli.asyncio, "sleep", no_sleep)
+    assert cli.main(["stream", "live/pond", "--preview", "--seconds", "0.3"]) == 0
+    assert capsys.readouterr().out.count("┘") == 3  # 0.3 s at the pond's 10 fps

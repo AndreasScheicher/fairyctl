@@ -8,7 +8,7 @@ import io
 import itertools
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import date, datetime
 from pathlib import Path
 
@@ -18,7 +18,7 @@ from fairyctl import catalog, config, cycle, display, drawing, patterns, protoco
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.scenes import advent, ambient, holiday, tram, weather
+from fairyctl.scenes import advent, ambient, holiday, live, tram, weather
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 from fairyctl.web import FetchError
 
@@ -26,6 +26,7 @@ ADDRESS_ENV = "FAIRYCTL_ADDRESS"
 REPLY_WAIT = 0.5  # seconds to wait for ACKs before disconnecting
 INFO_WAIT = 2.0  # the info reply may be long, so wait a little more
 HEX_PREVIEW = 16  # print at most this many bytes of a long packet
+STREAM_FPS = 8  # for `stream` of a catalog item
 
 
 def print_notification(data: bytes) -> None:
@@ -203,22 +204,51 @@ async def cmd_ambient(args: argparse.Namespace) -> None:
 
 
 async def cmd_stream(args: argparse.Namespace) -> None:
-    """Stream any catalog item frame by frame, looping until Ctrl+C or --seconds."""
+    """Stream a live scene, or loop any catalog item, frame by frame."""
     if args.item is None:
-        for group, ids in itertools.groupby(catalog.ITEMS.values(), lambda item: item.group):
-            print(f"{group}: {', '.join(item.id for item in ids)}")
+        print(f"Live: {', '.join(f'live/{name}' for name in live.SCENES)}")
+        groups: dict[str, list[str]] = {}
+        for item in catalog.ITEMS.values():
+            groups.setdefault(item.group, []).append(item.id)
+        for group, ids in groups.items():
+            print(f"{group}: {', '.join(ids)}")
         return
-    item = catalog.ITEMS.get(args.item)
-    if item is None:
-        raise ValueError(f"no item {args.item!r}; run `fairyctl stream` to list them")
-    frames = itertools.cycle(item.frames())
+    frames, fps, brightness = stream_source(args.item)
+    fps = args.fps or fps
     if args.seconds is not None:
-        frames = itertools.islice(frames, max(1, round(args.seconds * args.fps)))
-    brightness = args.brightness if args.brightness is not None else item.brightness
-    print(f"Streaming {item.id} at {args.fps:g} fps. Ctrl+C to stop.", flush=True)
+        frames = itertools.islice(frames, max(1, round(args.seconds * fps)))
+    if args.brightness is not None:
+        brightness = args.brightness
+    if args.preview:
+        await preview_stream(frames, fps)
+        return
+    print(f"Streaming {args.item} at {fps:g} fps. Ctrl+C to stop.", flush=True)
     light = Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR)  # quiet: no packet log
     async with light:
-        await display.stream(light, frames, args.fps, brightness)
+        await display.stream(light, frames, fps, brightness)
+
+
+def stream_source(item_id: str) -> tuple[Iterator[curtain.Grid], float, int]:
+    """(frames, default fps, brightness) for `live/<name>` or a catalog item id."""
+    group, _, name = item_id.partition("/")
+    if group == "live" and name in live.SCENES:
+        scene = live.SCENES[name]
+        return live.frames(name), scene.fps, scene.brightness
+    item = catalog.ITEMS.get(item_id)
+    if item is None:
+        raise ValueError(f"no item {item_id!r}; run `fairyctl stream` to list them")
+    return itertools.cycle(item.frames()), STREAM_FPS, item.brightness
+
+
+async def preview_stream(frames: Iterable[curtain.Grid], fps: float) -> None:
+    """Play frames in the terminal, each drawn over the last."""
+    utf8_output()
+    up = ""
+    for grid in frames:
+        picture = render.preview(grid)
+        print(up + picture, flush=True)
+        up = f"\x1b[{picture.count(chr(10)) + 1}F"  # back to the first line
+        await asyncio.sleep(1 / fps)
 
 
 async def cmd_drawing(args: argparse.Namespace) -> None:
@@ -490,12 +520,18 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
     )
 
     p = add("stream", cmd_stream, "play any item live, frame by frame (no item: list them)")
-    p.add_argument("item", nargs="?", help="an item id such as ambient/fire")
-    p.add_argument("-f", "--fps", type=float, default=8, help="frames per second (default: 8)")
+    p.add_argument("item", nargs="?", help="an id such as live/pond or ambient/fire")
+    p.add_argument(
+        "-f",
+        "--fps",
+        type=float,
+        help=f"frames per second (default: per live scene, else {STREAM_FPS})",
+    )
     p.add_argument("--seconds", type=float, help="stop after this long (default: until Ctrl+C)")
     p.add_argument(
         "-b", "--brightness", type=percent, help="percent (default: per item, mostly 100)"
     )
+    p.add_argument("-p", "--preview", action="store_true", help="play it in the terminal instead")
 
     p = add("drawing", cmd_drawing, "show a drawing from the web app's editor (no name: list)")
     p.add_argument("name", nargs="?", help="a drawing's file name, or the path to a .json file")
