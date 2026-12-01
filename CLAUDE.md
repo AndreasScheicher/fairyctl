@@ -58,6 +58,9 @@ good docs, and avoid over-engineering.
   matrix, pond, earth, aurora, aquarium, daynight, daylapse), generators seeded by a `random.Random`. Few pixels should change
   between frames, which keeps the stream light. `earth_map.py` is a 3-degree world map
   written by `scripts/make_earth_map.py` from Natural Earth (public domain).
+- `fairyctl/scenes/wavefunction.py`: the Schrödinger equation on a 40x40 grid
+  (Visscher's method) in a random landscape, phase as colour, measured and relaunched
+  once the packet has spread. `live/schrodinger`.
 - `fairyctl/scenes/daynight.py`: a world map lit by the real Sun (almanac formulas),
   with twilight, the subsolar point, a clock and the config's home blinking.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.

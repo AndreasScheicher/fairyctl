@@ -149,7 +149,7 @@ to see the picture in your terminal instead, without a light.
   `matrix` (rain that respawns at new speeds), `pond` (raindrops on a still pond,
   simulated with the wave equation: rings spread and run out of the picture, and
   cross when two drops fall close together), `earth` (the Earth turning eastwards
-  as seen from the Sun, axis tilted towards us, with oceans, land, deserts and ice
+  as seen from the Sun, equator across the middle, with oceans, land, deserts and ice
   from [Natural Earth](https://www.naturalearthdata.com/)'s public-domain map),
   `aurora` (a green curtain drifting over a snowy hill, with substorms now and
   then: racing rays, a pink lower edge and dancing violet, red and blue tops) and
@@ -158,7 +158,12 @@ to see the picture in your terminal instead, without a light.
   Sun, with the twilight band, the point where the Sun is overhead, the local time,
   and your home from `[weather]` in the config blinking (the clock is yellow while
   the Sun is up there, blue after dark). `daylapse` runs the same map through a
-  whole day in 24 seconds. `--fps` sets
+  whole day in 24 seconds. `schrodinger` solves the Schrödinger equation live: a
+  quantum particle in a box with a random landscape of hills and wells, coloured by
+  the phase of its wavefunction. It bounces off hills higher than its energy (their
+  outlines show white), tunnels, and interferes with its own reflections; once it
+  has spread through the box, a measurement finds it somewhere (a white flash, with
+  probability |ψ|²) and it starts again from there. `--fps` sets
   the pace, `--seconds` a time limit, and `--preview` plays it in the terminal.
 - **advent**: an Advent wreath that lights one more candle each Advent Sunday,
   with flickering flames, or an Advent calendar that opens today's door to a small
