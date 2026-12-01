@@ -31,7 +31,7 @@ good docs, and avoid over-engineering.
 - `fairyctl/patterns.py`: built-in 20x20 test pictures and two-frame animations, as
   `grid[y][x]` of RGB tuples.
 - `fairyctl/cli.py`: argparse CLI with the commands scan, info, on, off, color, rgb, preset,
-  picture, app, demo, listen and raw.
+  picture, app, drawing, demo, listen and raw.
 - `fairyctl/render.py`: `Canvas`, pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
   the terminal. Pixels can only be a full hue, white or off, so design bold pixel art.
 - `fairyctl/cycle.py`: the outer loop for `fairyctl cycle`: places in turn, the
@@ -51,7 +51,12 @@ good docs, and avoid over-engineering.
   flames heat simulation and a wave equation simulation of the double slit (pure
   Python, cached, run until it settles), each looping on a real symmetry or period.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
-- `fairyctl/catalog.py`: every pattern and scene as an `Item` by id, plus `upload`.
+- `fairyctl/catalog.py`: every pattern, scene and library drawing as an `Item` by id,
+  plus `upload`.
+- `fairyctl/drawing.py`: the drawing format (letter grids, pixels as hue bytes) and
+  `from_issue`. `fairyctl/drawings/*.json` is the public library, written by
+  `Drawing.dumps` (a test checks they stay tidy). Private drawings go in the config
+  folder's `drawings/`. `scripts/add_drawing.py` turns a suggestion issue into a file.
 - `fairyctl/app/`: the browser dashboard (`fairyctl app`). The page runs the package
   in Pyodide via `bridge.py` (JSON in and out, must never import bleak) and writes
   packets with Web Bluetooth from `static/app.js`. `server.py` builds the static
@@ -103,5 +108,7 @@ CI (`.github/workflows/ci.yml`) runs ruff and pytest on Python 3.11 (oldest supp
   Before committing, check `git config user.email` and stop if it is anything else.
   Never put a personal email address in files or commit metadata.
 - Make small commits with clear messages. Never push without asking.
+- The web app keeps users' drawings in their browser. Never add anything that sends
+  them, or anything else about a visitor, anywhere without the user's explicit action.
 - **Never send unknown or experimental byte commands to real lights without asking first.**
   This includes running `raw`, `demo`, `color` or `preset` against hardware yourself.

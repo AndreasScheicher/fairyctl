@@ -1,0 +1,32 @@
+name: Drawing for the library
+description: Suggest a drawing from the web app's editor for everyone's library.
+title: "Drawing: "
+labels: ["drawing"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for drawing! The web app filled in your drawing below. If it's accepted,
+        it joins the library in the web app and the `fairyctl drawing` command.
+  - type: textarea
+    id: drawing
+    attributes:
+      label: Drawing
+      description: The drawing from the web app. You can edit the letters by hand, too.
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: credit
+    attributes:
+      label: Credit
+      description: A name to credit in the library, or leave it empty for none.
+  - type: checkboxes
+    id: permission
+    attributes:
+      label: Permission
+      options:
+        - label: >-
+            I made this drawing myself (it isn't a copy of a logo or someone else's
+            character), and it may be shared under the project's MIT licence.
+          required: true

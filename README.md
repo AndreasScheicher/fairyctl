@@ -59,6 +59,7 @@ Then:
 | `fairyctl preset 3 -b 70`        | Built-in preset 1–58                            |
 | `fairyctl demo`                  | Cycle through some colours                      |
 | `fairyctl app`                   | Browser dashboard to pick and send pictures     |
+| `fairyctl drawing wink`          | Show a drawing from the library or your own     |
 | `fairyctl listen -s 30`          | Print notifications from the light              |
 | `fairyctl raw aa 02 01 01 -c`    | Send raw bytes (`-c` appends the checksum)      |
 
@@ -183,6 +184,37 @@ The live weather uses Open-Meteo with your phone's location or coordinates you
 type, remembered only in that browser. The tram isn't in the app, because OVapi has
 no working https.
 
+## Drawings
+
+The app's **Draw** tab is a pixel editor for the curtain: pen, eraser, fill, colour
+picker, mirror and undo, up to 8 frames with onion skin, and a play button. The
+palette only has colours a pixel can really show (180 hues, white and off), so what
+you draw is what the light shows.
+
+Your drawings are private by default:
+
+| What                       | Where it goes                                            |
+|----------------------------|----------------------------------------------------------|
+| **Save**                   | This browser only. Nothing leaves the device.            |
+| **Export** / **Import file** | A `.json` file, to back up or move to another device.  |
+| **Share link**             | The drawing rides in the link after `#`, which browsers never send to a server. |
+| **Suggest for the library**| Opens a pre-filled GitHub issue. Nothing is sent until you submit it there, and then it's public under your GitHub account. |
+
+A drawing is readable JSON: a palette of letters and 20 rows of 20 letters per
+frame (see [fairyctl/drawing.py](fairyctl/drawing.py)). The library in
+[fairyctl/drawings/](fairyctl/drawings/) shows up in the app for everyone, and on
+the command line:
+
+```sh
+fairyctl drawing               # list the library and your private drawings
+fairyctl drawing wink          # show one; --preview draws it in the terminal
+fairyctl drawing ~/heart.json  # or any exported file
+```
+
+Private drawings for the CLI go in `~/.config/fairyctl/drawings/`; they never enter
+the repo. To accept a suggested drawing, check the issue, then run
+`python scripts/add_drawing.py <issue number>` and commit the new file.
+
 ## Using it from Python
 
 ```python
@@ -221,6 +253,8 @@ fairyctl/
   web.py                   fetch JSON from web APIs
   cycle.py                 the outer loop: places in turn, fresh weather each time
   catalog.py               every picture and scene in one list
+  drawing.py               the drawing format (from the web app's editor)
+  drawings/                the drawings library
   app/                     the browser dashboard (Pyodide + Web Bluetooth)
   patterns.py              test pictures and animations for 20x20 curtains
   config.py                reads ~/.config/fairyctl/config.toml
