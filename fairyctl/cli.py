@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import io
 import itertools
 import os
@@ -21,7 +22,7 @@ from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine, keyboard
-from fairyctl.scenes import advent, ambient, holiday, live, tram, weather
+from fairyctl.scenes import advent, ambient, holiday, live, tram, weather, weather_live
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 from fairyctl.web import FetchError
 
@@ -179,6 +180,9 @@ async def upload(args: argparse.Namespace, steps: list[tuple[bytes, float]], wha
 
 
 async def cmd_weather(args: argparse.Namespace) -> None:
+    if args.live:
+        await stream_frames(args, "the weather", weather_stream(args), weather_live.FPS)
+        return
     flag = args.flag
     if args.scenario:
         now = SCENARIOS[args.scenario]
@@ -188,6 +192,27 @@ async def cmd_weather(args: argparse.Namespace) -> None:
         flag = flag or place.flag
     frames = weather.frames(now, flag=flag, flag_behind=args.flag_behind)
     await show(args, frames)
+
+
+def weather_stream(args: argparse.Namespace) -> Iterator[curtain.Grid]:
+    """The live weather for --scenario, or for the place, fetched fresh every so often."""
+    if args.scenario:
+        return weather_live.frames(lambda: SCENARIOS[args.scenario], flag=args.flag)
+    place = config.weather_place(args.config, getattr(args, "place", None))
+    latest = weather_live.Refreshing(lambda: weather.fetch(place.latitude, place.longitude))
+    return weather_live.frames(latest, flag=args.flag or place.flag)
+
+
+async def stream_frames(
+    args: argparse.Namespace, name: str, frames: Iterator[curtain.Grid], fps: float
+) -> None:
+    """Stream endless frames to the light, or (--preview) play them in the terminal."""
+    if args.preview:
+        await preview_stream(frames, fps)
+        return
+    print(f"Streaming {name}. Ctrl+C to stop.", flush=True)
+    async with Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR) as light:
+        await display.stream(light, frames, fps)
 
 
 async def cmd_holiday(args: argparse.Namespace) -> None:
@@ -234,7 +259,11 @@ async def cmd_stream(args: argparse.Namespace) -> None:
     if args.item is None:
         list_streams()
         return
-    frames, fps, brightness = stream_source(args.item, home_point(args.config))
+    if args.item == "live/weather":
+        args.scenario, args.flag = None, None
+        frames, fps, brightness = weather_stream(args), weather_live.FPS, 100
+    else:
+        frames, fps, brightness = stream_source(args.item, home_point(args.config))
     fps = args.fps or fps
     if args.seconds is not None:
         frames = itertools.islice(frames, max(1, round(args.seconds * fps)))
@@ -298,9 +327,13 @@ async def cmd_play(args: argparse.Namespace) -> None:
     if args.game is None:
         list_games()
         return
-    info = games.GAMES[args.game]
-    brightness = 100 if args.brightness is None else args.brightness
-    print(f"{args.game}: {info.controls} q quits.", flush=True)
+    await play_game(args, args.game, games.GAMES[args.game])
+
+
+async def play_game(args: argparse.Namespace, name: str, info: engine.GameInfo) -> None:
+    """Play with the terminal's keys, streamed to the light or (--preview) in the terminal."""
+    brightness = 100 if getattr(args, "brightness", None) is None else args.brightness
+    print(f"{name}: {info.controls} q quits.", flush=True)
     try:
         with keyboard.terminal() as typed:
             on_over = None if args.preview else print_score
@@ -375,6 +408,17 @@ def list_drawings() -> None:
 
 
 async def cmd_advent(args: argparse.Namespace) -> None:
+    """The wreath as a loop (or live), or today's calendar door to open with space."""
+    today = args.date or date.today()
+    if args.scene == "calendar":
+        info = games.GAMES["advent"]
+        info = dataclasses.replace(info, make=lambda _: advent.Calendar(today))
+        await play_game(args, "calendar", info)
+        return
+    if args.live:
+        frames = advent.wreath_live(lambda: today, random.Random())
+        await stream_frames(args, "the wreath", frames, live.SCENES["wreath"].fps)
+        return
     draw, speed = advent.SCENES[args.scene]
     if args.speed is None:
         args.speed = speed
@@ -584,6 +628,12 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
             )
             p.add_argument("--flag", metavar="CODE", help="show this flag, e.g. nl")
             p.add_argument(
+                "-l",
+                "--live",
+                action="store_true",
+                help="stream it live, fetched afresh every 15 minutes, instead of a loop",
+            )
+            p.add_argument(
                 "--flag-behind",
                 action="store_true",
                 help="let the clouds pass in front of the flag",
@@ -657,8 +707,10 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
         nargs="?",
         default="wreath",
         choices=list(advent.SCENES),
-        help="wreath: a candle more each Advent Sunday; calendar: today's door (default: wreath)",
+        help="wreath: a candle more each Advent Sunday; calendar: today's door, which "
+        "space opens (default: wreath)",
     )
+    p.add_argument("-l", "--live", action="store_true", help="stream the wreath live")
     p.add_argument(
         "-d", "--date", type=date.fromisoformat, help="pretend it is this day, YYYY-MM-DD"
     )

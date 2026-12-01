@@ -378,8 +378,30 @@ def test_ambient_brightness_can_be_overridden(recording_light):
 
 
 def test_advent_preview_needs_no_light(capsys):
-    assert cli.main(["advent", "calendar", "--date", "2026-12-24", "--preview"]) == 0
+    assert cli.main(["advent", "--date", "2026-12-24", "--preview"]) == 0
     assert capsys.readouterr().out.count("┘") == cli.advent.FRAMES
+
+
+def test_advent_calendar_is_played_with_the_keys(monkeypatch):
+    played = []
+
+    async def play_game(args, name, info):
+        played.append(info.make(None))
+
+    monkeypatch.setattr(cli, "play_game", play_game)
+    assert cli.main(["advent", "calendar", "--date", "2026-12-24", "--preview"]) == 0
+    assert played[0].day == 24 and played[0].opening == 0
+
+
+def test_live_weather_preview_streams_a_scenario(monkeypatch):
+    shown = []
+
+    async def preview_stream(frames, fps):
+        shown.extend(next(frames) for _ in range(5))
+
+    monkeypatch.setattr(cli, "preview_stream", preview_stream)
+    assert cli.main(["weather", "--live", "--scenario", "snow", "--preview"]) == 0
+    assert len(shown) == 5
 
 
 def test_advent_uses_the_scene_speed_and_date(recording_light):

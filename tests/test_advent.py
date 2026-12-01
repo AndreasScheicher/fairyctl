@@ -1,7 +1,10 @@
+import itertools
+import random
 from datetime import date
 
 import pytest
 
+from fairyctl.games.engine import Input
 from fairyctl.render import WHITE
 from fairyctl.scenes import advent
 
@@ -75,29 +78,75 @@ def test_no_flames_before_advent_and_more_with_each_candle():
 @pytest.mark.parametrize("step", range(advent.FRAMES))
 def test_flames_move_at_most_a_pixel_per_frame(step):
     for start in range(advent.FRAMES):
-        tip, height = advent.FLICKER[(start + step) % advent.FRAMES]
-        next_tip, next_height = advent.FLICKER[(start + step + 1) % advent.FRAMES]
-        assert abs(tip - next_tip) <= 1 and abs(height - next_height) <= 1
+        lean, height = advent.FLICKER[(start + step) % advent.FRAMES]
+        next_lean, next_height = advent.FLICKER[(start + step + 1) % advent.FRAMES]
+        assert abs(lean - next_lean) <= 1 and abs(height - next_height) <= 1
+
+
+def test_candles_burn_down_week_by_week():
+    assert [advent.candle_height(i, 4) for i in range(4)] == [3, 4, 5, 6]
+    assert [advent.candle_height(i, 1) for i in range(4)] == [6] * 4
+
+
+def test_live_flames_flicker_and_bend_together_in_a_draught():
+    rng = random.Random(1)
+    flames = [advent.Flame(rng) for _ in range(4)]
+    still = [flame.step(0) for _ in range(200) for flame in flames]
+    assert len(set(still)) > 3
+    bent = [flame.step(1) for _ in range(50) for flame in flames]
+    leans = [lean for lean, _ in bent]
+    assert leans.count(1) > 0.7 * len(leans)
+
+
+def test_live_wreath_runs_with_the_date():
+    frames = advent.wreath_live(lambda: date(2026, 12, 6), random.Random(2))
+    assert len({str(g) for g in itertools.islice(frames, 50)}) > 10
 
 
 def test_surprises_fit_the_doorway():
     for surprise in advent.SURPRISES:
-        assert len(surprise) == advent.DOOR_HEIGHT - 2
-        assert all(len(row) == advent.DOOR_WIDTH - 3 for row in surprise)
+        assert len(surprise) <= advent.DOOR_HEIGHT - 3
+        assert all(len(row) <= advent.PANEL - 2 for row in surprise)
         assert set("".join(surprise)) <= set(advent.PALETTE) | {".", "T"}
 
 
 def doorway(grid):
     top, left = advent.DOOR_TOP + 1, advent.DOOR_LEFT + 2
-    return [row[left : advent.DOOR_LEFT + advent.DOOR_WIDTH - 1] for row in grid[top:-6]]
+    return [row[left : advent.DOOR_LEFT + advent.DOOR_WIDTH - 1] for row in grid[top : top + 14]]
 
 
-def test_the_door_opens_on_today_and_stays_shut_before_december():
-    door = {advent.RED, advent.GOLD}  # the panel and its knob
-    closed = advent.calendar_frame(0, advent.FRAMES - 1)
-    assert {rgb for row in doorway(closed) for rgb in row} == door
-    opened = advent.calendar_frame(5, advent.FRAMES - 1)  # a white snowflake
-    assert {rgb for row in doorway(opened) for rgb in row} - door
+SHUT = {advent.RED, advent.GOLD, WHITE}  # the panel, its knob and number
+
+
+@pytest.mark.parametrize("today", [date(2026, 11, 30), date(2026, 12, 5), date(2026, 12, 24)])
+def test_the_loop_keeps_the_surprise_behind_a_shut_door(today):
+    for grid in advent.calendar(today):
+        assert {rgb for row in doorway(grid) for rgb in row} <= SHUT
+        assert sum(row.count(advent.RED) for row in doorway(grid)) > 80
+
+
+def play_calendar(today, presses_at=(), ticks=30):
+    door = advent.Calendar(today)
+    grids = []
+    for tick in range(ticks):
+        door.step(Input(("a",)) if tick in presses_at else Input())
+        grids.append(door.draw())
+    return door, grids
+
+
+def test_the_door_opens_when_asked_and_stays_open():
+    door, grids = play_calendar(date(2026, 12, 5), presses_at=(5, 25))  # a white snowflake
+    assert sum(row.count(advent.RED) for row in doorway(grids[4])) > 80
+    assert door.opening == 1
+    for grid in grids[20:]:
+        assert sum(row.count(advent.RED) for row in doorway(grid)) < 20
+        assert sum(row.count(WHITE) for row in doorway(grid)) > 10
+
+
+def test_before_december_the_door_only_rattles():
+    door, grids = play_calendar(date(2026, 11, 20), presses_at=(3,), ticks=12)
+    assert door.opening == 0
+    assert grids[4] != grids[0]
 
 
 def test_progress_lights_count_the_open_doors():

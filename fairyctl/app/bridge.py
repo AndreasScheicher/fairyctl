@@ -31,6 +31,8 @@ _frames: dict[str, catalog.Frames] = {}
 _live: dict[str, Iterator[curtain.Grid]] = {}
 _session: streaming.Session | None = None
 _play: engine.Play | None = None
+# The weather the page fetched last, and its flag, for the live weather scene.
+_weather: dict[str, weather.Weather | str | None] = {"now": None, "flag": None}
 
 
 def light_settings() -> str:
@@ -57,8 +59,11 @@ def items(today: str) -> str:
 
 
 def live_weather(data: str, flag: str = "") -> str:
-    """The weather scene for an Open-Meteo reply that the page fetched itself."""
-    frames = weather.frames(weather.parse(json.loads(data)), flag=flag or None)
+    """The weather scene for an Open-Meteo reply that the page fetched itself. The
+    live weather scene draws from it too, from now on."""
+    now = weather.parse(json.loads(data))
+    _weather.update(now=now, flag=flag or None)
+    frames = weather.frames(now, flag=flag or None)
     item = catalog.Item(LIVE_WEATHER, "Weather", "live", lambda _: frames, weather.SPEED)
     return json.dumps(_describe(LIVE_WEATHER, item, frames))
 
@@ -121,6 +126,7 @@ def live_scenes() -> str:
                 "fps": scene.fps,
                 "brightness": scene.brightness,
                 "clock": scene.clock,
+                "weather": scene.weather,
             }
             for name, scene in live.SCENES.items()
         ]
@@ -132,7 +138,14 @@ def live_open(key: str, name: str, seed: int, home: str = "", utc_offset: int = 
     or empty; `utc_offset` is the browser's in minutes, as Pyodide's clock is UTC."""
     zone = timezone(timedelta(minutes=utc_offset))
     place = tuple(json.loads(home)) if home else None
-    _live[key] = live.frames(name, seed, place, lambda: datetime.now(zone))
+    _live[key] = live.frames(
+        name,
+        seed,
+        place,
+        lambda: datetime.now(zone),
+        weather=lambda: _weather["now"],
+        flag=_weather["flag"],
+    )
 
 
 def live_next(key: str) -> str:

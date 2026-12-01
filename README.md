@@ -27,12 +27,14 @@ The light can show two kinds of things, and fairyctl does both:
   ambient scenes (fire, digital rain, aurora, aquarium, ...), physics (Lorenz
   attractor, black hole, vortex street, double slit), quantum mechanics (Grover's
   search, Schrödinger cat states, Kerr revivals, entangling qubits), a Christmas tree
-  and snowman, an Advent wreath and calendar that follow the date, and drawings.
+  and snowman, an Advent wreath and calendar that follow the date (the calendar's
+  door opens live with space), and drawings.
   Plus tram departures from live data.
-- **22 live scenes**, each a real simulation or real data: the Earth turning, where
-  it is day and night right now, chaotic double pendulums, a magnet's phase
-  transition, Turing patterns, Brownian motion, raindrops on a pond, and the
-  Schrödinger equation in a random landscape and tunnelling through barriers.
+- **32 live scenes**, each a real simulation or real data: the Earth turning, its
+  night side with city lights right now, the live weather, the planets today,
+  chaotic double pendulums, a magnet's phase transition, Turing patterns, the
+  Schrödinger equation, quantum algorithms (Grover, Shor factoring 15, a quantum
+  walk, Bernstein–Vazirani), sorting algorithms, and snow on a Christmas village.
 - **6 games**, played live on the curtain: snake, falling blocks, a platformer
   through an endless generated land, invaders, bricks and pong. Arrow keys on a laptop, a touch
   pad on a phone, or a gamepad ([below](#games)).
@@ -87,13 +89,13 @@ Then:
 | `fairyctl show`                  | List every loop; `fairyctl show quantum/kerr` uploads one |
 | `fairyctl stream`                | List the live scenes; `fairyctl stream live/earth` plays one |
 | `fairyctl play`                  | List the games; `fairyctl play snake` plays one live      |
-| `fairyctl weather`               | Current weather with an animated sky                      |
+| `fairyctl weather`               | Current weather with an animated sky; `--live` streams it |
 | `fairyctl cycle`                 | Weather for each place in turn, until stopped             |
 | `fairyctl tram`                  | Minutes to the next departures at your stop               |
 | `fairyctl dashboard`             | The light alternates between weather and tram             |
 | `fairyctl ambient matrix`        | Fire, digital rain, physics and quantum loops             |
 | `fairyctl holiday dance`         | An animated Christmas tree or snowman                     |
-| `fairyctl advent calendar`       | Advent wreath or calendar for today                       |
+| `fairyctl advent calendar`       | Today's calendar door (space opens it), or the wreath     |
 | `fairyctl drawing wink`          | Show a drawing from the library or your own               |
 | `fairyctl app`                   | The web app on localhost                                  |
 | `fairyctl on` / `off`            | Power on or off                                           |

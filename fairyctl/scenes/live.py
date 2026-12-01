@@ -21,13 +21,17 @@ from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
 from fairyctl.scenes import (
+    advent,
+    algorithms,
     ambient,
     daynight,
     earth_map,
+    extras,
     physics,
     quantum,
     simulations,
     wavefunction,
+    weather_live,
 )
 
 SIZE = curtain.CURTAIN_COLUMNS
@@ -268,7 +272,8 @@ def _pond_colour(height: float) -> RGB:
 EARTH_TILT = 0.0  # degrees the north pole leans towards us: 0 is the Sun's view at an equinox
 EARTH_TURN = 0.75  # degrees of longitude per frame: a day in 30 s at 16 fps
 EARTH_SAMPLES = 4  # per side of a pixel, so coastlines move smoothly
-EARTH_RADIUS = SIZE / 2 - 1  # pixels: a margin all round for the atmosphere
+EARTH_RADIUS = SIZE / 2 - 0.5  # pixels: the atmosphere reaches into the outer rows
+ATMOSPHERE_SHARE = 0.1  # a pixel this much on the globe shows the atmosphere
 ARCTIC_ICE = 78  # degrees north: the Arctic Ocean's sea ice, even in late summer
 EARTH_COLOURS = {".": hue(225), "#": hue(110), "d": hue(40), "i": WHITE}
 ATMOSPHERE = hue(195)  # a pixel only partly on the globe
@@ -309,41 +314,149 @@ def _surface(lat: float, lon: float) -> str:
     return "i" if kind == "." and lat > ARCTIC_ICE else kind
 
 
+def _rim(points: int, full: int) -> RGB | None:
+    """The atmosphere for a pixel only partly on the globe, or None if it's barely
+    touched. Leaving those dark keeps the outline round: a 20x20 grid has room for a
+    rounder disc than one that keeps the outer rows free."""
+    return ATMOSPHERE if points >= full * ATMOSPHERE_SHARE else None
+
+
+def _globe(centre: float) -> list[str | RGB]:
+    """For each pixel, row by row, its commonest surface with `centre` the longitude
+    facing us, or the colour it shows if it is mostly space (the rim or black)."""
+    full = EARTH_SAMPLES * EARTH_SAMPLES
+    pixels: list[str | RGB] = []
+    for points in _earth_samples():
+        if len(points) * 2 < full:  # mostly space
+            pixels.append(_rim(len(points), full) or OFF)
+            continue
+        counts: dict[str, int] = {}
+        for lat, lon in points:
+            kind = _surface(lat, centre + lon)
+            counts[kind] = counts.get(kind, 0) + 1
+        pixels.append(max(counts, key=lambda k: (counts[k], k != ".")))
+    return pixels
+
+
+def _twinkle(rng: random.Random, stars: dict[int, int], space: list[int]) -> None:
+    """Age the stars shining in `space` (pixel: frames left) and maybe light a new one."""
+    for i, left in list(stars.items()):
+        if left > 1:
+            stars[i] = left - 1
+        else:
+            del stars[i]
+    if rng.random() < STAR_CHANCE:
+        stars[rng.choice(space)] = rng.randint(*STAR_FRAMES)
+
+
 def earth(rng: random.Random) -> Frames:
     """The Earth turning, as seen from the Sun at an equinox: the axis upright and the
     equator across the middle. Oceans, green land, deserts and ice from a real map
     (Natural Earth), the Arctic's sea ice, a thin rim of atmosphere, and stars that
     flash up for a moment here and there in the dark."""
-    full = EARTH_SAMPLES * EARTH_SAMPLES
-    samples = _earth_samples()
-    space = [i for i, s in enumerate(samples) if not s]
+    space = [i for i, s in enumerate(_earth_samples()) if not s]
     stars: dict[int, int] = {}  # pixel: frames left to shine
     centre = rng.uniform(-180, 180)  # the longitude facing us
     while True:
-        if rng.random() < STAR_CHANCE:
-            stars[rng.choice(space)] = rng.randint(*STAR_FRAMES)
-        frame = []
-        for i, points in enumerate(samples):
-            if len(points) * 2 < full:  # mostly space
-                frame.append(ATMOSPHERE if points else WHITE if i in stars else OFF)
-                continue
-            counts: dict[str, int] = {}
-            for lat, lon in points:
-                kind = _surface(lat, centre + lon)
-                counts[kind] = counts.get(kind, 0) + 1
-            frame.append(EARTH_COLOURS[max(counts, key=lambda k: (counts[k], k != "."))])
+        _twinkle(rng, stars, space)
+        frame = [
+            EARTH_COLOURS[p] if isinstance(p, str) else WHITE if i in stars else p
+            for i, p in enumerate(_globe(centre))
+        ]
         yield [frame[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
-        stars = {i: left - 1 for i, left in stars.items() if left > 1}
         centre -= EARTH_TURN  # the ground turns east, so the Sun's longitude falls
 
 
+# The Earth at night ----------------------------------------------------------------
+
+NIGHT_GROUND = hue(275)  # land in the dark: purple, and the sea goes black
+CITY_LIGHTS = hue(30)
+NIGHT_TURN = 1.0  # degrees per frame that we fly round the Earth: once in 36 s at 10 fps
+# Some of the world's largest metropolitan areas, (latitude, longitude), rounded.
+CITIES = (
+    (35.7, 139.7), (34.7, 135.5), (37.6, 127.0), (39.9, 116.4), (31.2, 121.5),
+    (23.1, 113.3), (29.6, 106.5), (22.3, 114.2), (25.0, 121.5), (14.6, 121.0),
+    (13.8, 100.5), (10.8, 106.7), (1.3, 103.8), (-6.2, 106.8), (23.8, 90.4),
+    (22.6, 88.4), (28.6, 77.2), (19.1, 72.9), (13.1, 80.3), (24.9, 67.0),
+    (31.5, 74.3), (35.7, 51.4), (33.3, 44.4), (24.7, 46.7), (25.2, 55.3),
+    (41.0, 29.0), (30.0, 31.2), (6.5, 3.4), (-4.3, 15.3), (-26.2, 28.0),
+    (-1.3, 36.8), (9.0, 38.7), (55.8, 37.6), (52.5, 13.4), (48.9, 2.4),
+    (51.5, -0.1), (40.4, -3.7), (41.9, 12.5), (40.7, -74.0), (41.9, -87.6), (43.7, -79.4),
+    (34.1, -118.2), (37.8, -122.4), (29.8, -95.4), (33.7, -84.4), (25.8, -80.2),
+    (19.4, -99.1), (4.7, -74.1), (-12.0, -77.0), (-23.5, -46.6), (-22.9, -43.2),
+    (-34.6, -58.4), (-33.4, -70.7), (-33.9, 151.2), (-37.8, 145.0), (-36.8, 174.8),
+)  # fmt: skip
+
+
+@cache
+def _earth_centres() -> tuple[daynight.Point | None, ...]:
+    """The (latitude, longitude east of the centre) at the middle of each pixel on
+    the globe, or None for space. Where the Sun stands decides day or night there."""
+    samples = _earth_samples()
+    return tuple(
+        (sum(lat for lat, _ in s) / len(s), sum(lon for _, lon in s) / len(s)) if s else None
+        for s in samples
+    )
+
+
+def city_pixel(place: daynight.Point, centre: float) -> tuple[int, int] | None:
+    """The pixel showing `place` on the side of the globe facing us, or None."""
+    lat, lon = map(math.radians, place)
+    turn = lon - math.radians(centre)
+    if math.cos(lat) * math.cos(turn) <= 0:
+        return None  # round the back
+    u, v = math.cos(lat) * math.sin(turn), math.sin(lat)
+    return math.floor(SIZE / 2 + u * EARTH_RADIUS), math.floor(SIZE / 2 - v * EARTH_RADIUS)
+
+
+def night_earth(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames:
+    """The Earth lit by the real Sun right now, as a spacecraft flying round it sees
+    it: the day side in its colours, the night side purple with the lights of the
+    biggest cities, and the dark sea black. The line between them is where the Sun
+    is setting or rising at this moment."""
+    rng = random.Random()
+    space = [i for i, s in enumerate(_earth_samples()) if not s]
+    stars: dict[int, int] = {}
+    centres = _earth_centres()
+    centre = daynight.sun_position(now())[1] + 180  # start over the middle of the night
+    while True:
+        sun = daynight.sun_position(now())
+        _twinkle(rng, stars, space)
+        frame: list[RGB] = []
+        for i, p in enumerate(_globe(centre)):
+            spot = centres[i]
+            day = spot is not None and daynight.sun_altitude((spot[0], centre + spot[1]), sun) > 0
+            if not isinstance(p, str):  # space, or the rim, which is lit only by day
+                frame.append(WHITE if i in stars else p if day else OFF)
+            elif day:
+                frame.append(EARTH_COLOURS[p])
+            else:
+                frame.append(OFF if p == "." else NIGHT_GROUND)
+        grid = [frame[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
+        for city in CITIES:
+            spot = city_pixel(city, centre)
+            if spot and daynight.sun_altitude(city, sun) < 0:
+                x, y = spot
+                grid[y][x] = CITY_LIGHTS
+        yield grid
+        centre -= NIGHT_TURN
+
+
 # Aurora ----------------------------------------------------------------------------
+#
+# Real aurorae are mostly a calm green curtain: oxygen glowing 100 to 200 km up, with
+# a sharp lower edge that folds slowly over hundreds of kilometres, and rays standing
+# straight up along the field lines. The other colours are the restless ones: in a
+# substorm, nitrogen flickers pink along the lower edge, and above the green, oxygen
+# glows red where the air is thin, with violet and blue nitrogen in sunlit tops.
 
 AURORA_GREEN = hue(120)  # oxygen, 100 to 200 km up: the everyday colour
 AURORA_PINK = hue(320)  # nitrogen at the lower edge, in strong displays
-AURORA_TOPS = (hue(0), hue(285), hue(250))  # red oxygen high up, violet and blue nitrogen
-SUBSTORM_CHANCE = 0.006  # per frame: one every 15 s or so at 10 fps
-SUBSTORM_FADE = 0.97  # activity left after each frame of a substorm
+AURORA_TOPS = (hue(0), hue(0), hue(285), hue(250))  # red oxygen high up, violet and blue
+HEM = 10  # the row the curtain's lower edge folds around
+SUBSTORM_CHANCE = 0.002  # per frame: one every minute or so at 10 fps
+SUBSTORM_RISE = 0.15  # how fast the green follows a substorm's activity, per frame
+SUBSTORM_FADE = 0.985  # activity left after each frame of a substorm: a few seconds
 
 
 class _Noise:
@@ -362,45 +475,40 @@ class _Noise:
 
 
 def aurora(rng: random.Random) -> Frames:
-    """Northern lights over a snowy hill. Most of the time a green curtain drifts
-    slowly, its folds moving and its rays sliding along it. Now and then a substorm
-    breaks out: the rays race and grow, the lower edge turns pink and the tops dance
-    in red, violet and blue, then it calms down again over a few seconds."""
-    folds, rays, heights = _Noise(rng), _Noise(rng), _Noise(rng)
-    stars = [(rng.randrange(SIZE), rng.randrange(0, 12)) for _ in range(9)]
-    activity, drift, t = 0.0, 0.0, 0.0
+    """Northern lights over a snowy hill. A green curtain whose lower edge folds in
+    long, slow waves, with straight rays that slowly grow and shrink. Now and then a
+    substorm: the curtain brightens and its rays reach higher, the lower edge
+    flickers pink and red and violet dance above, then it calms down again."""
+    folds, rays = _Noise(rng), _Noise(rng)
+    stars = [(rng.randrange(SIZE), rng.randrange(0, 8)) for _ in range(9)]
+    activity = green = 0.0
+    t = 0
     while True:
+        t += 1
         if rng.random() < SUBSTORM_CHANCE:
             activity = 1.0
         activity *= SUBSTORM_FADE
-        storm = max(activity, 0.12 * heights(t / 40))  # a calm curtain keeps moving a little
-        drift += 0.04 + 0.5 * activity  # the rays slide along the curtain, fast in a storm
-        t += 1
+        green += (activity - green) * SUBSTORM_RISE  # the green swells, never jumps
         canvas = render.Canvas()
         for x, y in stars:
-            if rng.random() < 0.97:
-                canvas.set(x, y, WHITE)
-        tops = AURORA_TOPS[int(t / 3) % len(AURORA_TOPS)]  # the dancing colour changes
+            canvas.set(x, y, WHITE)
         for x in range(SIZE):
-            # The curtain's hem folds deeply and slowly, between rows 6 and 13.
+            # Folds 15 to 30 columns long, moving by a column every few seconds.
             bottom = round(
-                9.5 + 6 * (folds(x / 6 + t / 70) - 0.5) + 3 * (folds(x / 3 - t / 45) - 0.5)
+                HEM + 4 * (folds(x / 15 + t / 300) - 0.5) + 2 * (folds(x / 8 + 20 - t / 220) - 0.5)
             )
-            ray = rays(x * 0.6 - drift)
-            height = round((2 + 7 * ray) * (0.7 + 1.2 * storm))
-            for k in range(height + 1):
-                y = bottom - k
-                # Strong rays are dense, weak ones leave gaps, and all thin out upwards.
-                density = (0.25 + 0.75 * ray) * (1 - k / (height + 1)) ** 0.5
-                if k and rng.random() > density:
-                    continue
-                if activity > 0.35 and k <= 1:
-                    colour = AURORA_PINK
-                elif activity > 0.35 and k >= height - 1 and height > 5:
-                    colour = tops
-                else:
-                    colour = AURORA_GREEN
-                canvas.set(x, y, colour)
+            # Rays stand where the noise is high; between them only the bright edge.
+            ray = max(rays(x / 1.7 + t / 150) - 0.35, 0) / 0.65
+            height = round((1 + 7 * ray) * (1 + 0.5 * green))
+            top = bottom - height
+            for y in range(top, bottom + 1):
+                canvas.set(x, y, AURORA_GREEN)
+            if activity > 0.25:
+                if rng.random() < activity:
+                    canvas.set(x, bottom + 1, AURORA_PINK)
+                for y in range(top - 3, top):
+                    if rng.random() < activity * 0.6:
+                        canvas.set(x, y, rng.choice(AURORA_TOPS))
         land = ambient.LANDSCAPE
         canvas.bitmap(0, SIZE - len(land), land, {"g": hue(120), "W": WHITE})
         yield canvas.grid()
@@ -489,7 +597,8 @@ def _swim(f: _Fish, rng: random.Random) -> None:
 class LiveScene:
     """A scene's frames, its default pace and what it shows. A clock scene follows
     the time of day instead of chance: its frames function takes the home location
-    (or None) and a function that returns the time now."""
+    (or None) and a function that returns the time now. The weather scene needs the
+    weather: see `frames`."""
 
     frames: Callable[..., Frames]
     fps: float
@@ -497,6 +606,7 @@ class LiveScene:
     about: str
     brightness: int = 100
     clock: bool = False
+    weather: bool = False  # frames come from fairyctl.scenes.weather_live instead
 
 
 # Loops drawn finely: some loop scenes move continuously, so a stream can draw them
@@ -526,9 +636,27 @@ def _daylapse(home: daynight.Point | None, now: Callable[[], datetime]) -> Frame
     return daynight.frames(daynight.timelapse(now(), DAYLAPSE_STEP), home)
 
 
+def _wreath(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames:
+    return advent.wreath_live(lambda: now().date(), random.Random())
+
+
 SCENES: dict[str, LiveScene] = {
     "earth": LiveScene(
         earth, 16, "Earth", "The Earth turning as seen from the Sun, with deserts and ice"
+    ),
+    "nightside": LiveScene(
+        night_earth,
+        10,
+        "Earth",
+        "Flying round the Earth lit by the Sun now: city lights",
+        clock=True,
+    ),
+    "weather": LiveScene(
+        weather_live.frames,
+        weather_live.FPS,
+        "Earth",
+        "The weather at home, live: drifting clouds, rain, stars",
+        weather=True,
     ),
     "daynight": LiveScene(
         _daynight,
@@ -541,7 +669,14 @@ SCENES: dict[str, LiveScene] = {
         _daylapse,
         10,
         "Earth",
-        "A whole day of sunlight sweeping the map in 24 seconds",
+        "A day of sunlight in 24 s; the clock is in local time",
+        clock=True,
+    ),
+    "orrery": LiveScene(
+        extras.orrery,
+        10,
+        "Earth",
+        "The planets where they are today, then a year in 18 s",
         clock=True,
     ),
     "pendulum": LiveScene(
@@ -572,11 +707,37 @@ SCENES: dict[str, LiveScene] = {
     "tunnelling": LiveScene(
         wavefunction.tunnelling, 10, "Quantum", "A wave packet tunnelling through barriers"
     ),
+    "grover": LiveScene(
+        algorithms.grover,
+        10,
+        "Quantum",
+        "Grover's search finds one of 16, measured again and again",
+    ),
+    "shor": LiveScene(algorithms.shor, 10, "Quantum", "Shor's algorithm factoring 15 = 3 x 5"),
+    "qwalk": LiveScene(
+        algorithms.walk, 10, "Quantum", "A quantum walk outrunning a classical random walk"
+    ),
+    "secret": LiveScene(
+        algorithms.secret, 10, "Quantum", "Bernstein-Vazirani: four hidden bits in one query"
+    ),
     "cat": LiveScene(
         smooth(quantum.cat, 64), 12, "Quantum", "A Schrodinger cat state turning in phase space"
     ),
     "entangle": LiveScene(
         smooth(quantum.entangle, 64), 12, "Quantum", "Two qubits entangling and back again"
+    ),
+    "wreath": LiveScene(
+        _wreath,
+        10,
+        "Christmas",
+        "Today's Advent wreath, the flames flickering live",
+        clock=True,
+    ),
+    "snowfall": LiveScene(
+        extras.snowfall, 10, "Christmas", "Snow settling on a village, a sleigh now and then"
+    ),
+    "sorting": LiveScene(
+        extras.sorting, 20, "Maths", "Bubble, insertion, quick and merge sort at work"
     ),
     "life": LiveScene(life, 6, "Ambient", "The Game of Life on a wrapping board"),
     "aurora": LiveScene(aurora, 10, "Ambient", "Northern lights with substorms over a hill"),
@@ -593,7 +754,12 @@ def frames(
     seed: int | None = None,
     home: daynight.Point | None = None,
     now: Callable[[], datetime] = daynight.now,
+    weather: Callable[[], weather_live.Weather | None] = lambda: None,
+    flag: str | None = None,
 ) -> Frames:
-    """A scene's frames: random ones from `seed`, clock ones lit for `home` at `now`."""
+    """A scene's frames: random ones from `seed`, clock ones lit for `home` at `now`,
+    and the weather as `weather()` returns it at each frame (None: not known yet)."""
     scene = SCENES[name]
+    if scene.weather:
+        return scene.frames(weather, random.Random(seed), flag)
     return scene.frames(home, now) if scene.clock else scene.frames(random.Random(seed))

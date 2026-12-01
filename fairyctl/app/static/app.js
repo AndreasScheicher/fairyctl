@@ -320,6 +320,22 @@ function liveOpen(key, item) {
   const home = place ? JSON.stringify([place.lat, place.lon]) : "";
   const seed = Math.floor(Math.random() * 2 ** 31);
   bridge.live_open(key, item.name, seed, home, -new Date().getTimezoneOffset());
+  if (item.weather) freshenWeather();
+}
+
+// The live weather draws whatever the page fetched last: fetch it when it is first
+// shown, and again whenever it is older than this while a live weather runs.
+const WEATHER_REFRESH = 15 * 60 * 1000;
+let weatherFetched = 0;
+
+function freshenWeather() {
+  if (Date.now() - weatherFetched < WEATHER_REFRESH) return;
+  if (!load("place", null)) {
+    toast("Set the weather's place in Loops › Weather first.", true);
+    weatherFetched = Date.now(); // don't nag every frame
+    return;
+  }
+  fetchWeather();
 }
 
 function tickLive(now) {
@@ -610,6 +626,7 @@ async function streamSelected() {
     let frames = 0;
     try {
       while (!streaming.stop && light.connected) {
+        if (item.weather) freshenWeather();
         const frame = JSON.parse(bridge.stream_frame(key, clock()));
         if (big.player && big.player.item === item) {
           drawFrame($("big").getContext("2d"), fromHex(frame.pixels), $("big").width);
@@ -689,6 +706,7 @@ async function fetchWeather() {
     return;
   }
   save("place", { lat, lon, flag: $("flag").value });
+  weatherFetched = Date.now();
   const button = $("fetch-weather");
   button.disabled = true;
   try {

@@ -7,8 +7,11 @@ to play it.
 
 from __future__ import annotations
 
+from datetime import date
+
 from fairyctl.games import blocks, bricks, invaders, leap, pong, snake
 from fairyctl.games.engine import GameInfo
+from fairyctl.scenes import advent
 
 GAMES: dict[str, GameInfo] = {
     "snake": GameInfo(
@@ -46,5 +49,11 @@ GAMES: dict[str, GameInfo] = {
         pong.FPS,
         "Pong against the computer, first to 7",
         "Up and down move your paddle, the green one on the left.",
+    ),
+    "advent": GameInfo(
+        lambda _: advent.Calendar(date.today()),
+        advent.CALENDAR_FPS,
+        "Today's door of the Advent calendar: what is behind it?",
+        "A (space) opens the door.",
     ),
 }

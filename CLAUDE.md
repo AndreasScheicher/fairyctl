@@ -49,8 +49,11 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/holiday.py`: the owner's tree and snowman from the app (pictures as
   letter grids), with scenes from calm to rave. The app sends the trunk as `FD`, which
   fairyctl can't encode yet.
-- `fairyctl/scenes/advent.py`: an Advent wreath (a candle more each Advent Sunday)
-  and calendar (today's door opens), both following the date.
+- `fairyctl/scenes/advent.py`: an Advent wreath (a candle more each Advent Sunday,
+  burning down week by week; `wreath_live` flickers each flame on its own) and
+  calendar, both following the date. The calendar's surprise stays hidden: the loop
+  shows the door shut, and `Calendar` (registered as the game `advent`, and played by
+  `fairyctl advent calendar`) opens it with a button.
 - `fairyctl/scenes/ambient.py`: data-free loops (fire, matrix, plasma, tunnel, spiral,
   aurora, aquarium, life) and the `SCENES` registry with each one's speed and brightness.
   Motion repeats every 8 frames so each loops seamlessly.
@@ -61,7 +64,7 @@ good docs, and avoid over-engineering.
   collapse and revival, box revivals and two entangling qubits. Each is a real
   calculation (state vectors, Fock states) that loops on an exact period.
 - `fairyctl/scenes/live.py`: the live scenes for streaming, in `SCENES` with a group
-  (Earth, Physics, Quantum, Ambient), a one-line `about` and a pace. Generators seeded
+  (Earth, Physics, Quantum, Maths, Christmas, Ambient), a one-line `about` and a pace. Generators seeded
   by a `random.Random`; clock scenes get the home and a `now` function instead. `smooth`
   draws a continuous loop scene (black hole, vortex, ripples, cat, entangle, spiral) at
   48 or 64 steps instead of 8. Few pixels should change between frames, which keeps
@@ -75,6 +78,14 @@ good docs, and avoid over-engineering.
   barriers to tunnel through (`live/tunnelling`).
 - `fairyctl/scenes/simulations.py`: live physics: double pendulums (chaos), the Ising
   model swept through its critical point, Gray-Scott Turing patterns, Brownian motion.
+- `fairyctl/scenes/algorithms.py`: quantum algorithms live, each a real state vector
+  through its gates and measured many times: Grover, Shor (factoring 15), a quantum
+  walk against a classical one, Bernstein-Vazirani with Bloch dials.
+- `fairyctl/scenes/extras.py`: the orrery (planets today from JPL's approximate
+  elements), sorting algorithms, and snowfall on a village.
+- `fairyctl/scenes/weather_live.py`: the weather streamed live from a function that
+  returns the latest `Weather` (`Refreshing` fetches it in the background); the CLI's
+  `weather --live` and `stream live/weather`, and the web app from the reply it fetched.
 - `fairyctl/scenes/daynight.py`: a world map lit by the real Sun (almanac formulas),
   with twilight, the subsolar point, a clock and the config's home blinking.
 - `fairyctl/games/`: games streamed live. `engine.py` has the buttons (up, down, left,

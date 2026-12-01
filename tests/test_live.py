@@ -9,12 +9,12 @@ from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE
 from fairyctl.scenes import ambient, live
 
-RANDOM = [name for name, scene in live.SCENES.items() if not scene.clock]
+RANDOM = [name for name, scene in live.SCENES.items() if not (scene.clock or scene.weather)]
 SMOOTH = [name for name in RANDOM if "smooth" in live.SCENES[name].frames.__qualname__]
 
 
-def take(name, count, seed=1):
-    return list(itertools.islice(live.frames(name, seed), count))
+def take(name, count, seed=1, **kw):
+    return list(itertools.islice(live.frames(name, seed, **kw), count))
 
 
 @pytest.mark.parametrize("name", RANDOM)
@@ -27,8 +27,9 @@ def test_scenes_draw_valid_frames_that_keep_changing(name):
 
 @pytest.mark.parametrize("name", [name for name in RANDOM if name not in SMOOTH])
 def test_scenes_repeat_for_the_same_seed(name):
-    assert take(name, 10, seed=7) == take(name, 10, seed=7)
-    assert take(name, 10, seed=7) != take(name, 10, seed=8)
+    # Some start the same way every time (an algorithm's first gates), so look a while.
+    assert take(name, 150, seed=7) == take(name, 150, seed=7)
+    assert take(name, 150, seed=7) != take(name, 150, seed=8)
 
 
 def test_smooth_loops_pass_through_the_loop_frames_and_close():
@@ -41,7 +42,7 @@ def test_smooth_loops_pass_through_the_loop_frames_and_close():
 
 def test_every_scene_says_what_it_shows():
     for scene in live.SCENES.values():
-        assert scene.group in {"Earth", "Physics", "Quantum", "Ambient"}
+        assert scene.group in {"Earth", "Physics", "Quantum", "Maths", "Christmas", "Ambient"}
         assert 10 < len(scene.about) <= 60
 
 
@@ -106,7 +107,7 @@ def test_earth_map_is_a_full_grid():
 def test_earth_has_north_up_and_east_on_the_right():
     samples = live._earth_samples()
     top, right = samples[1 * live.SIZE + 10], samples[10 * live.SIZE + 18]
-    assert all(lat > 60 for lat, _ in top)
+    assert all(lat > 55 for lat, _ in top)
     assert all(lon > 45 for _, lon in right)
     # The ground turns east, so the longitude facing us falls and land moves right.
     assert live.EARTH_TURN > 0
@@ -137,15 +138,15 @@ def test_lorenz_view_holds_still():
     assert first == second
 
 
-def test_earth_has_space_all_round_and_an_icy_arctic():
-    grid = take("earth", 1)[0]
-    edges = grid[0] + grid[-1] + [row[0] for row in grid] + [row[-1] for row in grid]
-    assert set(edges) <= {OFF, WHITE}  # space or stars: the globe isn't cut off
+def test_earth_is_round_with_an_icy_arctic():
+    widths = [sum(p != OFF for p in row) for row in take("earth", 1, seed=3)[0]]
+    assert widths[0] == widths[-1] <= 8  # the outer rows hold only the top of the disc
+    assert widths == widths[::-1] and max(widths) == live.SIZE
     assert live._surface(85, 0) == "i"
 
 
 def test_aurora_has_substorms_with_pink_edges():
-    frames = take("aurora", 1000)
+    frames = take("aurora", 3000)
     assert any(live.AURORA_PINK in row for grid in frames for row in grid)
     calm = sum(not any(live.AURORA_PINK in row for row in grid) for grid in frames)
     assert calm > len(frames) / 2  # mostly calm green
@@ -179,14 +180,61 @@ def test_earth_stars_flash_briefly_in_different_places():
             (x, y)
             for y, row in enumerate(g)
             for x, p in enumerate(row)
-            if p == WHITE and (x in (0, 19) or y in (0, 19) or x + y < 4)
+            if p == WHITE and x + y < 4  # the top-left corner: always space
         ]
         for g in frames
     ]
     places = {spot for frame in spots for spot in frame}
-    assert len(places) > 10
+    assert len(places) > 2
     # No star stays lit for long.
     for spot in places:
         lit = [spot in frame for frame in spots]
         longest = max(len(list(run)) for on, run in itertools.groupby(lit) if on)
         assert longest <= live.STAR_FRAMES[1]
+
+
+def test_aurora_green_moves_calmly():
+    frames = [g for g in take("aurora", 2000) if not any(live.AURORA_PINK in r for r in g)]
+    changes = [
+        sum(
+            a != b and live.AURORA_GREEN in (a, b)
+            for ra, rb in zip(f, g, strict=True)
+            for a, b in zip(ra, rb, strict=True)
+        )
+        for f, g in zip(frames, frames[1:], strict=False)
+    ]
+    assert sum(changes) / len(changes) < 3  # a few green pixels a frame, no flicker
+
+
+def test_night_side_is_lit_by_the_real_sun():
+    from datetime import UTC, datetime
+
+    frames = take("nightside", 5, now=lambda: datetime(2026, 12, 21, 12, tzinfo=UTC))
+    # It starts over midnight: the side facing us is dark but for the city lights...
+    middle = {p for row in frames[0][4:16] for p in row[4:16]}
+    assert middle <= {OFF, live.NIGHT_GROUND, live.CITY_LIGHTS}
+    assert live.NIGHT_GROUND in middle
+    # ...while the South Pole, in December, has the Sun all day.
+    assert any(p != OFF for p in frames[0][-1])
+
+
+def test_city_pixels_face_us_or_hide_round_the_back():
+    assert live.city_pixel((0, 0), 0) == (10, 10)
+    assert live.city_pixel((0, 180), 0) is None
+    x, _ = live.city_pixel((0, 60), 0)
+    assert x > 10  # east of the centre is on the right
+
+
+def test_wreath_follows_the_date():
+    from datetime import datetime
+
+    frames = take("wreath", 30, now=lambda: datetime(2026, 12, 13, 18))  # third Advent
+    assert all(any(live.advent.ORANGE in row for row in g) for g in frames[::5])
+
+
+def test_weather_scene_waits_for_the_weather_then_draws_it():
+    from fairyctl.scenes.weather_scenarios import SCENARIOS
+
+    assert take("weather", 1) == [live.weather_live.waiting(1)]
+    frames = take("weather", 60, weather=lambda: SCENARIOS["downpour"])
+    assert len({str(g) for g in frames}) > 20

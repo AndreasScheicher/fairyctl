@@ -95,8 +95,8 @@ after it, from [OVapi](https://v0.ovapi.nl), the Dutch open public transport fee
 |----------------------------|--------------|
 | `fairyctl holiday tree`    | A Christmas tree drawn in the Hello Fairy app, with twinkling lights and snow falling behind it. `sway`, `hop`, `dance` and `rave` get wilder in turn |
 | `fairyctl holiday snowman` | A snowman that blinks |
-| `fairyctl advent wreath`   | An Advent wreath that lights one more candle each Advent Sunday, with flickering flames |
-| `fairyctl advent calendar` | An Advent calendar that opens today's door to a small surprise, with a light for each door opened so far |
+| `fairyctl advent wreath`   | An Advent wreath that lights one more candle each Advent Sunday, with flickering flames. The candles burn down: the first one lit is the shortest. `--live` streams it with every flame flickering on its own (also `live/wreath`) |
+| `fairyctl advent calendar` | Today's door of the Advent calendar, shut. Press space and it swings open to a small surprise. A light below for each door opened so far. Uploaded as a loop (`fairyctl show advent/calendar`) the door stays shut, so the surprise is never spoiled; in the web app it's under Games |
 
 `--date 2026-12-24` previews any day.
 
@@ -117,7 +117,10 @@ heartbeat` show test pictures and animations.
 |------------|--------------|
 | `earth`    | The Earth turning eastwards as seen from the Sun, equator across the middle, with oceans, land, deserts and ice from [Natural Earth](https://www.naturalearthdata.com/)'s public-domain map, and stars twinkling around it |
 | `daynight` | Where on Earth it is day and night right now: a world map lit by the real Sun (the Astronomical Almanac's formulas), with the twilight band, the point where the Sun is overhead, the local time, and your home from the config blinking. The clock is yellow while the Sun is up there, blue after dark |
-| `daylapse` | The same map running through a whole day in 24 seconds |
+| `nightside` | The Earth lit by the real Sun right now, seen from a spacecraft flying round it: the day side in colour, the night side purple with the lights of some 50 of the largest cities, the sea black. The line between them is where the Sun is setting or rising at this moment, and in December the Antarctic stays lit all day |
+| `daylapse` | The same map running through a whole day in 24 seconds. The clock shows your local time: the computer's timezone, or the browser's in the web app |
+| `weather`  | The weather at home, live (`fairyctl weather --live` for any place or `--scenario`): clouds drift at the real wind's speed and direction, the sun's rays turn, stars twinkle with the odd shooting star, rain and snow fall hour by hour as forecast, lightning in a thunderstorm, streaks of wind in a gale, and a light running along the temperature curve. Fetched afresh every 15 minutes |
+| `orrery`   | The planets out to Saturn where they are today (from JPL's approximate orbital elements), then a year every 18 seconds |
 
 ### Physics
 
@@ -139,16 +142,28 @@ heartbeat` show test pictures and animations.
 | Name          | What you see |
 |---------------|--------------|
 | `schrodinger` | The Schrödinger equation solved live: a particle in a box with a random landscape of hills and wells, coloured by the phase of its wavefunction. It bounces off hills higher than its energy (their outlines show white), tunnels, and interferes with its own reflections. Once it has spread through the box, a measurement finds it somewhere (a white flash, with probability \|ψ\|²) and it starts again from there |
-| `tunnelling`  | The same equation in one dimension, drawn as a graph: position across, \|ψ\| as the height of each column and the phase as its colour, with one or two barriers as white walls. The wave reaches into a wall and partly comes out the other side, as much as the textbook formula says |
+| `tunnelling`  | The same equation in one dimension, drawn the textbook way: the potential as a white line below (barriers, a raised plateau, wells), and the wave standing on its energy, \|ψ\| as the height of each column and the phase as its colour. Where the line rises above the wave, it dies away inside and partly comes out the other side, as much as the formula says; over a plateau it slows and its wavelength grows, across a well it speeds up |
+| `grover`      | Grover's search for a new marked item of 16 each time: the amplitudes glide through each oracle and diffusion (the dashed line is the mean they reflect about), then 24 measurements pile up on the marked one |
+| `shor`        | Shor's algorithm factoring 15: x from 0 to 15 in superposition, a^x mod 15 colouring them with its period, a measurement leaving a comb, the quantum Fourier transform turning the comb into peaks, measurements landing on them, and 15 = 3 × 5 |
+| `qwalk`       | A quantum walk (purple) racing outwards against a classical random walk (orange): distance in proportion to the steps against their square root. The coin starts even, or sends the walker mostly one way |
+| `secret`      | Bernstein–Vazirani: four qubits as Bloch dials turning through Hadamards and one query to an oracle, which reveals its hidden four bits at once, where a classical computer needs four queries |
 | `cat`         | The cat state's Wigner function, turning smoothly (64 steps per half turn) |
 | `entangle`    | The two entangling qubits, turning smoothly (64 steps per loop) |
+
+### Maths and Christmas
+
+| Name       | What you see |
+|------------|--------------|
+| `sorting`  | Bubble, insertion, quick and merge sort in turn on shuffled rainbow bars, one comparison a frame, then a sweep along the sorted rainbow |
+| `wreath`   | Today's Advent wreath with each flame flickering on its own, a draught bending them now and then, and snow drifting down |
+| `snowfall` | Snow falling on a village at night and settling, windows lighting up and going dark, and now and then a sleigh |
 
 ### Ambient
 
 | Name       | What you see |
 |------------|--------------|
 | `life`     | The Game of Life on a board whose edges wrap round, cells ageing from white through cyan to red, with fresh cells dropping in when it goes stale |
-| `aurora`   | A green curtain drifting over a snowy hill, with substorms now and then: racing rays, a pink lower edge and dancing violet, red and blue tops |
+| `aurora`   | Northern lights as they look: a calm green curtain whose lower edge folds in long, slow waves, with straight rays slowly growing and shrinking. In a substorm it brightens and reaches higher, while pink flickers along the lower edge and red and violet dance above |
 | `aquarium` | Four fish wandering on their own through blue water |
 | `matrix`   | Digital rain whose streams respawn at new speeds |
 | `spiral`   | The rainbow spiral, turning smoothly |
