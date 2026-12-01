@@ -108,27 +108,43 @@ def test_line_conserves_probability_and_energy():
     assert abs(line._energy() - energy) < 0.01 * energy
 
 
-def test_barriers_let_some_of_the_wave_through():
+def test_landscapes_have_a_barrier_and_flat_ground_at_both_ends():
     rng = random.Random(3)
     for _ in range(50):
-        energy = 0.08
-        walls = w.barriers(rng, energy)
-        assert len(walls) in (1, 2)
-        for start, width, height in walls:
-            assert height > energy
-            assert start >= 8 and start + width <= w.M - 8
+        energy = 0.03
+        regions = w.regions(rng, energy)
+        assert 2 <= len(regions) <= 3
+        assert any(height > energy for _, _, height in regions)
+        for start, width, height in regions:
+            assert start >= w.FREE_COLUMNS * w.LINE_CELLS
+            assert start + width <= w.M - w.END_COLUMNS * w.LINE_CELLS
             assert start % w.LINE_CELLS == 0 and width % w.LINE_CELLS == 0
+            if height > energy:
+                assert w.TRANSMISSION[0] < w.transmission(energy, height, width) < 1
+        ends = [start + width for start, width, _ in regions]
+        assert all(end <= start for end, (start, _, _) in zip(ends, regions[1:], strict=False))
 
 
-def test_tunnelling_frames_show_walls_waves_and_measurements(monkeypatch):
+def test_the_potential_is_drawn_against_the_wave_energy():
+    energy = 0.04
+    potential = [0.0] * w.M
+    potential[40:52] = [1.25 * energy] * 12  # a barrier above the wave's energy
+    potential[60:68] = [-energy] * 8  # a well
+    rows = w.profile(potential, energy)
+    zero = w.ENERGY_ROW + w.ROWS_PER_ENERGY
+    assert rows[0] == zero
+    assert rows[10] < w.ENERGY_ROW  # pokes above the wave: classically forbidden
+    assert rows[15] == zero + w.ROWS_PER_ENERGY
+
+
+def test_tunnelling_frames_show_the_landscape_waves_and_measurements(monkeypatch):
     monkeypatch.setattr(w, "LINE_FRAMES", (20, 20))
     frames = list(itertools.islice(w.tunnelling(random.Random(4)), 60))
-    flashes = [
-        sum(p == WHITE for row in g for p in row) == w.SIZE
-        and len({p for row in g for p in row}) == 2
-        for g in frames
-    ]
-    assert flashes[20:24] == [True] * w.FLASH_FRAMES
     wave = frames[10]
-    assert any(p not in (OFF, WHITE) for p in wave[-1])  # coloured columns
-    assert any(row.count(WHITE) for row in wave[:5])  # a wall reaching the top
+    assert any(p not in (OFF, WHITE) for p in wave[w.ENERGY_ROW])  # coloured columns
+    assert all(
+        WHITE in column for column in zip(*wave, strict=True)
+    )  # the potential, over the wave
+    flash = frames[21]
+    assert all(p in (OFF, WHITE) for row in flash for p in row)
+    assert sum(row.count(WHITE) for row in flash[: w.ENERGY_ROW]) >= w.PEAK_ROWS - 1

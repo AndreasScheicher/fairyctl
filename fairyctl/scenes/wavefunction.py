@@ -209,23 +209,33 @@ def _draw(box: Box, walls: set[tuple[int, int]], t: float) -> curtain.Grid:
 
 # Tunnelling: the same equation in one dimension, drawn as a graph ----------------------
 #
-# Position runs across, |psi| is the height of each column and the phase its colour,
-# with barriers as white walls. Where the wave meets a barrier part of it reflects
-# and interferes with the incoming wave (tall and short columns half a wavelength
-# apart), and part tunnels in, dying away inside the wall, and out the other side.
-# The line is short and its ends reflect, so the wave never spreads out evenly the
-# way the 2D one does: a measurement simply comes after a while.
+# Position runs across. Below, the potential is a white line (the textbook picture
+# of a landscape: hills, a raised plateau, wells), drawn so that the wave's energy
+# is the row the wave stands on. Above that row, |psi| is the height of each column
+# and the phase its colour. Where the line rises above the wave's row, the wave
+# could not go at all classically: there it dies away, and some of it comes out the
+# other side. Over a plateau below its energy the wave slows and its wavelength
+# grows; across a well it speeds up and the wavelength shrinks; at every change
+# some of it reflects and interferes with the incoming wave. The line is short and
+# its ends reflect, so the wave never spreads out evenly the way the 2D one does: a
+# measurement simply comes after a while.
 
 LINE_CELLS = 4  # grid cells per column
 M = SIZE * LINE_CELLS
 LINE_DT = 0.5  # stable while LINE_DT * (2 + highest potential) < 2
-LINE_STEPS = 10  # time steps per frame
-LINE_SIGMA = 6.0  # cells: the width of a fresh packet
-LINE_K = (0.35, 0.5)  # radians per cell: wavelengths of 3 to 4.5 columns
-BARRIER_WIDTHS = (4, 8)  # cells: one or two columns
-TRANSMISSION = (0.05, 0.6)  # how much of the wave a single barrier lets through
+LINE_STEPS = 16  # time steps per frame
+LINE_SIGMA = 10.0  # cells: the width of a fresh packet
+LINE_K = (0.2, 0.28)  # radians per cell: wavelengths of 5.5 to 8 columns
+TRANSMISSION = (0.08, 0.6)  # how much of the wave a single barrier lets through
 LINE_FRAMES = (150, 250)  # frames before a measurement: 15 to 25 s at 10 fps
-PEAK_ROWS = 13  # a fresh packet's highest column, in rows
+ENERGY_ROW = 12  # the wave stands on this row: its energy on the potential's scale
+ROWS_PER_ENERGY = 3  # rows from zero potential (row 15) up to the wave's energy
+PEAK_ROWS = 9  # a fresh packet's highest column, in rows above ENERGY_ROW
+FREE_COLUMNS = 6  # flat at the left, for the packet to start in
+END_COLUMNS = 3  # flat at least at the right
+WIDTHS = {"barrier": (3, 4), "plateau": (3, 5), "well": (2, 4)}  # in columns
+
+Region = tuple[int, int, float]  # first cell, width in cells, potential
 
 
 def transmission(energy: float, height: float, width: float) -> float:
@@ -234,19 +244,45 @@ def transmission(energy: float, height: float, width: float) -> float:
     return 1 / (1 + height**2 * math.sinh(kappa * width) ** 2 / (4 * energy * (height - energy)))
 
 
-def barriers(rng: random.Random, energy: float) -> list[tuple[int, int, float]]:
-    """One or two barriers (first cell, width, height) that let some of the wave through."""
+def barrier_height(rng: random.Random, energy: float, width: int) -> float:
+    """A height above `energy` for a barrier `width` cells wide that lets some of
+    the wave through: the wider it is, the closer to the energy it has to be."""
     while True:
-        width = rng.choice(BARRIER_WIDTHS)
-        height = energy * rng.uniform(1.05, 1.8)
+        height = energy * rng.uniform(1.02, 1.6)
         if TRANSMISSION[0] < transmission(energy, height, width) < TRANSMISSION[1]:
-            break
-    if rng.random() < 0.4:  # two barriers with a gap between them: resonant tunnelling
-        gap = rng.randrange(8, 20, LINE_CELLS)
-        start = (M - 2 * width - gap) // 2 // LINE_CELLS * LINE_CELLS
-        return [(start, width, height), (start + width + gap, width, height)]
-    start = rng.randrange(28, M - 28 - width, LINE_CELLS)
-    return [(start, width, height)]
+            return height
+
+
+def regions(rng: random.Random, energy: float) -> list[Region]:
+    """Two or three stretches of different potential with flat ground between them,
+    always with at least one barrier to tunnel through, room at the left end for
+    the packet to start in and some at the right for it to come out into."""
+    kinds = rng.sample(["barrier", "plateau", "well", "barrier"], rng.randint(2, 3))
+    if "barrier" not in kinds:
+        kinds[0] = "barrier"
+    widths = [rng.randint(*WIDTHS[kind]) for kind in kinds]
+    gaps = [1] * len(kinds) + [END_COLUMNS]  # before each region, and after the last
+    room = SIZE - FREE_COLUMNS - sum(widths) - sum(gaps)
+    while room < 0:  # too wide to fit: narrow the widest
+        widths[widths.index(max(widths))] -= 1
+        room += 1
+    chosen = list(zip(kinds, widths, strict=True))
+    for _ in range(room):
+        gaps[rng.randrange(len(gaps))] += 1
+    column = FREE_COLUMNS
+    result = []
+    for (kind, width), gap in zip(chosen, gaps, strict=False):
+        column += gap
+        cells = width * LINE_CELLS
+        if kind == "barrier":
+            height = barrier_height(rng, energy, cells)
+        elif kind == "plateau":
+            height = energy * rng.choice((0.5, 0.75))
+        else:
+            height = -energy * rng.choice((0.5, 0.75, 1.0))
+        result.append((column * LINE_CELLS, cells, height))
+        column += width
+    return result
 
 
 class Line:
@@ -301,54 +337,71 @@ class Line:
         return result
 
 
+def profile(potential: list[float], energy: float) -> list[int]:
+    """The row of the potential line in each column: the wave's energy on ENERGY_ROW,
+    zero ROWS_PER_ENERGY rows lower."""
+    rows = []
+    for column in range(SIZE):
+        cells = potential[column * LINE_CELLS : (column + 1) * LINE_CELLS]
+        level = sum(cells) / len(cells) / energy
+        rows.append(min(max(round(ENERGY_ROW + (1 - level) * ROWS_PER_ENERGY), 0), SIZE - 1))
+    return rows
+
+
 def tunnelling(rng: random.Random) -> Iterator[curtain.Grid]:
-    """Endless frames: a packet meeting barriers, measured after 15 to 25 seconds and
-    relaunched from where it was found, with new barriers every few measurements."""
+    """Endless frames: a packet crossing a landscape, measured after 15 to 25 seconds
+    and relaunched from where it was found, with a new landscape every few measurements."""
     measurements = 0
-    x: float | None = None
+    x = 0
     while True:
         if measurements % MEASUREMENTS_PER_LANDSCAPE == 0:
             k = rng.uniform(*LINE_K)
-            walls = barriers(rng, k * k / 2)
+            energy = k * k / 2
             potential = [0.0] * M
-            for start, width, height in walls:
-                for i in range(start, start + width):
-                    potential[i] = height
+            for start, width, height in regions(rng, energy):
+                potential[start : start + width] = [height] * width
+            if rng.random() < 0.5:  # the landscape facing the other way
+                potential.reverse()
             line = Line(potential)
-            wall_columns = {
-                i // LINE_CELLS for start, width, _ in walls for i in range(start, start + width)
-            }
-            first, last = walls[0][0], walls[-1][0] + walls[-1][1]
-        if x is None or first - 6 <= x <= last + 6:
-            x = (
-                rng.uniform(14, first - 14)
-                if rng.random() < 0.5
-                else rng.uniform(last + 14, M - 14)
-            )
-        towards = 1 if x < first else -1 if x > last else rng.choice((-1, 1))
-        line.launch(x, towards * k)
+            rows = profile(potential, energy)
+            flat = [i for i in range(12, M - 12) if not any(potential[i - 10 : i + 11])]
+            x = rng.choice(flat)  # a fresh landscape: start on flat ground
+        line.launch(x, k if x < M / 2 else -k)  # towards the middle
         scale = PEAK_ROWS / max(a for a, _, _ in line.columns())
         t = 0.0
         for _ in range(rng.randint(*LINE_FRAMES)):
-            yield _draw_line(line, wall_columns, scale, t)
+            yield _draw_line(line, rows, scale, t)
             line.step()
             t += LINE_STEPS * LINE_DT
-        x = line.measure(rng)
-        flash = [[OFF] * SIZE for _ in range(SIZE)]
-        for row in flash:
-            row[int(x) // LINE_CELLS] = WHITE
+        x = min(max(line.measure(rng), 12), M - 13)
+        flash = _draw_potential(rows)
+        for y in range(ENERGY_ROW - PEAK_ROWS + 1, ENERGY_ROW + 1):
+            flash[y][x // LINE_CELLS] = WHITE
         for _ in range(FLASH_FRAMES):
             yield flash
         measurements += 1
 
 
-def _draw_line(line: Line, walls: set[int], scale: float, t: float) -> curtain.Grid:
+def _draw_potential(rows: list[int], grid: curtain.Grid | None = None) -> curtain.Grid:
+    """The potential as a white line, with an upright piece where it steps, on the
+    higher side, so a barrier reads as a block. Drawn over the wave, if given."""
+    grid = grid or [[OFF] * SIZE for _ in range(SIZE)]
+    for x, row in enumerate(rows):
+        grid[row][x] = WHITE
+        if x and row != rows[x - 1]:
+            column = x if row < rows[x - 1] else x - 1
+            for y in range(min(row, rows[x - 1]), max(row, rows[x - 1]) + 1):
+                grid[y][column] = WHITE
+    return grid
+
+
+def _draw_line(line: Line, rows: list[int], scale: float, t: float) -> curtain.Grid:
     turn = line.energy * t
     cos, sin = math.cos(turn), math.sin(turn)
-    grid = [[WHITE if x in walls else OFF for x in range(SIZE)] for _ in range(SIZE)]
+    grid = [[OFF] * SIZE for _ in range(SIZE)]
     for x, (amplitude, re, im) in enumerate(line.columns()):
-        rows = min(round(amplitude * scale), SIZE)
+        height = min(round(amplitude * scale), ENERGY_ROW + 1)
         colour = hue(math.degrees(math.atan2(re * sin + im * cos, re * cos - im * sin)))
-        for y in range(SIZE - rows, SIZE):
+        for y in range(ENERGY_ROW - height + 1, ENERGY_ROW + 1):
             grid[y][x] = colour
-    return grid
+    return _draw_potential(rows, grid)
