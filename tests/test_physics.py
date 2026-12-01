@@ -110,3 +110,25 @@ def test_double_slit_waves_travel_right():
     before = physics.double_slit(0)
     after = physics.double_slit(physics.FRAMES // 2)
     assert before[0][: physics.BARRIER_X] != after[0][: physics.BARRIER_X]
+
+
+def test_double_slit_simulation_settles_into_a_loop():
+    waves = physics.slit_waves(physics.FRAMES + 1)
+    loudest = max(abs(height) for row in waves[0] for height in row)
+    change = max(
+        abs(a - b)
+        for first, last in zip(waves[0], waves[-1], strict=True)
+        for a, b in zip(first, last, strict=True)
+    )
+    assert change < 0.001 * loudest
+
+
+def test_double_slit_has_dark_lines_between_the_slits_bright_fringes():
+    """The first dark lines leave the slits at about 17 degrees above and below
+    the middle (sin = half a wavelength over the slits' spacing)."""
+    grid = physics.double_slit(0)
+    middle = (physics.SLITS[0] + physics.SLITS[1]) / 2
+    for x in (13, 15):
+        drop = round((x - physics.BARRIER_X) * math.tan(math.asin(2 / 7)))
+        assert grid[math.floor(middle) - drop][x] == OFF
+        assert grid[math.ceil(middle) + drop][x] == OFF

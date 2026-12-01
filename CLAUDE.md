@@ -47,9 +47,9 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/ambient.py`: data-free loops (fire, matrix, plasma, tunnel, spiral,
   aurora, aquarium, life) and the `SCENES` registry with each one's speed and brightness.
   Motion repeats every 8 frames so each loops seamlessly.
-- `fairyctl/scenes/physics.py`: Lorenz attractor, black hole, vortex street, ripples,
-  double slit and
-  the flames heat simulation, each looping on a real symmetry or period.
+- `fairyctl/scenes/physics.py`: Lorenz attractor, black hole, vortex street, ripples, the
+  flames heat simulation and a wave equation simulation of the double slit (pure
+  Python, cached, run until it settles), each looping on a real symmetry or period.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
 - `fairyctl/catalog.py`: every pattern and scene as an `Item` by id, plus `upload`.
 - `fairyctl/app/`: the browser dashboard (`fairyctl app`). The page runs the package

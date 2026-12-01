@@ -3,6 +3,7 @@ behind a cylinder, interfering ripples and the double slit experiment.
 
 Each picks something in the physics that really repeats, so the loop is seamless:
 the attractor's symmetry, an orbit, the shedding of vortices, a wave's period.
+The double slit is a real simulation of the wave equation, run until it settles.
 """
 
 from __future__ import annotations
@@ -206,36 +207,106 @@ def _water(wave: float) -> RGB:
     return WHITE if wave > 0.6 else hue(190) if wave > -0.2 else hue(235)
 
 
-# Double slit -----------------------------------------------------------------------
+# Double slit (a wave simulation) ---------------------------------------------------
 
 BARRIER_X = 5
 SLITS = (6, 13)  # rows of the two openings in the barrier
 SCREEN_X = SIZE - 1
-SLIT_WAVELENGTH = 4.0  # half a pixel a frame
+CELLS = 2  # simulation cells along each side of a pixel
+BORDER = 12  # cells of absorbing border round the picture, so no wave comes back
+STEPS_PER_FRAME = 2
+WAVE_PERIOD = FRAMES * STEPS_PER_FRAME  # time steps per wave: one loop is one wave
+WAVE_SPEED = 0.5  # cells per step, so the wavelength is 8 cells: 4 pixels
+SETTLE_PERIODS = 30  # waves to send before the pattern stops changing
+NODE = 0.3  # amplitude, as a share of the largest, below which a pixel is a dark line
+
+
+def _sponge(i: int, cells: int) -> float:
+    """Damping in the absorbing border: none inside, growing towards the edge."""
+    depth = max(BORDER - i, i - (cells - 1 - BORDER), 0) / BORDER
+    return 0.3 * depth**2
+
+
+@cache
+def slit_waves(count: int = FRAMES) -> tuple[tuple[tuple[float, ...], ...], ...]:
+    """Simulate the wave equation through the double slit and return the wave height
+    at each pixel's centre for `count` frames, once the pattern has settled.
+
+    A line source on the left sends straight waves towards a wall with two slits.
+    The wall holds the wave at zero, and a damping border soaks up whatever reaches
+    the edge. The source repeats every eight frames, so once the start is forgotten
+    the whole field does too, and the frames loop."""
+    cells = SIZE * CELLS + 2 * BORDER
+    damping = [
+        [max(_sponge(x, cells), _sponge(y, cells)) for x in range(cells)] for y in range(cells)
+    ]
+    wall_x = range(BORDER + BARRIER_X * CELLS, BORDER + (BARRIER_X + 1) * CELLS)
+    open_y = {BORDER + slit * CELLS + i for slit in SLITS for i in range(CELLS)}
+    walls = [[x in wall_x and y not in open_y for x in range(cells)] for y in range(cells)]
+    courant = WAVE_SPEED**2
+    height = [[0.0] * cells for _ in range(cells)]
+    before = [[0.0] * cells for _ in range(cells)]
+    settle = SETTLE_PERIODS * WAVE_PERIOD
+    frames = []
+    for t in range(settle + count * STEPS_PER_FRAME):
+        after = [[0.0] * cells for _ in range(cells)]
+        for y in range(1, cells - 1):
+            up, row, down = height[y - 1], height[y], height[y + 1]
+            old, new, damp, wall = before[y], after[y], damping[y], walls[y]
+            for x in range(1, cells - 1):
+                if wall[x]:
+                    continue
+                pull = row[x - 1] + row[x + 1] + up[x] + down[x] - 4 * row[x]
+                new[x] = (2 * row[x] - (1 - damp[x]) * old[x] + courant * pull) / (1 + damp[x])
+        ramp = min(t / (3 * WAVE_PERIOD), 1)  # start gently
+        drive = 0.1 * ramp * math.sin(2 * math.pi * t / WAVE_PERIOD)
+        for y in range(cells):
+            after[y][BORDER] += drive
+        before, height = height, after
+        if t >= settle and (t - settle) % STEPS_PER_FRAME == STEPS_PER_FRAME - 1:
+            frames.append(
+                tuple(tuple(_pixel(height, px, py) for px in range(SIZE)) for py in range(SIZE))
+            )
+    return tuple(frames)
+
+
+def _pixel(height: list[list[float]], px: int, py: int) -> float:
+    """The average wave height over a pixel's cells."""
+    left, top = BORDER + px * CELLS, BORDER + py * CELLS
+    block = [height[top + j][left + i] for j in range(CELLS) for i in range(CELLS)]
+    return sum(block) / len(block)
 
 
 def double_slit(step: int) -> curtain.Grid:
-    """Young's double slit: straight waves come from the left and hit a wall with
-    two slits. Each slit sends out rings that interfere, leaving dark lines where
-    they cancel. The screen on the right shows the bright and dark fringes."""
+    """Young's double slit, simulated: straight waves from the left hit a wall with
+    two slits, and the rings from each slit interfere. Where they cancel the water
+    stays still, leaving dark lines. The screen on the right shows how much wave
+    arrives at each height over a whole loop: bright and dark fringes."""
+    waves = slit_waves()
+    peak = [[max(abs(frame[y][x]) for frame in waves) for x in range(SIZE)] for y in range(SIZE)]
+    # The rings weaken as they spread, so judge each pixel against a ring's own fall-off.
+    spread = [
+        [
+            peak[y][x] * math.sqrt(1 + min(math.hypot(x - BARRIER_X, y - s) for s in SLITS))
+            for x in range(SIZE)
+        ]
+        for y in range(SIZE)
+    ]
+    loudest = max(spread[y][x] for y in range(SIZE) for x in range(BARRIER_X + 1, SIZE))
+    arrived = [sum(frame[y][SCREEN_X] ** 2 for frame in waves) for y in range(SIZE)]
+    brightest = max(arrived)
     grid = _blank()
-    phase = 2 * math.pi * _turn(step)
-    k = 2 * math.pi / SLIT_WAVELENGTH
     for y in range(SIZE):
-        for x in range(BARRIER_X):
-            grid[y][x] = _water(math.sin(k * x - phase))
-        grid[y][BARRIER_X] = OFF if y in SLITS else hue(30)
-        for x in range(BARRIER_X + 1, SIZE):
-            near, far = (math.hypot(x - BARRIER_X, y - slit) for slit in SLITS)
-            # Both slits are lit by the same wave, so they send out rings in step.
-            # Their sum is a standing factor times a wave running at the average distance.
-            standing = math.cos(k * (near - far) / 2)
-            if x == SCREEN_X:
-                brightness = standing**2  # what the screen collects over time
-                grid[y][x] = WHITE if brightness > 0.7 else hue(50) if brightness > 0.3 else OFF
-            elif abs(2 * standing) >= QUIET:
-                running = math.sin(k * (BARRIER_X + (near + far) / 2) - phase)
-                grid[y][x] = _water(running if standing > 0 else -running)
+        for x in range(SIZE):
+            if x == BARRIER_X:
+                grid[y][x] = OFF if y in SLITS else hue(30)
+            elif x == SCREEN_X:
+                share = arrived[y] / brightest
+                grid[y][x] = WHITE if share > 0.7 else hue(50) if share > 0.3 else OFF
+            elif x > BARRIER_X and spread[y][x] < NODE * loudest:
+                continue  # a dark line, where the two waves cancel
+            elif peak[y][x] > 0:
+                grid[y][x] = _water(waves[step % FRAMES][y][x] / peak[y][x])
     return grid
 
 

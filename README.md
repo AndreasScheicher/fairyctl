@@ -128,8 +128,8 @@ to see the picture in your terminal instead, without a light.
   `lorenz` (the Lorenz attractor turning, coloured by depth), `blackhole` (the
   glowing ring of a black hole's shadow with an orbiting hot spot), `vortex` (a
   von Kármán vortex street behind a cylinder), `ripples` (two-source
-  interference) and `doubleslit` (waves through two slits, with the fringes on a
-  screen). Each has its own speed and brightness; `-s` and `-b` override them.
+  interference) and `doubleslit` (a wave equation simulation of the double slit
+  experiment, with the fringes on a screen). Each has its own speed and brightness; `-s` and `-b` override them.
 - **advent**: an Advent wreath that lights one more candle each Advent Sunday,
   with flickering flames, or an Advent calendar that opens today's door to a small
   surprise, with a light for each door opened so far. `--date 2026-12-24` previews
