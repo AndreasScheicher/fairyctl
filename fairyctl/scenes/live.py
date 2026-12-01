@@ -27,6 +27,7 @@ from fairyctl.scenes import (
     daynight,
     earth_map,
     extras,
+    fractals,
     physics,
     quantum,
     simulations,
@@ -820,6 +821,15 @@ SCENES: dict[str, LiveScene] = {
     ),
     "fourier": LiveScene(
         extras.fourier, 15, "Maths", "Circles on circles drawing a heart, a star and a tree"
+    ),
+    "julia": LiveScene(
+        fractals.julia, 10, "Maths", "Julia sets morphing as c circles the Mandelbrot set"
+    ),
+    "newton": LiveScene(
+        fractals.newton, 10, "Maths", "Newton's method on a cubic: whose root wins where"
+    ),
+    "chaosgame": LiveScene(
+        fractals.chaos_game, 15, "Maths", "Random jumps that draw a Sierpinski triangle and more"
     ),
     "mandelbrot": LiveScene(extras.mandelbrot, 6, "Maths", "A slow dive into the Mandelbrot set"),
     "sorting": LiveScene(

@@ -1,0 +1,196 @@
+"""Fractals, live: three different ways that endless detail comes out of a simple rule.
+
+- Julia morph: iterate z -> z^2 + c. As c glides between famous values, the Julia
+  set changes from a rabbit to a basilica, an airplane, spirals and a dendrite.
+- Newton's fractal: Newton's method finding the roots of a cubic. The borders
+  between the regions that end on each root are fractal; the roots drift, and the
+  picture drifts with them.
+- The chaos game: jump halfway (or a third of the way) towards a random corner,
+  again and again. Out of pure chance comes a Sierpinski triangle, a carpet, a
+  pentaflake or a snowflake.
+"""
+
+from __future__ import annotations
+
+import cmath
+import contextlib
+import math
+import random
+from collections.abc import Iterator
+
+from fairyctl.drivers import hello_fairy_curtain as curtain
+from fairyctl.render import OFF, RGB, WHITE, hue
+
+SIZE = curtain.CURTAIN_COLUMNS
+Frames = Iterator[curtain.Grid]
+
+
+def _plane(width: float, centre: complex = 0j) -> list[complex]:
+    """The middle of every pixel, row by row, for a view `width` across."""
+    return [
+        centre + complex(px - (SIZE - 1) / 2, py - (SIZE - 1) / 2) * width / SIZE
+        for py in range(SIZE)
+        for px in range(SIZE)
+    ]
+
+
+def _rows(pixels: list[RGB]) -> curtain.Grid:
+    return [pixels[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
+
+
+# Julia morph ---------------------------------------------------------------------------
+
+JULIA_WIDTH = 3.2
+JULIA_STEPS = 60  # iterations before a point counts as inside
+JULIA_BANDS = (hue(230), hue(275), hue(320), hue(20), hue(50), hue(180))  # cycled
+JULIA_FAR = 2  # points escaping this fast stay dark, so the set stands out
+# Famous values of c, each with a Julia set of its own character.
+JULIA_STOPS = (
+    complex(-0.123, 0.745),  # Douady's rabbit: three ears round every hole
+    complex(-0.391, -0.587),  # a Siegel disk: an orbit turning round and round
+    complex(-0.75, 0.0),  # San Marco: the basilica and its reflection
+    complex(-1.755, 0.0),  # the airplane
+    complex(-0.8, 0.156),  # a spiral
+    complex(0.285, 0.01),  # a pair of seahorse spirals
+    complex(0.0, 1.0),  # the dendrite: all branches, no inside at all
+)
+JULIA_GLIDE = 120  # frames from one stop to the next
+JULIA_PAUSE = 50  # frames at each
+
+
+def julia_frame(c: complex, width: float = JULIA_WIDTH) -> curtain.Grid:
+    """The filled Julia set of z^2 + c: dark where the orbit stays bounded, and
+    outside it bands of colour by how many steps it takes to escape, closer and
+    closer to the set; the far field, escaping at once, stays dark too."""
+    pixels = []
+    for z in _plane(width):
+        for n in range(JULIA_STEPS):
+            z = z * z + c
+            if z.real * z.real + z.imag * z.imag > 4:
+                pixels.append(OFF if n < JULIA_FAR else JULIA_BANDS[n % len(JULIA_BANDS)])
+                break
+        else:
+            pixels.append(OFF)
+    return _rows(pixels)
+
+
+def julia(rng: random.Random) -> Frames:
+    """Julia sets for c gliding from one famous value to the next, pausing at each.
+    In between, as c leaves the Mandelbrot set, the set crumbles into dust and
+    gathers again."""
+    stops = list(JULIA_STOPS)
+    rng.shuffle(stops)
+    while True:
+        for here, there in zip(stops, stops[1:] + stops[:1], strict=True):
+            grid = julia_frame(here)
+            for _ in range(JULIA_PAUSE):
+                yield grid
+            for frame in range(1, JULIA_GLIDE):
+                share = (1 - math.cos(math.pi * frame / JULIA_GLIDE)) / 2
+                yield julia_frame(here + (there - here) * share)
+
+
+# Newton's fractal ----------------------------------------------------------------------
+
+NEWTON_WIDTH = 3.0
+NEWTON_STEPS = 24
+ROOT_HUES = (0, 120, 220)
+NEWTON_DRIFT = 0.006  # radians per frame of each root's own little circle
+
+
+def newton_roots(t: float) -> tuple[complex, complex, complex]:
+    """The cubic's roots at time t: the cube roots of 1, each circling on its own."""
+    return tuple(
+        cmath.exp(2j * math.pi * k / 3) + 0.35 * cmath.exp(1j * (t * (k + 1) + 2 * k))
+        for k in range(3)
+    )
+
+
+def newton_frame(roots: tuple[complex, complex, complex]) -> curtain.Grid:
+    """Each pixel is a starting guess for Newton's method on (z - a)(z - b)(z - c).
+    It takes the colour of the root it lands on; how many steps it took decides
+    which of two shades. Where the colours meet, every colour meets."""
+    a, b, c = roots
+    pixels = []
+    for z in _plane(NEWTON_WIDTH):
+        colour = OFF
+        for n in range(NEWTON_STEPS):
+            # Newton's step for a product of factors: f/f' = 1 / sum(1 / (z - root))
+            with contextlib.suppress(ZeroDivisionError):
+                z -= 1 / (1 / (z - a) + 1 / (z - b) + 1 / (z - c))
+            near = [abs(z - root) for root in roots]
+            closest = min(range(3), key=near.__getitem__)
+            if near[closest] < 0.05:
+                colour = hue(ROOT_HUES[closest] + (30 if n // 3 % 2 else 0))
+                break
+        pixels.append(colour)
+    grid = _rows(pixels)
+    for root in roots:  # the roots themselves, in white
+        x, y = (
+            round(root.real * SIZE / NEWTON_WIDTH + (SIZE - 1) / 2),
+            round(root.imag * SIZE / NEWTON_WIDTH + (SIZE - 1) / 2),
+        )
+        if 0 <= x < SIZE and 0 <= y < SIZE:
+            grid[y][x] = WHITE
+    return grid
+
+
+def newton(rng: random.Random) -> Frames:
+    """Newton's fractal for a cubic whose three roots (white) drift slowly."""
+    t = rng.uniform(0, 100)
+    while True:
+        yield newton_frame(newton_roots(t))
+        t += NEWTON_DRIFT
+
+
+# The chaos game ------------------------------------------------------------------------
+
+
+def _polygon(corners: int, radius: float = 9.6, turn: float = -math.pi / 2) -> list[complex]:
+    return [
+        complex(9.5, 9.5) + radius * cmath.exp(1j * (turn + 2 * math.pi * k / corners))
+        for k in range(corners)
+    ]
+
+
+# (name, the points to jump towards, the share of the way to jump)
+GAMES = (
+    ("triangle", [complex(9.5, 0.2), complex(0.2, 19), complex(18.8, 19)], 0.5),
+    (
+        "carpet",
+        [complex(x, y) for x in (0, 9.5, 19) for y in (0, 9.5, 19) if (x, y) != (9.5, 9.5)],
+        2 / 3,
+    ),  # fmt: skip
+    ("pentaflake", _polygon(5), 0.618),
+    ("snowflake", [*_polygon(6), complex(9.5, 9.5)], 2 / 3),
+)
+CHAOS_FRAMES = 500  # frames per shape
+CHAOS_HOLD = 40
+CHAOS_WARM_UP = 10  # the first jumps aren't on the shape yet: don't draw them
+
+
+def chaos_game(rng: random.Random) -> Frames:
+    """The chaos game: a white point jumps towards a corner picked at random, and
+    leaves a dot in that corner's colour where it lands. Slowly at first, then
+    faster, a fractal appears out of the noise, every part a copy of the whole."""
+    order = list(range(len(GAMES)))
+    rng.shuffle(order)
+    while True:
+        for index in order:
+            _, corners, share = GAMES[index]
+            colours = [hue(360 * k / len(corners)) for k in range(len(corners))]
+            grid = [[OFF] * SIZE for _ in range(SIZE)]
+            z = complex(rng.uniform(0, 19), rng.uniform(0, 19))
+            jumped = 0
+            for frame in range(CHAOS_FRAMES):
+                for _ in range(1 + frame // 60):  # faster and faster
+                    k = rng.randrange(len(corners))
+                    z += (corners[k] - z) * share
+                    jumped += 1
+                    if jumped > CHAOS_WARM_UP:
+                        grid[round(z.imag)][round(z.real)] = colours[k]
+                shown = [row[:] for row in grid]
+                shown[round(z.imag)][round(z.real)] = WHITE
+                yield shown
+            for _ in range(CHAOS_HOLD):
+                yield grid

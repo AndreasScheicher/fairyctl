@@ -1,0 +1,58 @@
+"""fractals: Julia sets, Newton's fractal and the chaos game."""
+
+import itertools
+import random
+
+import pytest
+
+from fairyctl.render import OFF, WHITE
+from fairyctl.scenes import fractals as f
+
+
+def test_julia_set_inside_is_dark_and_its_edge_coloured():
+    grid = f.julia_frame(complex(-0.75, 0))  # San Marco, symmetric about the middle
+    assert grid[10][10] == OFF  # inside: the orbit stays bounded
+    assert grid == [row[::-1] for row in grid]  # c is real: a mirror image left to right
+    assert any(p != OFF for row in grid for p in row)
+
+
+def test_julia_pauses_on_each_famous_set_then_glides():
+    frames = list(itertools.islice(f.julia(random.Random(1)), f.JULIA_PAUSE + 10))
+    assert len({str(g) for g in frames[: f.JULIA_PAUSE]}) == 1
+    assert frames[f.JULIA_PAUSE + 9] != frames[0]
+
+
+def test_newton_converges_to_the_nearest_root_near_each_root():
+    roots = (1 + 0j, complex(-0.5, 0.866), complex(-0.5, -0.866))
+    grid = f.newton_frame(roots)
+    # A guess close to each root ends there, in that root's colour (or the root itself).
+    colours = []
+    for root in roots:
+        x = round(root.real * f.SIZE / f.NEWTON_WIDTH + 9.5 + 1)
+        y = round(root.imag * f.SIZE / f.NEWTON_WIDTH + 9.5)
+        colours.append(grid[y][x])
+    assert len(set(colours)) == 3 and WHITE not in colours
+
+
+def test_newton_marks_the_roots_in_white():
+    roots = f.newton_roots(0.0)
+    assert sum(row.count(WHITE) for row in f.newton_frame(roots)) == 3
+
+
+@pytest.mark.parametrize("game", f.GAMES, ids=lambda g: g[0])
+def test_chaos_games_stay_inside_the_picture(game):
+    _, corners, share = game
+    rng = random.Random(2)
+    z = complex(5, 5)
+    for _ in range(2000):
+        z += (rng.choice(corners) - z) * share
+        assert 0 <= round(z.real) < f.SIZE and 0 <= round(z.imag) < f.SIZE
+
+
+def test_chaos_game_draws_a_sierpinski_triangle_with_a_hole():
+    rng = random.Random(3)
+    frames = list(itertools.islice(f.chaos_game(rng), f.CHAOS_FRAMES + f.CHAOS_HOLD))
+    final = frames[-1]
+    lit = sum(p != OFF for row in final for p in row)
+    assert 60 < lit < 400 - 60  # a fractal: neither empty nor full
+    assert final == frames[-2]  # held to admire

@@ -83,6 +83,8 @@ good docs, and avoid over-engineering.
   walk against a classical one, Bernstein-Vazirani with Bloch dials, teleportation on
   a 3-qubit state vector (dials show each qubit's own Bloch vector, so they shrink when
   entangled).
+- `fairyctl/scenes/fractals.py`: Julia sets gliding between famous values of c,
+  Newton's fractal with drifting roots, and the chaos game (Sierpinski and friends).
 - `fairyctl/scenes/sky.py`: the Moon tonight (almanac formulas) and the space station
   (`iss`, positions from wheretheiss.at, the scene's `feed`: the CLI fetches with
   `web.Refreshing`, the web app fetches itself and hands the reply to the bridge).

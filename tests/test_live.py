@@ -228,8 +228,11 @@ def test_city_pixels_face_us_or_hide_round_the_back():
 def test_wreath_follows_the_date():
     from datetime import datetime
 
-    frames = take("wreath", 30, now=lambda: datetime(2026, 12, 13, 18))  # third Advent
-    assert all(any(live.advent.ORANGE in row for row in g) for g in frames[::5])
+    third = take("wreath", 60, now=lambda: datetime(2026, 12, 13, 18))  # third Advent
+    before = take("wreath", 60, now=lambda: datetime(2026, 11, 20, 18))
+    burning = sum(any(live.advent.ORANGE in row for row in g) for g in third)
+    assert burning > 45  # flames, nearly always with an orange tip (a draught can press them)
+    assert not any(live.advent.ORANGE in row for g in before for row in g)  # none before
 
 
 def test_weather_scene_waits_for_the_weather_then_draws_it():
