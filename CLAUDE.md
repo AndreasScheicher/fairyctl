@@ -62,6 +62,8 @@ good docs, and avoid over-engineering.
   (Visscher's method) in a random landscape, phase as colour, measured and relaunched
   once the packet has spread (`live/schrodinger`), and the same in 1D as a graph with
   barriers to tunnel through (`live/tunnelling`).
+- `fairyctl/scenes/simulations.py`: live physics: double pendulums (chaos), the Ising
+  model swept through its critical point, Gray-Scott Turing patterns, Brownian motion.
 - `fairyctl/scenes/daynight.py`: a world map lit by the real Sun (almanac formulas),
   with twilight, the subsolar point, a clock and the config's home blinking.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.

@@ -20,7 +20,7 @@ from functools import cache
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
-from fairyctl.scenes import ambient, daynight, earth_map, physics, wavefunction
+from fairyctl.scenes import ambient, daynight, earth_map, physics, simulations, wavefunction
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -510,6 +510,10 @@ SCENES: dict[str, LiveScene] = {
     "aquarium": LiveScene(aquarium, 10),
     "schrodinger": LiveScene(wavefunction.frames, 10),
     "tunnelling": LiveScene(wavefunction.tunnelling, 10),
+    "pendulum": LiveScene(simulations.pendulum, 20),
+    "ising": LiveScene(simulations.ising, 10),
+    "turing": LiveScene(simulations.turing, 10),
+    "brownian": LiveScene(simulations.brownian, 15),
     "daynight": LiveScene(_daynight, 1, clock=True),
     "daylapse": LiveScene(_daylapse, 10, clock=True),
 }

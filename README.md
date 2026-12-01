@@ -167,7 +167,15 @@ to see the picture in your terminal instead, without a light.
   equation in one dimension, drawn as a graph: position across, |ψ| as the height
   of each column and the phase as its colour, with one or two barriers as white
   walls. You see the wave reach into a wall and partly come out the other side, and
-  the tall and short columns where it interferes with its own reflection. `--fps` sets
+  the tall and short columns where it interferes with its own reflection. More
+  physics: `pendulum` (three double pendulums started a thousandth of a radian
+  apart: white while together, they part into red, green and blue within seconds:
+  chaos), `ising` (the Ising model of a magnet, swept up and down through its
+  critical temperature: big domains when cold, domains of every size near 2.27,
+  noise when hot), `turing` (Gray-Scott reaction-diffusion growing spots that
+  divide, worms, coral and mazes, the mechanism Turing proposed for animal
+  markings) and `brownian` (a heavy grain jostled into a random walk by a gas of
+  light molecules, as Einstein explained in 1905). `--fps` sets
   the pace, `--seconds` a time limit, and `--preview` plays it in the terminal.
 - **advent**: an Advent wreath that lights one more candle each Advent Sunday,
   with flickering flames, or an Advent calendar that opens today's door to a small
