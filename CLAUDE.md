@@ -50,6 +50,9 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/physics.py`: Lorenz attractor, black hole, vortex street, ripples, the
   flames heat simulation and a wave equation simulation of the double slit (pure
   Python, cached, run until it settles), each looping on a real symmetry or period.
+- `fairyctl/scenes/quantum.py`: Grover's search, a cat state's Wigner function, Kerr
+  collapse and revival, box revivals and two entangling qubits. Each is a real
+  calculation (state vectors, Fock states) that loops on an exact period.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
 - `fairyctl/catalog.py`: every pattern, scene and library drawing as an `Item` by id,
   plus `upload`.

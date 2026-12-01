@@ -130,7 +130,14 @@ to see the picture in your terminal instead, without a light.
   glowing ring of a black hole's shadow with an orbiting hot spot), `vortex` (a
   von Kármán vortex street behind a cylinder), `ripples` (two-source
   interference) and `doubleslit` (a wave equation simulation of the double slit
-  experiment, with the fringes on a screen). Each has its own speed and brightness; `-s` and `-b` override them.
+  experiment, with the fringes on a screen). And some quantum mechanics, each
+  computed from the real equations: `grover` (Grover's search on four qubits,
+  amplitude by amplitude), `cat` (the Wigner function of a Schrödinger cat state,
+  negative fringes in blue), `kerr` (a coherent state splitting into cat states
+  under the Kerr effect and reviving), `revival` (a wave packet in a box coming
+  back as copies of itself, colour showing phase) and `entangle` (two qubits on
+  Bloch spheres losing and regaining their Bloch vectors as they entangle). Each
+  has its own speed and brightness; `-s` and `-b` override them.
 - **advent**: an Advent wreath that lights one more candle each Advent Sunday,
   with flickering flames, or an Advent calendar that opens today's door to a small
   surprise, with a light for each door opened so far. `--date 2026-12-24` previews

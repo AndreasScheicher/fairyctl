@@ -14,7 +14,7 @@ from datetime import date
 
 from fairyctl import drawing, patterns
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.scenes import advent, ambient, holiday, physics, weather
+from fairyctl.scenes import advent, ambient, holiday, physics, quantum, weather
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 
 Frames = Sequence[curtain.Grid]
@@ -47,7 +47,8 @@ def _items() -> list[Item]:
             Item(f"drawings/{name}", "Drawings", art.name, lambda _, a=art: a.grids(), speed)
         )
     for name, scene in ambient.SCENES.items():
-        group = "Physics" if scene.draw.__module__ == physics.__name__ else "Ambient"
+        groups = {physics.__name__: "Physics", quantum.__name__: "Quantum"}
+        group = groups.get(scene.draw.__module__, "Ambient")
         add(
             group,
             name,

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE, hue
-from fairyctl.scenes import physics
+from fairyctl.scenes import physics, quantum
 
 FRAMES = 8
 SIZE = 20
@@ -307,6 +307,11 @@ SCENES: dict[str, Scene] = {
     "vortex": Scene(physics.vortex, 60),
     "ripples": Scene(physics.ripples, 55),
     "doubleslit": Scene(physics.double_slit, 50),
+    "grover": Scene(quantum.grover, 15),
+    "cat": Scene(quantum.cat, 40),
+    "kerr": Scene(quantum.kerr, 20),
+    "revival": Scene(quantum.revival, 20),
+    "entangle": Scene(quantum.entangle, 35),
 }
 
 
