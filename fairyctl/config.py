@@ -46,6 +46,11 @@ def config_path() -> Path:
     return config_home / "fairyctl" / "config.toml"
 
 
+def drawings_folder() -> Path:
+    """Private drawings for `fairyctl drawing`, next to the config file."""
+    return config_path().parent / "drawings"
+
+
 def load_config(path: Path | None = None) -> dict[str, Any]:
     """Read the config file. A missing file is an empty config."""
     path = path or config_path()

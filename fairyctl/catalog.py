@@ -1,4 +1,5 @@
-"""Everything a 20x20 curtain can show, in one list: test patterns and every scene.
+"""Everything a 20x20 curtain can show, in one list: the drawings library, test
+patterns and every scene.
 
 Pure Python without Bluetooth, so it also runs in the browser (see fairyctl.app).
 Scenes that need live data (the weather, the tram) aren't listed here; the weather's
@@ -11,7 +12,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from fairyctl import patterns
+from fairyctl import drawing, patterns
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.scenes import advent, ambient, holiday, physics, weather
 from fairyctl.scenes.weather_scenarios import SCENARIOS
@@ -40,6 +41,11 @@ def _items() -> list[Item]:
     def add(group: str, name: str, draw: Callable[[date], Frames], speed: int, **kw) -> None:
         items.append(Item(f"{group.lower()}/{name}", group, name, draw, speed, **kw))
 
+    for name, art in drawing.load_folder(drawing.LIBRARY).items():
+        speed = art.speed if len(art.frames) > 1 else 100
+        items.append(
+            Item(f"drawings/{name}", "Drawings", art.name, lambda _, a=art: a.grids(), speed)
+        )
     for name, scene in ambient.SCENES.items():
         group = "Physics" if scene.draw.__module__ == physics.__name__ else "Ambient"
         add(

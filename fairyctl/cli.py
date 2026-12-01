@@ -13,7 +13,7 @@ from pathlib import Path
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
-from fairyctl import config, cycle, display, patterns, protocol, render
+from fairyctl import config, cycle, display, drawing, patterns, protocol, render
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
@@ -199,6 +199,37 @@ async def cmd_ambient(args: argparse.Namespace) -> None:
     if args.brightness is None:
         args.brightness = scene.brightness
     await show(args, ambient.frames(args.scene))
+
+
+async def cmd_drawing(args: argparse.Namespace) -> None:
+    if args.name is None:
+        list_drawings()
+        return
+    art = find_drawing(args.name)
+    if args.speed is None:
+        args.speed = art.speed
+    await show(args, art.grids())
+
+
+def find_drawing(name: str) -> drawing.Drawing:
+    """A drawing by name, from the private folder or the library, or from a file path."""
+    for folder in (config.drawings_folder(), drawing.LIBRARY):
+        path = folder / f"{name}.json"
+        if path.is_file():
+            return drawing.loads(path.read_text(encoding="utf-8"))
+    path = Path(name).expanduser()
+    if path.is_file():
+        return drawing.loads(path.read_text(encoding="utf-8"))
+    raise ValueError(f"no drawing {name!r}; run `fairyctl drawing` to list them")
+
+
+def list_drawings() -> None:
+    for title, folder in (
+        ("Library", drawing.LIBRARY),
+        (f"Private ({config.drawings_folder()})", config.drawings_folder()),
+    ):
+        names = drawing.load_folder(folder)
+        print(f"{title}: {', '.join(names) if names else 'none'}")
 
 
 async def cmd_advent(args: argparse.Namespace) -> None:
@@ -438,6 +469,14 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
         help="how fast the frames switch, percent (default: per scene)",
     )
 
+    p = add("drawing", cmd_drawing, "show a drawing from the web app's editor (no name: list)")
+    p.add_argument("name", nargs="?", help="a drawing's file name, or the path to a .json file")
+    p.add_argument("-p", "--preview", action="store_true", help="draw it in the terminal instead")
+    p.add_argument("-b", "--brightness", type=percent, help="percent (default: 100)")
+    p.add_argument(
+        "-s", "--speed", type=percent, help="how fast the frames switch (default: the drawing's)"
+    )
+
     p = add("advent", cmd_advent, "an Advent wreath or calendar for today on a 20x20 curtain")
     p.add_argument(
         "scene",
@@ -523,7 +562,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser(address)
     args = parser.parse_args(argv)
     args.config = settings
-    if args.needs_light and not args.address and not getattr(args, "preview", False):
+    listing = args.command == "drawing" and args.name is None
+    if (
+        args.needs_light
+        and not args.address
+        and not getattr(args, "preview", False)
+        and not listing
+    ):
         parser.error(
             f"no light address: pass --address, set {ADDRESS_ENV}, or set `address` "
             f"in {config.config_path()} (see `scan`)"

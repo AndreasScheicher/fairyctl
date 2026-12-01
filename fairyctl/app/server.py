@@ -34,10 +34,11 @@ CONTENT_TYPES = {
 
 
 def package_zip() -> bytes:
-    """The fairyctl package's .py files, as fairyctl/... paths in a zip."""
+    """The package's .py files and library drawings, as fairyctl/... paths in a zip."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(PACKAGE.rglob("*.py")):
+        files = [*PACKAGE.rglob("*.py"), *PACKAGE.glob("drawings/*.json")]
+        for path in sorted(files):
             archive.write(path, path.relative_to(PACKAGE.parent).as_posix())
     return buffer.getvalue()
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from datetime import date
 
-from fairyctl import catalog, flags, protocol
+from fairyctl import catalog, drawing, flags, protocol
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import as_shown
@@ -50,6 +50,33 @@ def live_weather(data: str, flag: str = "") -> str:
     frames = weather.frames(weather.parse(json.loads(data)), flag=flag or None)
     item = catalog.Item(LIVE_WEATHER, "Weather", "live", lambda _: frames, weather.SPEED)
     return json.dumps(_describe(LIVE_WEATHER, item, frames))
+
+
+def open_drawing(text: str) -> str:
+    """Check a drawing (a file, a share link, the library) and unpack it for the editor:
+    the drawing in its tidy form, and each frame as 400 pixel bytes, row by row."""
+    art = drawing.loads(text)
+    return json.dumps({"drawing": art.to_json(), "pixels": [list(f) for f in art.frames]})
+
+
+def save_drawing(name: str, speed: int, by: str, frames: str) -> str:
+    """The editor's frames (JSON lists of 400 pixel bytes) as a drawing file's text."""
+    pixels = tuple(tuple(frame) for frame in json.loads(frames))
+    return drawing.Drawing(name, pixels, speed, by.strip()).dumps()
+
+
+def library_drawing(name: str) -> str:
+    """A library drawing's file, to edit a copy of it."""
+    return (drawing.LIBRARY / f"{name}.json").read_text(encoding="utf-8")
+
+
+def drawing_item(text: str, item_id: str, group: str) -> str:
+    """A drawing as a gallery item that can be uploaded, like the catalog's."""
+    art = drawing.loads(text)
+    frames = art.grids()
+    speed = art.speed if len(frames) > 1 else 100
+    item = catalog.Item(item_id, group, art.name, lambda _: frames, speed)
+    return json.dumps(_describe(item_id, item, frames))
 
 
 def upload(item_id: str, brightness: int, speed: int, effect: str = "still") -> str:
