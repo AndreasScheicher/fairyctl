@@ -59,3 +59,41 @@ def test_pond_still_water_stays_still():
 
 def test_lorenz_head_is_white():
     assert all(any(WHITE in row for row in grid) for grid in take("lorenz", 30))
+
+
+@pytest.mark.parametrize(
+    ("lat", "lon", "kind"),
+    [
+        (23, 10, "d"),  # the Sahara
+        (0, -150, "."),  # the Pacific
+        (72, -40, "i"),  # Greenland's ice sheet
+        (-80, 0, "i"),  # Antarctica
+        (-10, -55, "#"),  # the Amazon
+        (50, 10, "#"),  # Germany
+        (-28, 128, "d"),  # the Great Victoria Desert
+    ],
+)
+def test_earth_map_knows_famous_places(lat, lon, kind):
+    assert live._surface(lat, lon) == kind
+
+
+def test_earth_map_is_a_full_grid():
+    from fairyctl.scenes import earth_map
+
+    assert len(earth_map.MAP) == 180 // earth_map.STEP
+    assert {len(row) for row in earth_map.MAP} == {360 // earth_map.STEP}
+    assert set("".join(earth_map.MAP)) == set(".#di")
+
+
+def test_earth_has_north_up_and_east_on_the_right():
+    samples = live._earth_samples()
+    top, right = samples[1 * live.SIZE + 10], samples[10 * live.SIZE + 18]
+    assert all(lat > 60 for lat, _ in top)
+    assert all(lon > 45 for _, lon in right)
+    # The ground turns east, so the longitude facing us falls and land moves right.
+    assert live.EARTH_TURN > 0
+
+
+def test_earth_corners_are_space():
+    grid = take("earth", 1)[0]
+    assert grid[0][0] in (OFF, WHITE)  # black, or a star

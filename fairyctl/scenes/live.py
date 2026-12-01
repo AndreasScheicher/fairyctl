@@ -14,11 +14,12 @@ import random
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from functools import cache
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
-from fairyctl.scenes import physics
+from fairyctl.scenes import earth_map, physics
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -248,6 +249,80 @@ def _pond_colour(height: float) -> RGB:
     return WHITE if height > 0.15 else hue(190) if height > -0.15 else hue(235)
 
 
+# Earth -----------------------------------------------------------------------------
+
+EARTH_TILT = 23.44  # degrees: seen from the Sun at the June solstice, the pole leans this far
+EARTH_TURN = 1.5  # degrees of longitude per frame: a day in 30 s at 8 fps
+EARTH_SAMPLES = 4  # per side of a pixel, so coastlines move smoothly
+EARTH_RADIUS = SIZE / 2  # pixels: the globe fills the picture
+EARTH_COLOURS = {".": hue(225), "#": hue(110), "d": hue(40), "i": WHITE}
+ATMOSPHERE = hue(195)  # a pixel only partly on the globe
+STARS = 6
+
+
+@cache
+def _earth_samples() -> tuple[tuple[tuple[float, float], ...], ...]:
+    """For each pixel, row by row, the (latitude, longitude east of the centre) of
+    the sample points that fall on the globe. Orthographic projection, as seen from
+    far away, with the north pole leaning EARTH_TILT degrees towards the viewer."""
+    tilt = math.radians(EARTH_TILT)
+    pixels = []
+    for py in range(SIZE):
+        for px in range(SIZE):
+            samples = []
+            for sy in range(EARTH_SAMPLES):
+                for sx in range(EARTH_SAMPLES):
+                    u = (px + (sx + 0.5) / EARTH_SAMPLES - SIZE / 2) / EARTH_RADIUS
+                    v = (SIZE / 2 - py - (sy + 0.5) / EARTH_SAMPLES) / EARTH_RADIUS
+                    if u * u + v * v >= 1:
+                        continue
+                    z = math.sqrt(1 - u * u - v * v)  # towards the viewer
+                    north = v * math.cos(tilt) + z * math.sin(tilt)
+                    front = z * math.cos(tilt) - v * math.sin(tilt)
+                    samples.append(
+                        (math.degrees(math.asin(north)), math.degrees(math.atan2(u, front)))
+                    )
+            pixels.append(tuple(samples))
+    return tuple(pixels)
+
+
+def _surface(lat: float, lon: float) -> str:
+    row = min(int((90 - lat) / earth_map.STEP), len(earth_map.MAP) - 1)
+    column = int((lon + 180) % 360 / earth_map.STEP)
+    return earth_map.MAP[row][column]
+
+
+def earth(rng: random.Random) -> Frames:
+    """The Earth turning, as seen from the Sun: oceans, green land, deserts and ice
+    from a real map (Natural Earth), turning eastwards with its axis tilted towards
+    us, a thin rim of atmosphere and a few twinkling stars."""
+    full = EARTH_SAMPLES * EARTH_SAMPLES
+    samples = _earth_samples()
+    space = [i for i, s in enumerate(samples) if not s]
+    stars = rng.sample(space, STARS)
+    centre = rng.uniform(-180, 180)  # the longitude facing us
+    while True:
+        frame = []
+        for i, points in enumerate(samples):
+            if len(points) * 2 < full:  # mostly space
+                twinkle = rng.random() < 0.97
+                frame.append(
+                    ATMOSPHERE
+                    if len(points) * 6 >= full
+                    else WHITE
+                    if i in stars and twinkle
+                    else OFF
+                )
+                continue
+            counts: dict[str, int] = {}
+            for lat, lon in points:
+                kind = _surface(lat, centre + lon)
+                counts[kind] = counts.get(kind, 0) + 1
+            frame.append(EARTH_COLOURS[max(counts, key=lambda k: (counts[k], k != "."))])
+        yield [frame[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
+        centre -= EARTH_TURN  # the ground turns east, so the Sun's longitude falls
+
+
 # Scenes ----------------------------------------------------------------------------
 
 
@@ -264,6 +339,7 @@ SCENES: dict[str, LiveScene] = {
     "flames": LiveScene(flames, 10),
     "matrix": LiveScene(matrix, 10),
     "pond": LiveScene(pond, 10),
+    "earth": LiveScene(earth, 8),
 }
 
 
