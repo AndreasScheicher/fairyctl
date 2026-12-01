@@ -11,15 +11,14 @@ so nothing has to repeat every eight frames and everything can move finely.
 - With no rain ahead, a light runs along the temperature curve from now to later.
 
 The weather comes from a function that returns the latest (or None while it is
-still being fetched), so a stream can run for hours with fresh data.
+still being fetched), such as fairyctl.web.Refreshing, so a stream can run for
+hours with fresh data.
 """
 
 from __future__ import annotations
 
 import math
 import random
-import threading
-import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
@@ -41,7 +40,7 @@ from fairyctl.scenes.weather import (
 )
 
 FPS = 10
-REFRESH = 15 * 60  # seconds between fetches of fresh weather
+REFRESH = 15 * 60  # seconds between fetches of fresh weather (see web.Refreshing)
 DRIFT_PER_MS = 0.015  # pixels per frame that clouds drift for each m/s of wind
 SUN_TURN = 0.6  # degrees per frame that the rays turn
 CLOUDS = [(15, 1, (4, 6)), (40, 2, (5, 7)), (65, 3, (6, 9)), (85, 4, (8, 11))]  # cover %
@@ -285,39 +284,3 @@ def _lightning(canvas: Canvas, sky: _Sky) -> None:
         canvas.fill(left - 1, TIMELINE_TOP, 5, TIMELINE_BOTTOM - TIMELINE_TOP + 1, OFF)
         canvas.bitmap(left, TIMELINE_TOP - 1, ("y..", ".y.", "yyy", ".y.", "y..", "y.."),
                       weather.SKY_PALETTE)  # fmt: skip
-
-
-class Refreshing:
-    """The latest weather from `fetch`, fetched again in the background every
-    REFRESH seconds. None until the first fetch has come back. A failed fetch keeps
-    the weather it had and tries again later."""
-
-    def __init__(
-        self,
-        fetch: Callable[[], Weather],
-        every: float = REFRESH,
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        self._fetch = fetch
-        self._every = every
-        self._clock = clock
-        self._next = clock()
-        self._busy = False
-        self.latest: Weather | None = None
-        self.error: Exception | None = None
-
-    def __call__(self) -> Weather | None:
-        if not self._busy and self._clock() >= self._next:
-            self._busy = True
-            self._next = self._clock() + self._every
-            threading.Thread(target=self._run, daemon=True).start()
-        return self.latest
-
-    def _run(self) -> None:
-        try:
-            self.latest = self._fetch()
-            self.error = None
-        except Exception as exc:  # noqa: BLE001
-            self.error = exc  # keep the old weather and try again later
-        finally:
-            self._busy = False

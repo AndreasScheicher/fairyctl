@@ -7,6 +7,7 @@ import threading
 
 import pytest
 
+from fairyctl import web
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import BLUE, WHITE, YELLOW
 from fairyctl.scenes import weather_live as wl
@@ -68,7 +69,7 @@ def test_refreshing_fetches_in_the_background_and_keeps_the_last_good_weather():
             raise answer
         return answer
 
-    latest = wl.Refreshing(fetch, every=60, clock=lambda: now[0])
+    latest = web.Refreshing(fetch, every=60, clock=lambda: now[0])
     assert latest() is None  # the first fetch has started, in the background
     go.set()
     _wait_idle(latest)

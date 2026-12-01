@@ -15,13 +15,14 @@ import json
 import random
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlencode
 
 from fairyctl import catalog, drawing, flags, games, protocol, streaming
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine
 from fairyctl.render import as_shown
-from fairyctl.scenes import live, weather
+from fairyctl.scenes import live, sky, weather
 
 LIVE_WEATHER = "weather/live"
 
@@ -33,6 +34,8 @@ _session: streaming.Session | None = None
 _play: engine.Play | None = None
 # The weather the page fetched last, and its flag, for the live weather scene.
 _weather: dict[str, weather.Weather | str | None] = {"now": None, "flag": None}
+# The space station's track the page fetched last, for the ISS scene.
+_iss: dict[str, sky.Track | None] = {"track": None}
 
 
 def light_settings() -> str:
@@ -126,7 +129,7 @@ def live_scenes() -> str:
                 "fps": scene.fps,
                 "brightness": scene.brightness,
                 "clock": scene.clock,
-                "weather": scene.weather,
+                "feed": scene.feed,
             }
             for name, scene in live.SCENES.items()
         ]
@@ -145,7 +148,18 @@ def live_open(key: str, name: str, seed: int, home: str = "", utc_offset: int = 
         lambda: datetime.now(zone),
         weather=lambda: _weather["now"],
         flag=_weather["flag"],
+        iss=lambda: _iss["track"],
     )
+
+
+def iss_request(now: float) -> str:
+    """The URL for the space station's positions from `now` (seconds since 1970)."""
+    return f"{sky.ISS_URL}?{urlencode(sky.iss_query(now))}"
+
+
+def iss_update(data: str) -> None:
+    """The positions the page fetched from that URL, for the ISS scene."""
+    _iss["track"] = sky.parse_track(json.loads(data))
 
 
 def live_next(key: str) -> str:

@@ -30,6 +30,7 @@ from fairyctl.scenes import (
     physics,
     quantum,
     simulations,
+    sky,
     wavefunction,
     weather_live,
 )
@@ -597,8 +598,8 @@ def _swim(f: _Fish, rng: random.Random) -> None:
 class LiveScene:
     """A scene's frames, its default pace and what it shows. A clock scene follows
     the time of day instead of chance: its frames function takes the home location
-    (or None) and a function that returns the time now. The weather scene needs the
-    weather: see `frames`."""
+    (or None) and a function that returns the time now. A scene with a feed needs
+    data from the web as well: see `frames`."""
 
     frames: Callable[..., Frames]
     fps: float
@@ -606,7 +607,7 @@ class LiveScene:
     about: str
     brightness: int = 100
     clock: bool = False
-    weather: bool = False  # frames come from fairyctl.scenes.weather_live instead
+    feed: str = ""  # data from the web it needs: "weather" or "iss" (see `frames`)
 
 
 # Loops drawn finely: some loop scenes move continuously, so a stream can draw them
@@ -656,7 +657,7 @@ SCENES: dict[str, LiveScene] = {
         weather_live.FPS,
         "Earth",
         "The weather at home, live: drifting clouds, rain, stars",
-        weather=True,
+        feed="weather",
     ),
     "daynight": LiveScene(
         _daynight,
@@ -671,6 +672,17 @@ SCENES: dict[str, LiveScene] = {
         "Earth",
         "A day of sunlight in 24 s; the clock is in local time",
         clock=True,
+    ),
+    "moon": LiveScene(
+        sky.moon, 2, "Earth", "Tonight's Moon in its phase, and where it is in your sky", clock=True
+    ),
+    "iss": LiveScene(
+        sky.iss,
+        2,
+        "Earth",
+        "The space station now, lighting up when it passes home",
+        clock=True,
+        feed="iss",
     ),
     "orrery": LiveScene(
         extras.orrery,
@@ -720,6 +732,12 @@ SCENES: dict[str, LiveScene] = {
     "secret": LiveScene(
         algorithms.secret, 10, "Quantum", "Bernstein-Vazirani: four hidden bits in one query"
     ),
+    "teleport": LiveScene(
+        algorithms.teleport,
+        10,
+        "Quantum",
+        "Teleporting a qubit with an entangled pair and two bits",
+    ),
     "cat": LiveScene(
         smooth(quantum.cat, 64), 12, "Quantum", "A Schrodinger cat state turning in phase space"
     ),
@@ -736,6 +754,13 @@ SCENES: dict[str, LiveScene] = {
     "snowfall": LiveScene(
         extras.snowfall, 10, "Christmas", "Snow settling on a village, a sleigh now and then"
     ),
+    "countdown": LiveScene(
+        extras.countdown, 4, "Christmas", "Days, hours and minutes until Christmas", clock=True
+    ),
+    "fourier": LiveScene(
+        extras.fourier, 15, "Maths", "Circles on circles drawing a heart, a star and a tree"
+    ),
+    "mandelbrot": LiveScene(extras.mandelbrot, 6, "Maths", "A slow dive into the Mandelbrot set"),
     "sorting": LiveScene(
         extras.sorting, 20, "Maths", "Bubble, insertion, quick and merge sort at work"
     ),
@@ -756,10 +781,14 @@ def frames(
     now: Callable[[], datetime] = daynight.now,
     weather: Callable[[], weather_live.Weather | None] = lambda: None,
     flag: str | None = None,
+    iss: Callable[[], sky.Track | None] = lambda: None,
 ) -> Frames:
-    """A scene's frames: random ones from `seed`, clock ones lit for `home` at `now`,
-    and the weather as `weather()` returns it at each frame (None: not known yet)."""
+    """A scene's frames: random ones from `seed`, clock ones lit for `home` at `now`.
+    The feeds return their latest data at each frame, or None while it isn't known:
+    `weather` (shown with `flag`) and `iss`, the space station's track."""
     scene = SCENES[name]
-    if scene.weather:
+    if scene.feed == "weather":
         return scene.frames(weather, random.Random(seed), flag)
+    if scene.feed == "iss":
+        return scene.frames(home, now, iss)
     return scene.frames(home, now) if scene.clock else scene.frames(random.Random(seed))

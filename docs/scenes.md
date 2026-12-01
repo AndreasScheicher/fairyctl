@@ -120,6 +120,8 @@ heartbeat` show test pictures and animations.
 | `nightside` | The Earth lit by the real Sun right now, seen from a spacecraft flying round it: the day side in colour, the night side purple with the lights of some 50 of the largest cities, the sea black. The line between them is where the Sun is setting or rising at this moment, and in December the Antarctic stays lit all day |
 | `daylapse` | The same map running through a whole day in 24 seconds. The clock shows your local time: the computer's timezone, or the browser's in the web app |
 | `weather`  | The weather at home, live (`fairyctl weather --live` for any place or `--scenario`): clouds drift at the real wind's speed and direction, the sun's rays turn, stars twinkle with the odd shooting star, rain and snow fall hour by hour as forecast, lightning in a thunderstorm, streaks of wind in a gale, and a light running along the temperature curve. Fetched afresh every 15 minutes |
+| `moon`     | Tonight's Moon, big and in its real phase, with stars twinkling round it. Below, the sky from north-east through south to north-west over a green horizon, with the Moon where it stands from your home: higher the higher it is, or dark on the horizon while it is down |
+| `iss`      | The International Space Station over the day-and-night map: where it is now (blinking white) and its path for the next hour and a half (teal). When it passes within reach of home, the clock turns white. Positions from [wheretheiss.at](https://wheretheiss.at), fetched every half hour; the request carries only a list of times |
 | `orrery`   | The planets out to Saturn where they are today (from JPL's approximate orbital elements), then a year every 18 seconds |
 
 ### Physics
@@ -147,6 +149,7 @@ heartbeat` show test pictures and animations.
 | `shor`        | Shor's algorithm factoring 15: x from 0 to 15 in superposition, a^x mod 15 colouring them with its period, a measurement leaving a comb, the quantum Fourier transform turning the comb into peaks, measurements landing on them, and 15 = 3 × 5 |
 | `qwalk`       | A quantum walk (purple) racing outwards against a classical random walk (orange): distance in proportion to the steps against their square root. The coin starts even, or sends the walker mostly one way |
 | `secret`      | Bernstein–Vazirani: four qubits as Bloch dials turning through Hadamards and one query to an oracle, which reveals its hidden four bits at once, where a classical computer needs four queries |
+| `teleport`    | Quantum teleportation on a three-qubit state vector. Alice's message qubit (left) holds a random state; her second qubit and Bob's (right) are entangled into a Bell pair, and their dials shrink to nothing, as an entangled qubit has no direction of its own. She entangles the message with her half, measures both, and sends Bob the two bits (orange) the ordinary way. His corrections turn his qubit to exactly where the message pointed |
 | `cat`         | The cat state's Wigner function, turning smoothly (64 steps per half turn) |
 | `entangle`    | The two entangling qubits, turning smoothly (64 steps per loop) |
 
@@ -154,7 +157,10 @@ heartbeat` show test pictures and animations.
 
 | Name       | What you see |
 |------------|--------------|
+| `fourier`  | A heart, a star and a Christmas tree, each drawn by a chain of 14 circles turning on each other: the shape's discrete Fourier transform, like Ptolemy's epicycles |
+| `mandelbrot` | Slow dives into the Mandelbrot set towards a few famous spots, coloured by how fast each point escapes |
 | `sorting`  | Bubble, insertion, quick and merge sort in turn on shuffled rainbow bars, one comparison a frame, then a sweep along the sorted rainbow |
+| `countdown` | Days to Christmas in big gold digits under a twinkling star, the hours and minutes below, and a row of lights emptying minute by minute. On Christmas Day, a tree |
 | `wreath`   | Today's Advent wreath with each flame flickering on its own, a draught bending them now and then, and snow drifting down |
 | `snowfall` | Snow falling on a village at night and settling, windows lighting up and going dark, and now and then a sleigh |
 

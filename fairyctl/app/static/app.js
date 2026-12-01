@@ -320,13 +320,36 @@ function liveOpen(key, item) {
   const home = place ? JSON.stringify([place.lat, place.lon]) : "";
   const seed = Math.floor(Math.random() * 2 ** 31);
   bridge.live_open(key, item.name, seed, home, -new Date().getTimezoneOffset());
-  if (item.weather) freshenWeather();
+  freshenFeed(item);
 }
 
 // The live weather draws whatever the page fetched last: fetch it when it is first
 // shown, and again whenever it is older than this while a live weather runs.
 const WEATHER_REFRESH = 15 * 60 * 1000;
 let weatherFetched = 0;
+
+// The space station's next 90 minutes, fetched again every half hour (it only
+// sends the service a list of times).
+const ISS_REFRESH = 30 * 60 * 1000;
+let issFetched = 0;
+
+async function freshenIss() {
+  if (Date.now() - issFetched < ISS_REFRESH) return;
+  issFetched = Date.now();
+  try {
+    const response = await fetch(bridge.iss_request(Date.now() / 1000));
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    bridge.iss_update(await response.text());
+  } catch (error) {
+    issFetched = Date.now() - ISS_REFRESH + 60000; // try again in a minute
+    toast(`Could not get the space station: ${errorText(error)}`, true);
+  }
+}
+
+function freshenFeed(item) {
+  if (item.feed === "weather") freshenWeather();
+  if (item.feed === "iss") freshenIss();
+}
 
 function freshenWeather() {
   if (Date.now() - weatherFetched < WEATHER_REFRESH) return;
@@ -626,7 +649,7 @@ async function streamSelected() {
     let frames = 0;
     try {
       while (!streaming.stop && light.connected) {
-        if (item.weather) freshenWeather();
+        freshenFeed(item);
         const frame = JSON.parse(bridge.stream_frame(key, clock()));
         if (big.player && big.player.item === item) {
           drawFrame($("big").getContext("2d"), fromHex(frame.pixels), $("big").width);

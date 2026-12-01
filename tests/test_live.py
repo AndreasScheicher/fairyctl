@@ -9,7 +9,7 @@ from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE
 from fairyctl.scenes import ambient, live
 
-RANDOM = [name for name, scene in live.SCENES.items() if not (scene.clock or scene.weather)]
+RANDOM = [name for name, scene in live.SCENES.items() if not (scene.clock or scene.feed)]
 SMOOTH = [name for name in RANDOM if "smooth" in live.SCENES[name].frames.__qualname__]
 
 

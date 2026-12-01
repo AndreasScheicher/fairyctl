@@ -80,11 +80,17 @@ good docs, and avoid over-engineering.
   model swept through its critical point, Gray-Scott Turing patterns, Brownian motion.
 - `fairyctl/scenes/algorithms.py`: quantum algorithms live, each a real state vector
   through its gates and measured many times: Grover, Shor (factoring 15), a quantum
-  walk against a classical one, Bernstein-Vazirani with Bloch dials.
+  walk against a classical one, Bernstein-Vazirani with Bloch dials, teleportation on
+  a 3-qubit state vector (dials show each qubit's own Bloch vector, so they shrink when
+  entangled).
+- `fairyctl/scenes/sky.py`: the Moon tonight (almanac formulas) and the space station
+  (`iss`, positions from wheretheiss.at, the scene's `feed`: the CLI fetches with
+  `web.Refreshing`, the web app fetches itself and hands the reply to the bridge).
 - `fairyctl/scenes/extras.py`: the orrery (planets today from JPL's approximate
-  elements), sorting algorithms, and snowfall on a village.
+  elements), sorting algorithms, snowfall on a village, a Christmas countdown, Fourier
+  epicycles and Mandelbrot dives.
 - `fairyctl/scenes/weather_live.py`: the weather streamed live from a function that
-  returns the latest `Weather` (`Refreshing` fetches it in the background); the CLI's
+  returns the latest `Weather` (`web.Refreshing` fetches it in the background); the CLI's
   `weather --live` and `stream live/weather`, and the web app from the reply it fetched.
 - `fairyctl/scenes/daynight.py`: a world map lit by the real Sun (almanac formulas),
   with twilight, the subsolar point, a clock and the config's home blinking.

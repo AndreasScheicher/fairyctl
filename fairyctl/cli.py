@@ -10,6 +10,7 @@ import itertools
 import os
 import random
 import sys
+import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import date, datetime
 from pathlib import Path
@@ -21,9 +22,9 @@ from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine, keyboard
-from fairyctl.scenes import advent, ambient, holiday, live, tram, weather, weather_live
+from fairyctl.scenes import advent, ambient, holiday, live, sky, tram, weather, weather_live
 from fairyctl.scenes.weather_scenarios import SCENARIOS
-from fairyctl.web import FetchError
+from fairyctl.web import FetchError, Refreshing, fetch_json
 
 ADDRESS_ENV = "FAIRYCTL_ADDRESS"
 REPLY_WAIT = 0.5  # seconds to wait for ACKs before disconnecting
@@ -198,7 +199,9 @@ def weather_stream(args: argparse.Namespace) -> Iterator[curtain.Grid]:
     if args.scenario:
         return weather_live.frames(lambda: SCENARIOS[args.scenario], flag=args.flag)
     place = config.weather_place(args.config, getattr(args, "place", None))
-    latest = weather_live.Refreshing(lambda: weather.fetch(place.latitude, place.longitude))
+    latest = Refreshing(
+        lambda: weather.fetch(place.latitude, place.longitude), weather_live.REFRESH
+    )
     return weather_live.frames(latest, flag=args.flag or place.flag)
 
 
@@ -294,11 +297,17 @@ def stream_source(
     group, _, name = item_id.partition("/")
     if group == "live" and name in live.SCENES:
         scene = live.SCENES[name]
-        return live.frames(name, home=home), scene.fps, scene.brightness
+        feeds = {"iss": Refreshing(fetch_iss, sky.ISS_REFRESH)} if scene.feed == "iss" else {}
+        return live.frames(name, home=home, **feeds), scene.fps, scene.brightness
     item = catalog.ITEMS.get(item_id)
     if item is None:
         raise ValueError(f"no item {item_id!r}; run `fairyctl stream` to list them")
     return itertools.cycle(item.frames()), STREAM_FPS, item.brightness
+
+
+def fetch_iss() -> sky.Track:
+    """The space station's positions from now on, from wheretheiss.at."""
+    return sky.parse_track(fetch_json(sky.ISS_URL, sky.iss_query(time.time())))
 
 
 def home_point(settings: dict) -> tuple[float, float] | None:
