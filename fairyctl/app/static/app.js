@@ -109,11 +109,13 @@ const light = {
   },
 
   // Must run straight from a click: the browser only shows its chooser for a user gesture.
-  async choose() {
-    this.device = await navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: NAME_PREFIX }],
-      optionalServices: [SERVICE],
-    });
+  // Android only matches what the light advertises right now, which may lack the name,
+  // so the service also counts, and `all` lists every device as a last resort.
+  async choose(all = false) {
+    const filter = all
+      ? { acceptAllDevices: true }
+      : { filters: [{ namePrefix: NAME_PREFIX }, { services: [SERVICE] }] };
+    this.device = await navigator.bluetooth.requestDevice({ ...filter, optionalServices: [SERVICE] });
     this.device.addEventListener("gattserverdisconnected", () => {
       this.write = null;
       log(`disconnected from ${this.device.name}`);
@@ -182,26 +184,31 @@ function updateStatus() {
   else if (light.device) setStatus("off", `${light.device.name} (disconnected)`);
   else setStatus("off", "Not connected");
   $("connect").textContent = light.connected ? "Disconnect" : light.device ? "Reconnect" : "Connect";
+  $("search-all").hidden = light.connected;
 }
 
 function setBusy(value) {
   busy = value;
   const usable = Boolean(navigator.bluetooth) && bridge !== null;
   document
-    .querySelectorAll(".needs-light, .power .button, #connect")
+    .querySelectorAll(".needs-light, .power .button, #connect, #search-all")
     .forEach((el) => (el.disabled = !usable || busy));
   updateStatus();
 }
 
 // Run an action that talks to the light: connect if needed, one at a time, errors shown.
-async function withLight(action) {
+async function withLight(action, connect = () => light.ensure()) {
   if (busy) return;
   setBusy(true);
   try {
-    await light.ensure();
+    await connect();
     await action();
   } catch (error) {
-    if (error && error.name === "NotFoundError") return; // chooser cancelled
+    if (error && error.name === "NotFoundError") {
+      // chooser cancelled, often because the light wasn't in it
+      if (!light.device) toast("Light not listed? Try “All devices”.");
+      return;
+    }
     let message = errorText(error);
     if (/GATT|length|size|mtu/i.test(message)) {
       message += ". The connection may be too small for picture packets (they need an MTU of 245).";
@@ -528,6 +535,9 @@ function wire() {
     }
     withLight(async () => {});
   });
+  $("search-all").addEventListener("click", () =>
+    withLight(async () => {}, () => light.choose(true)),
+  );
   document.querySelectorAll("[data-command]").forEach((button) =>
     button.addEventListener("click", () => sendCommand(button.dataset.command)),
   );
