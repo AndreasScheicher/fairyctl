@@ -22,6 +22,10 @@ The light exposes a serial-style GATT service with two characteristics:
 | Write  | `49535343-8841-43f4-a8d4-ecbe34729bb3` |
 | Notify | `49535343-1e4d-4bd9-ba61-23c647249616` |
 
+⚠️ Both characteristics belong to Microchip's serial ("transparent UART") service,
+`49535343-fe7d-4ae5-8fa9-9fafd205e455`, judging by their UUIDs. bleak doesn't need
+it, but Web Bluetooth (`fairyctl app`) has to name it before connecting.
+
 To control the light, write packets to the write characteristic. Subscribe to
 the notify characteristic to see its replies.
 

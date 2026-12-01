@@ -58,6 +58,7 @@ Then:
 | `fairyctl rgb 255 120 0`         | Colour from RGB, optional `-b` brightness       |
 | `fairyctl preset 3 -b 70`        | Built-in preset 1–58                            |
 | `fairyctl demo`                  | Cycle through some colours                      |
+| `fairyctl app`                   | Browser dashboard to pick and send pictures     |
 | `fairyctl listen -s 30`          | Print notifications from the light              |
 | `fairyctl raw aa 02 01 01 -c`    | Send raw bytes (`-c` appends the checksum)      |
 
@@ -163,6 +164,25 @@ stop = "30001234"   # OVapi timing point code
 you can check a code before using it. For HTM stops, `3200` followed by the stop
 number from htm.nl's departure page worked.
 
+## In the browser, on a phone or laptop
+
+`fairyctl app` opens a dashboard in your browser: every picture, animation and
+scene as a live preview, plus colour, presets and power. Pick one, set brightness
+and speed, and send it. The page runs fairyctl's own Python in the browser
+([Pyodide](https://pyodide.org)) and talks to the light directly over
+[Web Bluetooth](https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API),
+so there's no server between the phone and the light.
+
+- **Laptop:** `fairyctl app` serves it on `http://localhost:8765` and opens it.
+- **Phone:** open the copy on GitHub Pages (published by `.github/workflows/pages.yml`),
+  then *Add to Home screen* to use it like an app.
+
+Web Bluetooth needs Chrome or Edge (Android, Windows, macOS, Linux) and an https
+page or localhost. iPhone browsers don't support it; the previews still work there.
+The live weather uses Open-Meteo with your phone's location or coordinates you
+type, remembered only in that browser. The tram isn't in the app, because OVapi has
+no working https.
+
 ## Using it from Python
 
 ```python
@@ -200,6 +220,8 @@ fairyctl/
   scenes/                  weather and tram from live data, holiday, advent, ambient
   web.py                   fetch JSON from web APIs
   cycle.py                 the outer loop: places in turn, fresh weather each time
+  catalog.py               every picture and scene in one list
+  app/                     the browser dashboard (Pyodide + Web Bluetooth)
   patterns.py              test pictures and animations for 20x20 curtains
   config.py                reads ~/.config/fairyctl/config.toml
   cli.py                   the fairyctl command

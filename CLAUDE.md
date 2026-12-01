@@ -31,7 +31,7 @@ good docs, and avoid over-engineering.
 - `fairyctl/patterns.py`: built-in 20x20 test pictures and two-frame animations, as
   `grid[y][x]` of RGB tuples.
 - `fairyctl/cli.py`: argparse CLI with the commands scan, info, on, off, color, rgb, preset,
-  picture, demo, listen and raw.
+  picture, app, demo, listen and raw.
 - `fairyctl/render.py`: `Canvas`, pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
   the terminal. Pixels can only be a full hue, white or off, so design bold pixel art.
 - `fairyctl/cycle.py`: the outer loop for `fairyctl cycle`: places in turn, the
@@ -51,6 +51,12 @@ good docs, and avoid over-engineering.
   double slit and
   the flames heat simulation, each looping on a real symmetry or period.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
+- `fairyctl/catalog.py`: every pattern and scene as an `Item` by id, plus `upload`.
+- `fairyctl/app/`: the browser dashboard (`fairyctl app`). The page runs the package
+  in Pyodide via `bridge.py` (JSON in and out, must never import bleak) and writes
+  packets with Web Bluetooth from `static/app.js`. `server.py` builds the static
+  site (static files plus `fairyctl.zip`) and serves it on localhost;
+  `.github/workflows/pages.yml` publishes it to GitHub Pages for phones.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
   Update it when hardware testing confirms or disproves something.
 
