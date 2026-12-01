@@ -7,7 +7,7 @@ to play it.
 
 from __future__ import annotations
 
-from fairyctl.games import blocks, bricks, leap, pong, snake
+from fairyctl.games import blocks, bricks, invaders, leap, pong, snake
 from fairyctl.games.engine import GameInfo
 
 GAMES: dict[str, GameInfo] = {
@@ -28,6 +28,12 @@ GAMES: dict[str, GameInfo] = {
         leap.FPS,
         "Run and jump through an endless land made up as you go",
         "Left and right run, up or A jumps (hold for higher). Land on crawlers.",
+    ),
+    "invaders": GameInfo(
+        invaders.Invaders,
+        invaders.FPS,
+        "Shoot the marching aliens before they land",
+        "Left and right move, up, A or B fires. Hide behind the shields.",
     ),
     "bricks": GameInfo(
         bricks.Bricks,

@@ -64,6 +64,32 @@ class Controller:
         return keys
 
 
+class Repeat:
+    """Steps for a pair of buttons, such as left and right: one step for each press,
+    and while one is held, another every `every` ticks once it has been held for
+    `delay` ticks. Without the delay, a tap long enough to span a few ticks would
+    move several steps."""
+
+    def __init__(self, back: str, forth: str, delay: int, every: int) -> None:
+        self.back, self.forth = back, forth
+        self.delay, self.every = delay, every
+        self.held_for = 0
+
+    def step(self, keys: Input) -> int:
+        """-1, 0 or 1."""
+        pressed = [b for b in keys.pressed if b in (self.back, self.forth)]
+        if pressed:
+            self.held_for = 0
+            return -1 if pressed[-1] == self.back else 1
+        held = [b for b in (self.back, self.forth) if b in keys.held]
+        if len(held) != 1:
+            self.held_for = 0
+            return 0
+        self.held_for += 1
+        repeating = self.held_for >= self.delay and (self.held_for - self.delay) % self.every == 0
+        return (-1 if held[0] == self.back else 1) if repeating else 0
+
+
 class Game(Protocol):
     score: int
     over: bool

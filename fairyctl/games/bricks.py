@@ -7,7 +7,7 @@ import math
 import random
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.games.engine import LEFT, RIGHT, SIZE, UP, A, Input
+from fairyctl.games.engine import LEFT, RIGHT, SIZE, UP, A, Input, Repeat
 from fairyctl.render import WHITE, Canvas, hue
 
 FPS = 20
@@ -21,12 +21,14 @@ SPEED = 0.35  # pixels a tick
 FASTER = 1.15  # per wall cleared
 MAX_ANGLE = math.radians(60)  # from straight up, off the paddle's ends
 PADDLE = hue(300)
+MOVE_DELAY, MOVE_EVERY = 3, 2  # held: moves after 0.15 s, 10 pixels a second
 
 
 class Bricks:
     def __init__(self, rng: random.Random) -> None:
         self.rng = rng
         self.paddle = (SIZE - PADDLE_W) // 2
+        self.sideways = Repeat(LEFT, RIGHT, MOVE_DELAY, MOVE_EVERY)
         self.balls = BALLS
         self.speed = SPEED
         self.score = 0
@@ -50,10 +52,8 @@ class Bricks:
         self.x, self.y = self.paddle + PADDLE_W / 2, PADDLE_Y - 0.5
 
     def step(self, keys: Input) -> None:
-        sides = [b for b in (LEFT, RIGHT) if b in keys.held or b in keys.pressed]
-        if len(sides) == 1:
-            move = -1 if sides[0] == LEFT else 1
-            self.paddle = min(SIZE - PADDLE_W, max(0, self.paddle + move))
+        move = self.sideways.step(keys)
+        self.paddle = min(SIZE - PADDLE_W, max(0, self.paddle + move))
         if self.waiting:
             self._ride()
             if any(b in (A, UP) for b in keys.pressed):

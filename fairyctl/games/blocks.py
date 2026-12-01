@@ -10,13 +10,13 @@ from __future__ import annotations
 import random
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.games.engine import DOWN, LEFT, RIGHT, SIZE, UP, A, B, Input
+from fairyctl.games.engine import DOWN, LEFT, RIGHT, SIZE, UP, A, B, Input, Repeat
 from fairyctl.render import OFF, RGB, SMALL, WHITE, Canvas, hue
 
 FPS = 15
 WIDTH, HEIGHT = 10, SIZE
 ROWS_PER_LEVEL = 10
-REPEAT_AFTER = 4  # ticks a side button is held before the shape keeps sliding
+SLIDE_DELAY, SLIDE_EVERY = 6, 3  # held sideways: slides after 0.4 s, 5 columns a second
 FLASH_TICKS = 4  # full rows flash this long before they go
 KICKS = (0, -1, 1, -2, 2)  # sideways nudges tried when a turn doesn't fit
 WALL = hue(230)
@@ -53,7 +53,7 @@ class Blocks:
         self.score = 0  # rows cleared
         self.over = False
         self.clock = 0
-        self.held_for = 0
+        self.sideways = Repeat(LEFT, RIGHT, SLIDE_DELAY, SLIDE_EVERY)
         self.flashing: list[int] = []  # full rows, about to go
         self.flash = 0
         self._spawn()
@@ -92,14 +92,12 @@ class Blocks:
         for button in keys.pressed:
             if button in (UP, A):
                 self._turn()
-            elif button in (LEFT, RIGHT):
-                self._slide(-1 if button == LEFT else 1)
             elif button == B:
                 while self._fits(self.rows, self.x, self.y + 1):
                     self.y += 1
                 self._lock()
                 return
-        self._repeat_slide(keys)
+        self._slide(self.sideways.step(keys))
         self.clock += 1
         fall_every = 1 if DOWN in keys.held else max(1, 12 - self.level)
         if self.clock >= fall_every:
@@ -118,17 +116,8 @@ class Blocks:
                 return
 
     def _slide(self, dx: int) -> None:
-        if self._fits(self.rows, self.x + dx, self.y):
+        if dx and self._fits(self.rows, self.x + dx, self.y):
             self.x += dx
-
-    def _repeat_slide(self, keys: Input) -> None:
-        sides = [b for b in (LEFT, RIGHT) if b in keys.held]
-        if len(sides) != 1:
-            self.held_for = 0
-            return
-        self.held_for += 1
-        if self.held_for > REPEAT_AFTER and self.held_for % 2 == 0:
-            self._slide(-1 if sides[0] == LEFT else 1)
 
     def _lock(self) -> None:
         for dx, dy in cells(self.rows):

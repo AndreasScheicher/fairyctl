@@ -33,8 +33,8 @@ The light can show two kinds of things, and fairyctl does both:
   it is day and night right now, chaotic double pendulums, a magnet's phase
   transition, Turing patterns, Brownian motion, raindrops on a pond, and the
   Schrödinger equation in a random landscape and tunnelling through barriers.
-- **5 games**, played live on the curtain: snake, falling blocks, a platformer
-  through an endless generated land, bricks and pong. Arrow keys on a laptop, a touch
+- **6 games**, played live on the curtain: snake, falling blocks, a platformer
+  through an endless generated land, invaders, bricks and pong. Arrow keys on a laptop, a touch
   pad on a phone, or a gamepad ([below](#games)).
 - **A web app** for phone and laptop, with no install and no server: previews of
   everything, a pixel editor for your own drawings (kept in your browser), colours
@@ -196,7 +196,8 @@ the pixels that change go to the light, mostly one small packet a tick.
 |----------|----------------------------------------------------------------------------|
 | `snake`  | Eat the apples and grow; don't bite yourself. The edges wrap round.        |
 | `blocks` | Falling shapes: fill a row to clear it. Up or A turns, B drops.            |
-| `leap`   | Run and jump through an endless land made up as you go; land on crawlers.  |
+| `leap`   | Run and jump in daylight through an endless land; land on the crawlers.    |
+| `invaders` | Shoot the marching aliens before they land; hide behind the shields.     |
 | `bricks` | Bounce the ball off the paddle to break the wall.                          |
 | `pong`   | Against the computer, first to 7.                                          |
 
@@ -206,8 +207,9 @@ the pixels that change go to the light, mostly one small packet a tick.
   slide your thumb around, and A and B. Turn the phone sideways for the pad on both
   sides. The screen stays on while you play.
 - **Command line:** `fairyctl play leap` streams to the light; `--preview` plays in the
-  terminal. A terminal reports key repeats but never a key being let go, so a key
-  counts as held until its repeats stop; running in `leap` stops a moment late.
+  terminal. A terminal reports key repeats but never a key being let go, so a tap
+  is one step and a key only counts as held once its repeats start, about half a
+  second in (running in `leap` pauses that long).
 
 A game is a class with `step(keys)` and `draw()` (see `fairyctl/games/engine.py`), so a
 new one is a file in `fairyctl/games/` and a line in its `GAMES`.

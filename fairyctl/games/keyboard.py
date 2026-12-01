@@ -1,10 +1,10 @@
 """Keys from a terminal, to play games from the command line.
 
 A terminal reports key presses and their auto-repeats, but never a key being let
-go. So HeldKeys counts a key as held until no repeat has come for HOLD seconds,
-which is longer than the usual delay before repeats start. Games that need a key
-held (running in Leap) are a little sluggish to stop; the web app gets real key
-releases from the browser.
+go. So HeldKeys counts a tap as a press only, and a key as held only while its
+steady repeats keep coming: held down, a key presses once, again when the repeats
+start (about half a second later), and is then held until they stop. Running in
+Leap pauses that half second; the web app gets real key releases from the browser.
 """
 
 from __future__ import annotations
@@ -14,10 +14,10 @@ import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
-from fairyctl.games.engine import DOWN, LEFT, RIGHT, UP, A, B, Controller, Input
+from fairyctl.games.engine import DOWN, LEFT, RIGHT, UP, A, B, Input
 
-HOLD = 0.55  # seconds
 REPEAT_GAP = 0.1  # seconds: steady auto-repeats come faster than this, taps slower
+HOLD = 0.15  # seconds without a repeat before a held key counts as let go
 
 # Letters and the like, for both kinds of terminal.
 LETTERS = {
@@ -56,23 +56,23 @@ def buttons(text: str, windows: bool = False) -> list[str]:
 
 
 class HeldKeys:
-    """Turns a terminal's presses and repeats into each tick's Input. A key that
-    comes again quickly is a repeat (still held); after a pause, a new press."""
+    """Turns a terminal's presses and repeats into each tick's Input."""
 
     def __init__(self) -> None:
-        self.controller = Controller()
         self.last_seen: dict[str, float] = {}
+        self.held: set[str] = set()
 
-    def read(self, pressed: list[str], now: float) -> Input:
-        for button in pressed:
-            if now - self.last_seen.get(button, -HOLD) > REPEAT_GAP:
-                self.controller.press(button)
+    def read(self, typed: list[str], now: float) -> Input:
+        pressed = []
+        for button in typed:
+            last = self.last_seen.get(button)
+            if last is not None and now - last <= REPEAT_GAP:
+                self.held.add(button)  # steady repeats: it's being held
+            elif button not in self.held and button not in pressed:
+                pressed.append(button)
             self.last_seen[button] = now
-        for button, seen in list(self.last_seen.items()):
-            if now - seen > HOLD:
-                self.controller.release(button)
-                del self.last_seen[button]
-        return self.controller.read()
+        self.held = {b for b in self.held if now - self.last_seen[b] <= HOLD}
+        return Input(tuple(pressed), frozenset(self.held))
 
 
 @contextmanager

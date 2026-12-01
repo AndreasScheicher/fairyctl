@@ -14,7 +14,7 @@ from fairyctl.render import GREEN, RED, WHITE, Canvas, hue
 FPS = 20
 TOP = 1  # row 0 holds the score dots
 PADDLE_H = 4
-PLAYER_SPEED = 0.6  # pixels a tick
+PLAYER_SPEED = 0.4  # pixels a tick
 COMPUTER_SPEED = 0.3
 SPEED = 0.4
 FASTER = 1.05  # per hit

@@ -82,10 +82,13 @@ good docs, and avoid over-engineering.
   `Controller`, and `Play`, which runs rounds with a score card between them. Each
   game is a class with `score`, `over`, `step(keys)` and `draw()` at a fixed tick
   rate, registered in `GAMES`: snake, blocks, leap (a platformer through generated
-  land), bricks, pong. `keyboard.py` reads a terminal, which never reports a key let
-  go, so a key counts as held until its repeats stop. Games must stay original: no
-  names, characters, art or levels from existing games. Keep backgrounds black and
-  colours solid so few pixels change per tick.
+  land), invaders, bricks, pong. `Repeat` gives side buttons one step a press and a
+  slow repeat while held (a tap spanning a few ticks must not move several steps).
+  `keyboard.py` reads a terminal, which never reports a key let go: a tap is a press,
+  and a key counts as held only while its steady repeats come. Leap collides in the
+  two columns the hero is drawn in. The owner is fine with familiar colours and genre
+  names (leap is coloured like a well-known platformer), but sprites and levels are
+  our own. Keep colours solid (a black or one-colour sky) so few pixels change per tick.
 - `fairyctl/web.py`: `fetch_json` on urllib, raising `FetchError`.
 - `fairyctl/catalog.py`: every pattern, scene and library drawing as an `Item` by id,
   plus `upload`.

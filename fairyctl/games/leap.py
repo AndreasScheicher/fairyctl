@@ -3,8 +3,13 @@ climb the steps, catch the coins, and land on the crawlers to squash them; walk
 into one or fall down a gap and the run is over. Gaps grow wider and crawlers
 more common the further you get.
 
-Units are pixels (tiles), positions are floats, and y grows downwards. The land
-is solid colours on black, so scrolling only changes the pixels at its edges.
+Daylight, in colours a platform fan will know: blue sky, white clouds, brick
+ground, green pipes, gold coins, a hero in a red cap and blue overalls.
+
+Units are pixels (tiles) and y grows downwards. Positions are floats, but the hero
+collides in the two columns he is drawn in, so he stands exactly while a leg you
+can see is on the ground. The sky is one solid colour, so scrolling only changes
+the pixels at the edges of things.
 """
 
 from __future__ import annotations
@@ -15,7 +20,7 @@ from dataclasses import dataclass
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games.engine import LEFT, RIGHT, SIZE, UP, A, Input
-from fairyctl.render import RGB, WHITE, YELLOW, Canvas, hue
+from fairyctl.render import RGB, WHITE, Canvas, hue
 
 FPS = 15
 WALK = 0.34  # tiles a tick
@@ -30,13 +35,16 @@ CAMERA_LEAD = 8  # the hero's column on screen once the land scrolls
 COIN_POINTS = 10
 STOMP_POINTS = 20
 FAR = 600  # columns until the land is at its hardest
-GROUND_TOP = (12, 17)  # highest and lowest row of the grass
+GROUND_TOP = (12, 17)  # highest and lowest row of the ground's top
 START = 3  # the hero's first column
 
-EMPTY, GRASS, DIRT, STONE = " ", "g", "d", "s"
-COLOURS: dict[str, RGB] = {GRASS: hue(120), DIRT: hue(24), STONE: hue(185)}
-HERO = hue(300)
-CRAWLER = hue(0)
+EMPTY, GROUND, BRICK, PIPE = " ", "g", "b", "p"
+COLOURS: dict[str, RGB] = {GROUND: hue(14), BRICK: hue(14), PIPE: hue(120)}
+SKY = hue(200)
+CLOUD = [".##.", "####"]
+CAP, FACE, OVERALLS = hue(0), hue(30), hue(240)
+CRAWLER = hue(36)
+COIN = hue(54)
 
 
 @dataclass
@@ -52,6 +60,7 @@ class Leap:
         self.rng = rng
         self.columns: list[str] = []
         self.coins: set[tuple[int, int]] = set()
+        self.clouds: list[tuple[int, int]] = [(12, 3)]
         self.crawlers: list[Crawler] = []
         self.ground = 16
         self._flat(24)
@@ -68,12 +77,12 @@ class Leap:
 
     # The land -------------------------------------------------------------------
 
-    def _column(self, top: int, stone: tuple[int, ...] = ()) -> None:
+    def _column(self, top: int, blocks: tuple[int, ...] = (), kind: str = BRICK) -> None:
         cells = [EMPTY] * SIZE
         for y in range(top, SIZE):
-            cells[y] = GRASS if y == top else DIRT
-        for y in stone:
-            cells[y] = STONE
+            cells[y] = GROUND
+        for y in blocks:
+            cells[y] = kind
         self.columns.append("".join(cells))
 
     def _flat(self, width: int) -> None:
@@ -91,6 +100,8 @@ class Leap:
         start = len(self.columns)
         run = rng.randint(4, 8)
         self._flat(run)
+        if rng.random() < 0.6:
+            self.clouds.append((start + rng.randrange(run), rng.randint(1, 5)))
         if rng.random() < 0.35:  # a row of coins to jump for
             self.coins |= {(start + i, self.ground - 4) for i in range(1, run - 1)}
         if run >= 6 and rng.random() < 0.15 + 0.45 * hard:
@@ -101,7 +112,7 @@ class Leap:
         elif kind < 0.65:
             top, bottom = GROUND_TOP
             self.ground = min(bottom, max(top, self.ground + rng.choice((-2, -1, 1, 2))))
-        elif kind < 0.85:  # a wide gap with a stone ledge to cross it on
+        elif kind < 0.85:  # a wide gap with a ledge of bricks to cross it on
             ledge = self.ground - 3
             self._gap(2)
             x = len(self.columns)
@@ -109,24 +120,25 @@ class Leap:
                 self._column(SIZE, (ledge,))
             self.coins |= {(x + i, ledge - 1) for i in range(3)}
             self._gap(2)
-        else:  # a stone pillar
-            height = rng.randint(1, 3)
+        else:  # a pipe
+            height = rng.randint(2, 3)
+            pipe = tuple(range(self.ground - height, self.ground))
             for _ in range(2):
-                self._column(self.ground, tuple(range(self.ground - height, self.ground)))
+                self._column(self.ground, pipe, PIPE)
 
     def tile(self, x: int, y: int) -> str:
         if x < 0:
-            return STONE  # no going back past the start
+            return GROUND  # no going back past the start
         if not 0 <= y < SIZE:
             return EMPTY
         while x >= len(self.columns):
             self._extend()
         return self.columns[x][y]
 
-    def _solid_box(self, x: float, y: float, width: int, height: int) -> bool:
+    def _solid_box(self, left: int, y: float, width: int, height: int) -> bool:
         return any(
             self.tile(tx, ty) != EMPTY
-            for tx in range(math.floor(x), math.ceil(x + width))
+            for tx in range(left, left + width)
             for ty in range(math.floor(y), math.ceil(y + height))
         )
 
@@ -145,7 +157,7 @@ class Leap:
         self.score = self.furthest - START + self.bonus
 
     def _run(self, keys: Input) -> None:
-        sides = [b for b in (LEFT, RIGHT) if b in keys.held]
+        sides = [b for b in (LEFT, RIGHT) if b in keys.held or b in keys.pressed]
         self.vx = WALK * (1 if sides == [RIGHT] else -1 if sides == [LEFT] else 0)
         if self.vx:
             self.facing = 1 if self.vx > 0 else -1
@@ -157,12 +169,12 @@ class Leap:
         self.vy = min(self.vy + GRAVITY, MAX_FALL)
 
         x = max(float(self.camera), self.x + self.vx)
-        if self._solid_box(x, self.y, HERO_W, HERO_H):
-            x = math.floor(x + HERO_W) - HERO_W if self.vx > 0 else math.floor(x) + 1.0
+        if self._solid_box(column(x), self.y, HERO_W, HERO_H):
+            x = float(column(self.x))  # against the wall
         self.x = x
         y = self.y + self.vy
         self.on_ground = False
-        if self._solid_box(self.x, y, HERO_W, HERO_H):
+        if self._solid_box(column(self.x), y, HERO_W, HERO_H):
             if self.vy > 0:
                 y = math.floor(y + HERO_H) - HERO_H
                 self.on_ground = True
@@ -185,7 +197,8 @@ class Leap:
 
     def _meet_crawlers(self) -> None:
         for c in self.crawlers:
-            touching = abs(c.x - self.x) < HERO_W and c.y - HERO_H < self.y < c.y + 2
+            beside = abs(column(c.x) - column(self.x)) < HERO_W
+            touching = beside and c.y - HERO_H < self.y < c.y + 2
             if not (c.alive and touching):
                 continue
             if self.vy > 0 and self.y + HERO_H <= c.y + 1:  # landed on top
@@ -196,10 +209,10 @@ class Leap:
                 self.over = True
 
     def _catch_coins(self) -> None:
-        left, top = math.floor(self.x), math.floor(self.y)
+        left, top = column(self.x), math.floor(self.y)
         caught = {
             (x, y)
-            for x in range(left, math.ceil(self.x + HERO_W))
+            for x in range(left, left + HERO_W)
             for y in range(top, math.ceil(self.y + HERO_H))
         } & self.coins
         self.coins -= caught
@@ -209,25 +222,35 @@ class Leap:
 
     def draw(self) -> curtain.Grid:
         canvas = Canvas()
+        canvas.fill(0, 0, SIZE, SIZE, SKY)
+        for x, y in self.clouds:
+            canvas.bitmap(x - self.camera, y, CLOUD, {"#": WHITE})
         for sx in range(SIZE):
             for y in range(SIZE):
                 kind = self.tile(self.camera + sx, y)
                 if kind != EMPTY:
                     canvas.set(sx, y, COLOURS[kind])
         for x, y in self.coins:
-            canvas.set(x - self.camera, y, YELLOW)
+            canvas.set(x - self.camera, y, COIN)
         for c in self.crawlers:
             if c.alive:
-                left = round(c.x) - self.camera
+                left = column(c.x) - self.camera
                 canvas.fill(left, c.y, 2, 2, CRAWLER)
                 canvas.set(left if c.heading < 0 else left + 1, c.y, WHITE)
         self._draw_hero(canvas)
         return canvas.grid()
 
     def _draw_hero(self, canvas: Canvas) -> None:
-        left, top = round(self.x) - self.camera, round(self.y)
-        colour = hue(0) if self.over else HERO
-        eye = ["#o", "##"] if self.facing > 0 else ["o#", "##"]
+        left, top = column(self.x) - self.camera, round(self.y)
+        face = "fo" if self.facing > 0 else "of"
         walking = self.on_ground and self.vx
-        legs = ["#.", ".#"][self.ticks // 3 % 2] if walking else "##"
-        canvas.bitmap(left, top, [*eye, legs], {"#": colour, "o": WHITE})
+        legs = ["l.", ".l"][self.ticks // 3 % 2] if walking else "ll"
+        palette = {"c": CAP, "f": FACE, "o": WHITE, "l": OVERALLS}
+        if self.over:
+            palette = dict.fromkeys(palette, WHITE)
+        canvas.bitmap(left, top, ["cc", face, legs], palette)
+
+
+def column(x: float) -> int:
+    """The column a position is drawn in (rounding halves up)."""
+    return math.floor(x + 0.5)

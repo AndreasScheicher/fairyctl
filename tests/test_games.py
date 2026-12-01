@@ -5,7 +5,7 @@ import random
 import pytest
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.games import GAMES, blocks, bricks, keyboard, leap, pong, snake
+from fairyctl.games import GAMES, blocks, bricks, invaders, keyboard, leap, pong, snake
 from fairyctl.games.engine import (
     BUTTONS,
     DOWN,
@@ -19,6 +19,7 @@ from fairyctl.games.engine import (
     GameInfo,
     Input,
     Play,
+    Repeat,
     score_card,
 )
 from fairyctl.render import OFF, WHITE
@@ -281,7 +282,7 @@ def test_coins_score():
 
 def test_the_land_goes_on_and_the_camera_follows():
     game = leap.Leap(random.Random(2))
-    assert game.tile(500, leap.SIZE - 1) in (leap.EMPTY, leap.DIRT, leap.STONE)
+    assert game.tile(500, leap.SIZE - 1) in (leap.EMPTY, leap.GROUND)
     assert len(game.columns) > 500
     game.x = 100.0
     game.step(NOTHING)
@@ -391,15 +392,26 @@ def test_q_quits():
         keyboard.buttons("dq")
 
 
-def test_repeats_count_as_held_until_they_stop():
+def test_a_tap_is_a_press_and_never_held():
     keys = keyboard.HeldKeys()
-    assert keys.read([RIGHT], now=0.0) == Input((RIGHT,), frozenset({RIGHT}))
-    assert keys.read([], now=0.3) == hold(RIGHT)  # before repeats start
-    assert keys.read([RIGHT, RIGHT], now=0.5).pressed == (RIGHT,)  # repeats begin, once
-    assert keys.read([RIGHT], now=0.53) == hold(RIGHT)  # then steady repeats aren't presses
-    assert keys.read([], now=1.2) == NOTHING  # let go
-    assert keys.read([A], now=1.3).pressed == (A,)
-    assert keys.read([A], now=1.6).pressed == (A,)  # tapped again
+    assert keys.read([RIGHT], now=0.0) == press_only(RIGHT)
+    assert keys.read([], now=0.05) == NOTHING
+    assert keys.read([RIGHT], now=0.3) == press_only(RIGHT)  # tapped again
+
+
+def test_steady_repeats_count_as_held_until_they_stop():
+    keys = keyboard.HeldKeys()
+    assert keys.read([RIGHT], now=0.0) == press_only(RIGHT)
+    assert keys.read([], now=0.3) == NOTHING  # before repeats start
+    assert keys.read([RIGHT], now=0.5) == press_only(RIGHT)  # the first repeat
+    assert keys.read([RIGHT, RIGHT], now=0.55) == hold(RIGHT)  # then steady ones
+    assert keys.read([RIGHT], now=0.6) == hold(RIGHT)
+    assert keys.read([], now=0.7) == hold(RIGHT)
+    assert keys.read([], now=0.8) == NOTHING  # let go
+
+
+def press_only(*buttons: str) -> Input:
+    return Input(buttons)
 
 
 def test_pictures_are_full_curtain_grids():
@@ -407,3 +419,133 @@ def test_pictures_are_full_curtain_grids():
         grid = info.make(random.Random(1)).draw()
         assert len(grid) == 20 and all(len(row) == 20 for row in grid), name
         assert any(rgb != OFF for row in grid for rgb in row), name
+
+
+@pytest.mark.parametrize(("x", "falls"), [(6.0, False), (6.4, False), (6.5, True), (7.0, True)])
+def test_the_hero_stands_while_a_leg_he_is_drawn_with_is_on_the_ground(x, falls):
+    game = leap.Leap(random.Random(1))
+    game.columns[7:12] = [" " * leap.SIZE] * 5  # the ground ends after column 6
+    game.x = x
+    y = game.y
+    game.step(NOTHING)
+    assert (game.y > y) == falls
+
+
+# Invaders ------------------------------------------------------------------------------------
+
+
+def test_the_aliens_march_and_step_down_at_the_edge():
+    game = invaders.Invaders(random.Random(1))
+    game.bombs, game.march_clock = [], 100  # march on the next tick
+    x = game.aliens[0].x
+    game._march()
+    assert game.aliens[0].x == x + 1
+    for alien in game.aliens:
+        alien.x += invaders.SIZE - 1 - max(a.x + invaders.ALIEN_W - 1 for a in game.aliens)
+    y = game.aliens[0].y
+    game.march_clock = 100
+    game._march()
+    assert game.aliens[0].y == y + 1 and game.heading == -1
+
+
+def ticks_per_step(game: invaders.Invaders) -> int:
+    game.march_clock = 0
+    frame, ticks = game.frame, 0
+    while game.frame == frame:
+        game._march()
+        ticks += 1
+    return ticks
+
+
+def test_fewer_aliens_march_faster():
+    game = invaders.Invaders(random.Random(1))
+    full = ticks_per_step(game)
+    for alien in game.aliens[1:]:
+        alien.alive = False
+    assert ticks_per_step(game) == 1 < full
+
+
+def test_a_shot_kills_an_alien_and_scores_by_row():
+    game = invaders.Invaders(random.Random(1))
+    target = game.aliens[-1]  # bottom row
+    game.shot = (target.x + 1, target.y + invaders.ALIEN_H)
+    game._move_shot()
+    assert not target.alive and game.shot is None
+    assert game.score == invaders.ALIEN_POINTS[-1]
+
+
+def test_one_shot_at_a_time():
+    game = invaders.Invaders(random.Random(1))
+    game.player = 5  # clear of the shields
+    game.step(press(A))
+    shot = game.shot
+    game.step(press(A))
+    assert game.shot is not None and game.shot[1] == shot[1] - 1
+
+
+def test_shots_and_bombs_wear_the_shields_away():
+    game = invaders.Invaders(random.Random(1))
+    spot = (invaders.SHIELD_LEFTS[0], invaders.SHIELD_TOP + 1)
+    game.shot = (spot[0], spot[1] + 1)
+    game._move_shot()
+    assert spot not in game.shields and game.shot is None
+    spot = (invaders.SHIELD_LEFTS[0] + 1, invaders.SHIELD_TOP)
+    game.bombs = [[spot[0], spot[1] - 1, 1]]
+    game._drop_bombs()
+    assert spot not in game.shields
+
+
+def test_a_bomb_costs_a_life_and_the_last_ends_the_game():
+    game = invaders.Invaders(random.Random(1))
+    for lives in range(invaders.LIVES - 1, -1, -1):
+        game.pause = 0
+        game.bombs = [[game.player + 1, invaders.PLAYER_TOP - 1, 1]]
+        game._drop_bombs()
+        assert game.lives == lives and not game.bombs
+    assert game.over
+
+
+def test_a_cleared_wave_comes_back_lower():
+    game = invaders.Invaders(random.Random(1))
+    for alien in game.aliens:
+        alien.alive = False
+    game.step(NOTHING)
+    assert game.wave == 1 and all(a.alive for a in game.aliens)
+    assert min(a.y for a in game.aliens) == invaders.TOP + 1
+
+
+def test_the_aliens_landing_ends_the_game():
+    game = invaders.Invaders(random.Random(1))
+    for alien in game.aliens:
+        alien.y += 9
+    game.march_clock = 100
+    game._march()
+    assert game.over
+
+
+def test_the_saucer_is_worth_a_bonus():
+    game = invaders.Invaders(random.Random(1))
+    game.saucer = [5, 1]
+    game.shot = (6, invaders.SAUCER_ROW + 1)
+    game._move_shot()
+    assert game.score == invaders.SAUCER_POINTS and game.saucer is None
+
+
+# Moving sideways ------------------------------------------------------------------------------
+
+
+def test_repeat_steps_once_a_press_then_slowly_while_held():
+    sideways = Repeat(LEFT, RIGHT, delay=3, every=2)
+    steps = [sideways.step(press(RIGHT))] + [sideways.step(hold(RIGHT)) for _ in range(7)]
+    assert steps == [1, 0, 0, 1, 0, 1, 0, 1]
+    assert sideways.step(hold(LEFT, RIGHT)) == 0
+    assert sideways.step(press(LEFT)) == -1
+
+
+def test_a_short_tap_moves_the_paddle_one_pixel():
+    game = bricks.Bricks(random.Random(1))
+    paddle = game.paddle
+    game.step(press(RIGHT))
+    game.step(hold(RIGHT))  # still down on the next tick
+    game.step(NOTHING)
+    assert game.paddle == paddle + 1
