@@ -20,7 +20,7 @@ from functools import cache
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
-from fairyctl.scenes import ambient, daynight, earth_map, physics
+from fairyctl.scenes import ambient, daynight, earth_map, physics, wavefunction
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -257,14 +257,15 @@ def _pond_colour(height: float) -> RGB:
 
 # Earth -----------------------------------------------------------------------------
 
-EARTH_TILT = 23.44  # degrees: seen from the Sun at the June solstice, the pole leans this far
+EARTH_TILT = 0.0  # degrees the north pole leans towards us: 0 is the Sun's view at an equinox
 EARTH_TURN = 0.75  # degrees of longitude per frame: a day in 30 s at 16 fps
 EARTH_SAMPLES = 4  # per side of a pixel, so coastlines move smoothly
 EARTH_RADIUS = SIZE / 2 - 1  # pixels: a margin all round for the atmosphere
 ARCTIC_ICE = 78  # degrees north: the Arctic Ocean's sea ice, even in late summer
 EARTH_COLOURS = {".": hue(225), "#": hue(110), "d": hue(40), "i": WHITE}
 ATMOSPHERE = hue(195)  # a pixel only partly on the globe
-STARS = 6
+STAR_CHANCE = 0.3  # per frame, that a star flashes up somewhere
+STAR_FRAMES = (2, 5)  # how long one shines: 0.1 to 0.3 s at 16 fps
 
 
 @cache
@@ -301,20 +302,22 @@ def _surface(lat: float, lon: float) -> str:
 
 
 def earth(rng: random.Random) -> Frames:
-    """The Earth turning, as seen from the Sun: oceans, green land, deserts and ice
-    from a real map (Natural Earth), turning eastwards with its axis tilted towards
-    us, the Arctic's sea ice, a thin rim of atmosphere and a few twinkling stars."""
+    """The Earth turning, as seen from the Sun at an equinox: the axis upright and the
+    equator across the middle. Oceans, green land, deserts and ice from a real map
+    (Natural Earth), the Arctic's sea ice, a thin rim of atmosphere, and stars that
+    flash up for a moment here and there in the dark."""
     full = EARTH_SAMPLES * EARTH_SAMPLES
     samples = _earth_samples()
     space = [i for i, s in enumerate(samples) if not s]
-    stars = rng.sample(space, STARS)
+    stars: dict[int, int] = {}  # pixel: frames left to shine
     centre = rng.uniform(-180, 180)  # the longitude facing us
     while True:
+        if rng.random() < STAR_CHANCE:
+            stars[rng.choice(space)] = rng.randint(*STAR_FRAMES)
         frame = []
         for i, points in enumerate(samples):
             if len(points) * 2 < full:  # mostly space
-                twinkle = rng.random() < 0.97
-                frame.append(ATMOSPHERE if points else WHITE if i in stars and twinkle else OFF)
+                frame.append(ATMOSPHERE if points else WHITE if i in stars else OFF)
                 continue
             counts: dict[str, int] = {}
             for lat, lon in points:
@@ -322,6 +325,7 @@ def earth(rng: random.Random) -> Frames:
                 counts[kind] = counts.get(kind, 0) + 1
             frame.append(EARTH_COLOURS[max(counts, key=lambda k: (counts[k], k != "."))])
         yield [frame[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
+        stars = {i: left - 1 for i, left in stars.items() if left > 1}
         centre -= EARTH_TURN  # the ground turns east, so the Sun's longitude falls
 
 
@@ -504,6 +508,7 @@ SCENES: dict[str, LiveScene] = {
     "earth": LiveScene(earth, 16),
     "aurora": LiveScene(aurora, 10),
     "aquarium": LiveScene(aquarium, 10),
+    "schrodinger": LiveScene(wavefunction.frames, 10),
     "daynight": LiveScene(_daynight, 1, clock=True),
     "daylapse": LiveScene(_daylapse, 10, clock=True),
 }

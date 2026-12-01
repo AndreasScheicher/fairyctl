@@ -149,3 +149,29 @@ def test_aquarium_fish_stay_in_view():
         live._swim(fish, rng)
         assert -1 <= fish.x <= live.SIZE - len(rows[0]) + 1
         assert 0 <= fish.y <= live.SIZE - 4
+
+
+def test_earth_equator_runs_across_the_middle():
+    samples = live._earth_samples()
+    above, below = samples[9 * live.SIZE + 10], samples[10 * live.SIZE + 10]
+    assert all(lat > -1 for lat, _ in above) and all(lat < 1 for lat, _ in below)
+
+
+def test_earth_stars_flash_briefly_in_different_places():
+    frames = take("earth", 300)
+    spots = [
+        [
+            (x, y)
+            for y, row in enumerate(g)
+            for x, p in enumerate(row)
+            if p == WHITE and (x in (0, 19) or y in (0, 19) or x + y < 4)
+        ]
+        for g in frames
+    ]
+    places = {spot for frame in spots for spot in frame}
+    assert len(places) > 10
+    # No star stays lit for long.
+    for spot in places:
+        lit = [spot in frame for frame in spots]
+        longest = max(len(list(run)) for on, run in itertools.groupby(lit) if on)
+        assert longest <= live.STAR_FRAMES[1]
