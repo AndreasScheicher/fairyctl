@@ -515,6 +515,67 @@ def aurora(rng: random.Random) -> Frames:
         yield canvas.grid()
 
 
+# Star trails -----------------------------------------------------------------------
+#
+# A long exposure of the northern sky: as the Earth turns, every star circles the
+# celestial pole, anticlockwise seen facing north, and draws an arc. Polaris sits
+# almost on the pole, so it barely moves. Star colours follow their temperatures.
+
+POLE = (10.0, 3.0)  # where Polaris is, near the top of the picture
+STAR_COLOURS = (WHITE, WHITE, hue(205), hue(215), hue(48), hue(30))  # hot blue to cool orange
+TRAIL_STARS = 15
+TRAIL_TURN = 0.35  # degrees per frame: a turn of the sky in 100 s at 10 fps
+TRAIL_LENGTH = 35  # degrees of arc behind each star
+HILL = (3, 4, 5, 5, 4, 4, 3, 3, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 2)  # rows, column by column
+PINE = ("..g..", ".ggg.", "..g..", ".ggg.", "ggggg")  # standing on the hill at column 2
+CABIN = (".r.", "rrr", "rYr")  # its window glowing, at column 15
+HILL_COLOUR = hue(140)
+HILL_PALETTE = {"g": HILL_COLOUR, "r": hue(15), "Y": render.YELLOW}
+METEOR_CHANCE = 0.0015  # per frame: one every minute or so
+
+
+def startrails(rng: random.Random) -> Frames:
+    """Star trails over a hill: the sky wheeling slowly round Polaris, each star
+    trailing an arc in its own colour, a cabin's window glowing below, and now and
+    then a meteor."""
+    stars = []
+    for _ in range(TRAIL_STARS):
+        radius = rng.uniform(2.5, 17)
+        stars.append((radius, rng.uniform(0, 360), rng.choice(STAR_COLOURS)))
+    turn = 0.0
+    meteor: list[float] | None = None
+    top = SIZE - max(HILL)
+    while True:
+        canvas = render.Canvas()
+        canvas.set(round(POLE[0]), round(POLE[1]), WHITE)
+        for radius, start, colour in stars:
+            step = 2 / radius  # radians per pixel along the arc, about half a pixel
+            arc = math.radians(TRAIL_LENGTH)
+            angle = math.radians(start + turn)
+            k = 0.0
+            while k <= arc:
+                x = POLE[0] + radius * math.cos(angle - k)
+                y = POLE[1] - radius * math.sin(angle - k)
+                canvas.set(round(x), round(y), colour)
+                k += step * 0.5
+        if meteor is None and rng.random() < METEOR_CHANCE:
+            meteor = [rng.uniform(4, 16), rng.uniform(1, 6), rng.choice((-1, 1))]
+        if meteor is not None:
+            x, y, side = meteor
+            for back in range(3):
+                canvas.set(round(x - side * back * 0.8), round(y - back * 0.5), WHITE)
+            meteor = [x + side * 0.8, y + 0.5, side]
+            if y > top:
+                meteor = None
+        for x, rows in enumerate(HILL):  # the hill hides the sky behind it
+            canvas.fill(x, SIZE - rows, 1, rows, OFF)
+            canvas.set(x, SIZE - rows, HILL_COLOUR)
+        canvas.bitmap(0, SIZE - HILL[2] - len(PINE), PINE, HILL_PALETTE)
+        canvas.bitmap(15, SIZE - HILL[16] - len(CABIN), CABIN, HILL_PALETTE)
+        yield canvas.grid()
+        turn += TRAIL_TURN
+
+
 # Aquarium --------------------------------------------------------------------------
 
 WATER = hue(230)
@@ -766,6 +827,9 @@ SCENES: dict[str, LiveScene] = {
     ),
     "life": LiveScene(life, 6, "Ambient", "The Game of Life on a wrapping board"),
     "aurora": LiveScene(aurora, 10, "Ambient", "Northern lights with substorms over a hill"),
+    "startrails": LiveScene(
+        startrails, 10, "Ambient", "The night sky wheeling round Polaris in star trails"
+    ),
     "aquarium": LiveScene(aquarium, 10, "Ambient", "Fish wandering through blue water"),
     "matrix": LiveScene(matrix, 10, "Ambient", "Digital rain that never repeats"),
     "spiral": LiveScene(

@@ -30,7 +30,7 @@ The light can show two kinds of things, and fairyctl does both:
   and snowman, an Advent wreath and calendar that follow the date (the calendar's
   door opens live with space), and drawings.
   Plus tram departures from live data.
-- **38 live scenes**, each a real simulation or real data: the Earth turning, its
+- **39 live scenes**, each a real simulation or real data: the Earth turning, its
   night side with city lights right now, the live weather, the Moon tonight, the
   space station overhead, the planets today,
   chaotic double pendulums, a magnet's phase transition, Turing patterns, the

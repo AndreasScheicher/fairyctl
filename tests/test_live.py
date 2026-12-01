@@ -238,3 +238,12 @@ def test_weather_scene_waits_for_the_weather_then_draws_it():
     assert take("weather", 1) == [live.weather_live.waiting(1)]
     frames = take("weather", 60, weather=lambda: SCENARIOS["downpour"])
     assert len({str(g) for g in frames}) > 20
+
+
+def test_star_trails_wheel_round_a_still_pole_star():
+    frames = take("startrails", 200)
+    x, y = map(round, live.POLE)
+    assert all(g[y][x] == WHITE for g in frames)
+    assert frames[0] != frames[100]
+    edge = live.SIZE - live.HILL[0]
+    assert all(g[edge][0] == live.HILL_COLOUR and g[-1][0] == OFF for g in frames)  # in front

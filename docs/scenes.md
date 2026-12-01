@@ -29,6 +29,7 @@ all moving, and `--preview` draws any of them in the terminal.
 | `tunnel`   | Rings of colour flowing out of the centre |
 | `spiral`   | A three-armed rainbow spiral turning |
 | `aurora`   | Northern lights rippling over a snowy hill |
+| `startrails` | A long exposure of the northern sky, live: stars of every temperature (blue-white to orange) wheel slowly round Polaris, each drawing an arc, over a dark hill with a pine and a cabin whose window glows. Now and then a meteor |
 | `aquarium` | Two schools of fish swimming past each other over swaying weed, with bubbles rising |
 | `life`     | Conway's Game of Life, seeded with oscillators that repeat every 8 generations |
 
