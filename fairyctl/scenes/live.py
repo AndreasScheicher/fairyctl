@@ -509,6 +509,7 @@ SCENES: dict[str, LiveScene] = {
     "aurora": LiveScene(aurora, 10),
     "aquarium": LiveScene(aquarium, 10),
     "schrodinger": LiveScene(wavefunction.frames, 10),
+    "tunnelling": LiveScene(wavefunction.tunnelling, 10),
     "daynight": LiveScene(_daynight, 1, clock=True),
     "daylapse": LiveScene(_daylapse, 10, clock=True),
 }

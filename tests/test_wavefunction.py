@@ -75,3 +75,60 @@ def test_frames_run_on_with_measurements(monkeypatch):
     flashes = [sum(p != OFF for row in g for p in row) == 1 for g in frames]
     assert 0 < sum(flashes) < 40
     assert any(WHITE in row for g in frames for row in g)
+
+
+# Tunnelling (one dimension) ------------------------------------------------------------
+
+
+def test_transmission_formula():
+    assert w.transmission(0.1, 0.1001, 0.001) > 0.99  # a vanishing barrier
+    thin, thick = w.transmission(0.1, 0.15, 4), w.transmission(0.1, 0.15, 12)
+    assert 0 < thick < thin < 1
+
+
+def test_simulated_tunnelling_matches_the_formula():
+    k = 0.42
+    energy, height, width = k * k / 2, 1.7 * k * k / 2, 4
+    potential = [height if 40 <= i < 40 + width else 0.0 for i in range(w.M)]
+    line = w.Line(potential)
+    line.launch(22, k)
+    for _ in range(16):
+        line.step()
+    through = sum(line.density()[40 + width :])
+    assert abs(through - w.transmission(energy, height, width)) < 0.05
+
+
+def test_line_conserves_probability_and_energy():
+    line = w.Line([0.0] * w.M)
+    line.launch(30, 0.4)
+    energy = line.energy
+    for _ in range(300):
+        line.step()
+    assert abs(sum(line.density()) - 1) < 0.02
+    assert abs(line._energy() - energy) < 0.01 * energy
+
+
+def test_barriers_let_some_of_the_wave_through():
+    rng = random.Random(3)
+    for _ in range(50):
+        energy = 0.08
+        walls = w.barriers(rng, energy)
+        assert len(walls) in (1, 2)
+        for start, width, height in walls:
+            assert height > energy
+            assert start >= 8 and start + width <= w.M - 8
+            assert start % w.LINE_CELLS == 0 and width % w.LINE_CELLS == 0
+
+
+def test_tunnelling_frames_show_walls_waves_and_measurements(monkeypatch):
+    monkeypatch.setattr(w, "LINE_FRAMES", (20, 20))
+    frames = list(itertools.islice(w.tunnelling(random.Random(4)), 60))
+    flashes = [
+        sum(p == WHITE for row in g for p in row) == w.SIZE
+        and len({p for row in g for p in row}) == 2
+        for g in frames
+    ]
+    assert flashes[20:24] == [True] * w.FLASH_FRAMES
+    wave = frames[10]
+    assert any(p not in (OFF, WHITE) for p in wave[-1])  # coloured columns
+    assert any(row.count(WHITE) for row in wave[:5])  # a wall reaching the top

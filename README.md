@@ -163,7 +163,11 @@ to see the picture in your terminal instead, without a light.
   the phase of its wavefunction. It bounces off hills higher than its energy (their
   outlines show white), tunnels, and interferes with its own reflections; once it
   has spread through the box, a measurement finds it somewhere (a white flash, with
-  probability |ψ|²) and it starts again from there. `--fps` sets
+  probability |ψ|²) and it starts again from there. `tunnelling` is the same
+  equation in one dimension, drawn as a graph: position across, |ψ| as the height
+  of each column and the phase as its colour, with one or two barriers as white
+  walls. You see the wave reach into a wall and partly come out the other side, and
+  the tall and short columns where it interferes with its own reflection. `--fps` sets
   the pace, `--seconds` a time limit, and `--preview` plays it in the terminal.
 - **advent**: an Advent wreath that lights one more candle each Advent Sunday,
   with flickering flames, or an Advent calendar that opens today's door to a small

@@ -205,3 +205,150 @@ def _draw(box: Box, walls: set[tuple[int, int]], t: float) -> curtain.Grid:
                 row.append(WHITE if (px, py) in walls else OFF)
         grid.append(row)
     return grid
+
+
+# Tunnelling: the same equation in one dimension, drawn as a graph ----------------------
+#
+# Position runs across, |psi| is the height of each column and the phase its colour,
+# with barriers as white walls. Where the wave meets a barrier part of it reflects
+# and interferes with the incoming wave (tall and short columns half a wavelength
+# apart), and part tunnels in, dying away inside the wall, and out the other side.
+# The line is short and its ends reflect, so the wave never spreads out evenly the
+# way the 2D one does: a measurement simply comes after a while.
+
+LINE_CELLS = 4  # grid cells per column
+M = SIZE * LINE_CELLS
+LINE_DT = 0.5  # stable while LINE_DT * (2 + highest potential) < 2
+LINE_STEPS = 10  # time steps per frame
+LINE_SIGMA = 6.0  # cells: the width of a fresh packet
+LINE_K = (0.35, 0.5)  # radians per cell: wavelengths of 3 to 4.5 columns
+BARRIER_WIDTHS = (4, 8)  # cells: one or two columns
+TRANSMISSION = (0.05, 0.6)  # how much of the wave a single barrier lets through
+LINE_FRAMES = (150, 250)  # frames before a measurement: 15 to 25 s at 10 fps
+PEAK_ROWS = 13  # a fresh packet's highest column, in rows
+
+
+def transmission(energy: float, height: float, width: float) -> float:
+    """How much of a plane wave with `energy` gets through a rectangular barrier."""
+    kappa = math.sqrt(2 * (height - energy))
+    return 1 / (1 + height**2 * math.sinh(kappa * width) ** 2 / (4 * energy * (height - energy)))
+
+
+def barriers(rng: random.Random, energy: float) -> list[tuple[int, int, float]]:
+    """One or two barriers (first cell, width, height) that let some of the wave through."""
+    while True:
+        width = rng.choice(BARRIER_WIDTHS)
+        height = energy * rng.uniform(1.05, 1.8)
+        if TRANSMISSION[0] < transmission(energy, height, width) < TRANSMISSION[1]:
+            break
+    if rng.random() < 0.4:  # two barriers with a gap between them: resonant tunnelling
+        gap = rng.randrange(8, 20, LINE_CELLS)
+        start = (M - 2 * width - gap) // 2 // LINE_CELLS * LINE_CELLS
+        return [(start, width, height), (start + width + gap, width, height)]
+    start = rng.randrange(28, M - 28 - width, LINE_CELLS)
+    return [(start, width, height)]
+
+
+class Line:
+    """psi = re + i * im on a line of M cells, zero at both ends."""
+
+    def __init__(self, potential: list[float]) -> None:
+        self.v = potential
+        self.re = [0.0] * M
+        self.im = [0.0] * M
+        self.energy = 0.0
+
+    def launch(self, x: float, k: float, sigma: float = LINE_SIGMA) -> None:
+        for i in range(M):
+            envelope = 0.0 if i in (0, M - 1) else math.exp(-((i - x) ** 2) / (4 * sigma * sigma))
+            self.re[i] = envelope * math.cos(k * i)
+            self.im[i] = envelope * math.sin(k * i)
+        norm = math.sqrt(sum(self.density()))
+        self.re = [r / norm for r in self.re]
+        self.im = [m / norm for m in self.im]
+        self.energy = self._energy()
+
+    def _energy(self) -> float:
+        def h(f: list[float], i: int) -> float:
+            return (1 + self.v[i]) * f[i] - 0.5 * (f[i - 1] + f[i + 1])
+
+        return sum(self.re[i] * h(self.re, i) + self.im[i] * h(self.im, i) for i in range(1, M - 1))
+
+    def step(self) -> None:
+        re, im, v = self.re, self.im, self.v
+        for _ in range(LINE_STEPS):
+            for i in range(1, M - 1):
+                re[i] += LINE_DT * ((1 + v[i]) * im[i] - 0.5 * (im[i - 1] + im[i + 1]))
+            for i in range(1, M - 1):
+                im[i] -= LINE_DT * ((1 + v[i]) * re[i] - 0.5 * (re[i - 1] + re[i + 1]))
+
+    def density(self) -> list[float]:
+        return [r * r + m * m for r, m in zip(self.re, self.im, strict=True)]
+
+    def measure(self, rng: random.Random) -> int:
+        (i,) = rng.choices(range(M), weights=self.density())
+        return i
+
+    def columns(self) -> list[tuple[float, float, float]]:
+        """For each column: (|psi|, re, im), summed over its cells."""
+        result = []
+        for column in range(SIZE):
+            cells = range(column * LINE_CELLS, (column + 1) * LINE_CELLS)
+            weight = sum(self.re[i] ** 2 + self.im[i] ** 2 for i in cells)
+            result.append(
+                (math.sqrt(weight), sum(self.re[i] for i in cells), sum(self.im[i] for i in cells))
+            )
+        return result
+
+
+def tunnelling(rng: random.Random) -> Iterator[curtain.Grid]:
+    """Endless frames: a packet meeting barriers, measured after 15 to 25 seconds and
+    relaunched from where it was found, with new barriers every few measurements."""
+    measurements = 0
+    x: float | None = None
+    while True:
+        if measurements % MEASUREMENTS_PER_LANDSCAPE == 0:
+            k = rng.uniform(*LINE_K)
+            walls = barriers(rng, k * k / 2)
+            potential = [0.0] * M
+            for start, width, height in walls:
+                for i in range(start, start + width):
+                    potential[i] = height
+            line = Line(potential)
+            wall_columns = {
+                i // LINE_CELLS for start, width, _ in walls for i in range(start, start + width)
+            }
+            first, last = walls[0][0], walls[-1][0] + walls[-1][1]
+        if x is None or first - 6 <= x <= last + 6:
+            x = (
+                rng.uniform(14, first - 14)
+                if rng.random() < 0.5
+                else rng.uniform(last + 14, M - 14)
+            )
+        towards = 1 if x < first else -1 if x > last else rng.choice((-1, 1))
+        line.launch(x, towards * k)
+        scale = PEAK_ROWS / max(a for a, _, _ in line.columns())
+        t = 0.0
+        for _ in range(rng.randint(*LINE_FRAMES)):
+            yield _draw_line(line, wall_columns, scale, t)
+            line.step()
+            t += LINE_STEPS * LINE_DT
+        x = line.measure(rng)
+        flash = [[OFF] * SIZE for _ in range(SIZE)]
+        for row in flash:
+            row[int(x) // LINE_CELLS] = WHITE
+        for _ in range(FLASH_FRAMES):
+            yield flash
+        measurements += 1
+
+
+def _draw_line(line: Line, walls: set[int], scale: float, t: float) -> curtain.Grid:
+    turn = line.energy * t
+    cos, sin = math.cos(turn), math.sin(turn)
+    grid = [[WHITE if x in walls else OFF for x in range(SIZE)] for _ in range(SIZE)]
+    for x, (amplitude, re, im) in enumerate(line.columns()):
+        rows = min(round(amplitude * scale), SIZE)
+        colour = hue(math.degrees(math.atan2(re * sin + im * cos, re * cos - im * sin)))
+        for y in range(SIZE - rows, SIZE):
+            grid[y][x] = colour
+    return grid
