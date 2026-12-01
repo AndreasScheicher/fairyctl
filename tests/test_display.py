@@ -50,3 +50,48 @@ def test_invalid_picture_fails_before_sending():
     with pytest.raises(ValueError):
         asyncio.run(display.show_picture(light, [[(0, 0, 0)]]))
     assert light.steps == []
+
+
+class StreamLight(FakeLight):
+    def __init__(self, mtu=247):
+        super().__init__(mtu)
+        self.sent = []
+
+    async def send(self, packet):
+        self.sent.append(packet)
+
+
+def column(x, rgb=(255, 0, 0)):
+    return [[rgb if i == x else (0, 0, 0) for i in range(20)] for _ in range(20)]
+
+
+def test_stream_sends_the_first_frame_whole_then_only_changes():
+    light = StreamLight()
+    shown = asyncio.run(display.stream(light, [column(0), column(1)], fps=1000))
+    assert shown == 2
+    assert light.steps == curtain.live_begin() + curtain.live_end()
+    first, second = light.sent[:6], light.sent[6:]
+    assert first == curtain.picture_packets(column(0))
+    changes = {curtain.pixel_index(0, y): curtain.PIXEL_OFF for y in range(20)}
+    changes |= {curtain.pixel_index(1, y): 0 for y in range(20)}
+    assert second == curtain.pixel_packets(changes)
+
+
+def test_stream_sends_nothing_for_a_repeated_frame():
+    light = StreamLight()
+    asyncio.run(display.stream(light, [column(3)] * 3, fps=1000))
+    assert len(light.sent) == 6
+
+
+def test_stream_closes_the_session_when_a_frame_fails():
+    light = StreamLight()
+    with pytest.raises(ValueError):
+        asyncio.run(display.stream(light, [column(0), [[(0, 0, 0)]]], fps=1000))
+    assert light.steps[-2:] == curtain.live_end()
+
+
+def test_stream_refuses_small_mtu_before_sending():
+    light = StreamLight(mtu=23)
+    with pytest.raises(display.MtuTooSmallError):
+        asyncio.run(display.stream(light, [column(0)]))
+    assert light.steps == light.sent == []

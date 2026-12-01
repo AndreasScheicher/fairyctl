@@ -24,14 +24,15 @@ good docs, and avoid over-engineering.
 - `fairyctl/device.py`: bleak scanning and connection (`Light`, with `on_send`,
   `on_notification` and `send_steps`). Knows nothing about packet contents.
 - `fairyctl/display.py`: async `show_picture` / `play_animation` on a connected `Light`,
-  with the MTU check. Scripts (weather, tram, text) should build on this.
+  with the MTU check, and `stream`, which plays frames live, sending only changed
+  pixels. Scripts (weather, tram, text) should build on this.
 - `fairyctl/config.py`: reads `~/.config/fairyctl/config.toml` (`FAIRYCTL_CONFIG`
   overrides the path). Address order: `--address`, `FAIRYCTL_ADDRESS`, config file.
   Weather places: home in `[weather]`, others in `[weather.places.<name>]`.
 - `fairyctl/patterns.py`: built-in 20x20 test pictures and two-frame animations, as
   `grid[y][x]` of RGB tuples.
 - `fairyctl/cli.py`: argparse CLI with the commands scan, info, on, off, color, rgb, preset,
-  picture, app, drawing, demo, listen and raw.
+  picture, app, drawing, stream, demo, listen and raw.
 - `fairyctl/render.py`: `Canvas`, pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
   the terminal. Pixels can only be a full hue, white or off, so design bold pixel art.
 - `fairyctl/cycle.py`: the outer loop for `fairyctl cycle`: places in turn, the
@@ -84,6 +85,10 @@ good docs, and avoid over-engineering.
   documented by hello_fairy_ble byte for byte. It works on this light (heartbeat and
   checker tested). hello_fairy_ble has no licence, so describe its findings in your own
   words and never copy its code.
+- Live updates (confirmed): between `D0` actions `00` and `04`, the light shows every
+  `DA` packet at once and keeps the pixels not sent, so frames can be streamed as diffs
+  (`fairyctl stream`). Found in the app's own Android log, which prints every packet.
+  The app's `C4` (no reply) and `D0` action `06` aren't understood or sent.
 - Not yet decoded: status notifications (`aa 01 ...`) and what most presets look like.
 - The `AA <cmd> <len> <payload> <checksum>` frame is inferred, not documented anywhere,
   but every packet seen so far fits it.

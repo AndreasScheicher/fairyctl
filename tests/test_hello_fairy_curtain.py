@@ -253,3 +253,28 @@ def test_count_frames_show_their_numbers_in_different_colours():
 def test_count_rejects_bad_frame_numbers(frames):
     with pytest.raises(ValueError):
         patterns.count(frames)
+
+
+def test_pixel_packets_send_only_the_given_pixels():
+    # As the app's drawing editor sent it: pixel 250 turned red.
+    assert curtain.pixel_packets({250: 0}) == [bytes.fromhex("AADA040100FA0083")]
+
+
+def test_pixel_packets_split_after_79_pixels_and_sort_by_index():
+    packets = curtain.pixel_packets({i: 0xFF for i in reversed(range(100))}, slot=2)
+    assert [len(p) for p in packets] == [4 + 1 + 79 * 3, 4 + 1 + 21 * 3]
+    assert packets[0][3] == 2
+    assert packets[0][4:7] == bytes([0, 0, 0xFF])
+
+
+def test_changed_pixels():
+    assert curtain.changed_pixels(None, [1, 2]) == {0: 1, 1: 2}
+    assert curtain.changed_pixels([1, 2, 3], [1, 5, 3]) == {1: 5}
+    assert curtain.changed_pixels([1, 2], [1, 2]) == {}
+
+
+def test_live_session_matches_the_apps_editor():
+    begin = [packet.hex().upper() for packet, _ in curtain.live_begin()]
+    end = [packet.hex().upper() for packet, _ in curtain.live_end()]
+    assert begin[1:] == ["AAD0040064640349", "AAD0040064640147", "AAD0040064640046"]
+    assert end == ["AAD004006464044A", "AAD0040064640147"]

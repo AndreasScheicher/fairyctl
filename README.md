@@ -53,6 +53,7 @@ Then:
 | `fairyctl holiday dance`         | An animated Christmas tree or snowman           |
 | `fairyctl ambient matrix`        | Digital rain, fire, Lorenz and other loops      |
 | `fairyctl advent calendar`       | Advent wreath or calendar for today             |
+| `fairyctl stream ambient/fire`   | Play any scene live, frame by frame             |
 | `fairyctl on` / `off`            | Power on or off                                 |
 | `fairyctl color 240 -s 80 -b 50` | Hue 0–359, saturation and brightness in percent |
 | `fairyctl rgb 255 120 0`         | Colour from RGB, optional `-b` brightness       |

@@ -381,3 +381,23 @@ def test_advent_uses_the_scene_speed_and_date(recording_light):
     frames = cli.advent.wreath(cli.date(2026, 12, 6))
     steps = cli.curtain.frames_upload(frames, speed=cli.advent.WREATH_SPEED)
     assert recording_light.sent == [p for p, _ in steps]
+
+
+def test_stream_lists_items_without_a_light(capsys):
+    assert cli.main(["stream"]) == 0
+    assert "ambient/fire" in capsys.readouterr().out
+
+
+def test_stream_unknown_item_is_an_error(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["stream", "nope/nothing", "-a", "AA:BB:CC:DD:EE:FF"])
+    assert "no item" in capsys.readouterr().err
+
+
+def test_stream_plays_for_the_given_time(recording_light):
+    argv = ["stream", "test/heartbeat", "--fps", "4", "--seconds", "2", "-a", "AA:BB:CC:DD:EE:FF"]
+    assert cli.main(argv) == 0
+    begin = [packet for packet, _ in cli.curtain.live_begin()]
+    end = [packet for packet, _ in cli.curtain.live_end()]
+    assert recording_light.sent[:4] == begin
+    assert recording_light.sent[-2:] == end

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import io
+import itertools
 import os
 import sys
 from collections.abc import Sequence
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
-from fairyctl import config, cycle, display, drawing, patterns, protocol, render
+from fairyctl import catalog, config, cycle, display, drawing, patterns, protocol, render
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
@@ -199,6 +200,25 @@ async def cmd_ambient(args: argparse.Namespace) -> None:
     if args.brightness is None:
         args.brightness = scene.brightness
     await show(args, ambient.frames(args.scene))
+
+
+async def cmd_stream(args: argparse.Namespace) -> None:
+    """Stream any catalog item frame by frame, looping until Ctrl+C or --seconds."""
+    if args.item is None:
+        for group, ids in itertools.groupby(catalog.ITEMS.values(), lambda item: item.group):
+            print(f"{group}: {', '.join(item.id for item in ids)}")
+        return
+    item = catalog.ITEMS.get(args.item)
+    if item is None:
+        raise ValueError(f"no item {args.item!r}; run `fairyctl stream` to list them")
+    frames = itertools.cycle(item.frames())
+    if args.seconds is not None:
+        frames = itertools.islice(frames, max(1, round(args.seconds * args.fps)))
+    brightness = args.brightness if args.brightness is not None else item.brightness
+    print(f"Streaming {item.id} at {args.fps:g} fps. Ctrl+C to stop.", flush=True)
+    light = Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR)  # quiet: no packet log
+    async with light:
+        await display.stream(light, frames, args.fps, brightness)
 
 
 async def cmd_drawing(args: argparse.Namespace) -> None:
@@ -469,6 +489,14 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
         help="how fast the frames switch, percent (default: per scene)",
     )
 
+    p = add("stream", cmd_stream, "play any item live, frame by frame (no item: list them)")
+    p.add_argument("item", nargs="?", help="an item id such as ambient/fire")
+    p.add_argument("-f", "--fps", type=float, default=8, help="frames per second (default: 8)")
+    p.add_argument("--seconds", type=float, help="stop after this long (default: until Ctrl+C)")
+    p.add_argument(
+        "-b", "--brightness", type=percent, help="percent (default: per item, mostly 100)"
+    )
+
     p = add("drawing", cmd_drawing, "show a drawing from the web app's editor (no name: list)")
     p.add_argument("name", nargs="?", help="a drawing's file name, or the path to a .json file")
     p.add_argument("-p", "--preview", action="store_true", help="draw it in the terminal instead")
@@ -562,7 +590,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser(address)
     args = parser.parse_args(argv)
     args.config = settings
-    listing = args.command == "drawing" and args.name is None
+    listing = (args.command == "drawing" and args.name is None) or (
+        args.command == "stream" and args.item is None
+    )
     if (
         args.needs_light
         and not args.address

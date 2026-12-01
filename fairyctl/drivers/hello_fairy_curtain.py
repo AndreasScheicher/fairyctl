@@ -12,7 +12,7 @@ numbers its pixels column by column: index = x * rows + y.
 from __future__ import annotations
 
 import colorsys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from enum import IntEnum
 
 from fairyctl import protocol
@@ -87,25 +87,41 @@ def pixel_index(x: int, y: int, rows: int = CURTAIN_ROWS) -> int:
     return x * rows + y
 
 
-def picture_packets(grid: Grid, slot: int = 1) -> list[bytes]:
-    """The pixel data packets for a 20x20 picture: five of 79 pixels, then one of 5.
-
-    A still picture goes in slot 1; an animation uses slots 1 and 2.
-    """
-    protocol.check_range("slot", slot, 1, ANIMATION_SLOTS)
+def pixel_bytes(grid: Grid) -> list[int]:
+    """A 20x20 picture as the light's 400 pixel bytes, in the light's own order."""
     if len(grid) != CURTAIN_ROWS or any(len(row) != CURTAIN_COLUMNS for row in grid):
         raise ValueError(f"picture must be {CURTAIN_COLUMNS}x{CURTAIN_ROWS} pixels")
     pixels = [PIXEL_OFF] * (CURTAIN_COLUMNS * CURTAIN_ROWS)
     for y, row in enumerate(grid):
         for x, rgb in enumerate(row):
             pixels[pixel_index(x, y)] = pixel_byte(*rgb)
+    return pixels
 
+
+def pixel_packets(pixels: Mapping[int, int], slot: int = 1) -> list[bytes]:
+    """DA packets setting the given pixels ({index: pixel byte}), 79 per packet.
+
+    The light keeps a slot's other pixels as they are, so this also sends just the
+    pixels that changed.
+    """
+    protocol.check_range("slot", slot, 1, ANIMATION_SLOTS)
+    items = sorted(pixels.items())
     packets = []
-    for start in range(0, len(pixels), PIXELS_PER_PACKET):
-        indexes = range(start, min(start + PIXELS_PER_PACKET, len(pixels)))
-        entries = b"".join(protocol.u16be(i) + bytes([pixels[i]]) for i in indexes)
+    for start in range(0, len(items), PIXELS_PER_PACKET):
+        entries = b"".join(
+            protocol.u16be(i) + bytes([value])
+            for i, value in items[start : start + PIXELS_PER_PACKET]
+        )
         packets.append(protocol.frame(CMD_DIY_DATA, bytes([slot]) + entries))
     return packets
+
+
+def picture_packets(grid: Grid, slot: int = 1) -> list[bytes]:
+    """The pixel data packets for a 20x20 picture: five of 79 pixels, then one of 5.
+
+    A still picture goes in slot 1; an animation uses slots 1 to 8.
+    """
+    return pixel_packets(dict(enumerate(pixel_bytes(grid))), slot)
 
 
 def picture_upload(
@@ -204,3 +220,40 @@ def frames_upload(
         (protocol.frame(CMD_DIY_ANIMATION_STYLE, bytes([ANIMATION_STYLE_CAPTURED])), 0.2),
     ]
     return sequence
+
+
+# Live updates ------------------------------------------------------------------------
+#
+# The app's drawing editor opens slot 1 for editing and then sends only the pixels
+# that changed. The light shows each DA packet as soon as it arrives, so frames can
+# be streamed one after another, as many as you like and at the sender's pace.
+
+
+def live_begin(brightness: int = 100) -> list[tuple[bytes, float]]:
+    """The packets that open slot 1 for live updates, as the app's editor sends them."""
+
+    def mode(action: int) -> bytes:
+        return diy_mode(action, brightness=brightness)
+
+    return [
+        (hello_fairy.power(True), 0.1),
+        (mode(DIY_ACTION_PREPARE), 0.1),
+        (mode(DIY_ACTION_SHOW), 0.1),
+        (mode(DIY_ACTION_BEGIN), 0.3),
+    ]
+
+
+def live_end(brightness: int = 100) -> list[tuple[bytes, float]]:
+    """The packets that close live updates; the light keeps showing the last frame."""
+
+    def mode(action: int) -> bytes:
+        return diy_mode(action, brightness=brightness)
+
+    return [(mode(DIY_ACTION_END), 0.1), (mode(DIY_ACTION_SHOW), 0.1)]
+
+
+def changed_pixels(before: Sequence[int] | None, after: Sequence[int]) -> dict[int, int]:
+    """The pixels ({index: pixel byte}) that differ; all of them if before is None."""
+    if before is None:
+        return dict(enumerate(after))
+    return {i: new for i, (old, new) in enumerate(zip(before, after, strict=True)) if old != new}

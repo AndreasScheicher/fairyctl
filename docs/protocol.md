@@ -279,6 +279,44 @@ was physically confirmed on an earlier build. ✅ It works on my curtain
   slower, and 0 looks best on my curtain, so `fairyctl animation` uses 0 unless
   you pass `--speed`.
 
+## Live pixel updates ✅
+
+The official app's drawing editor sends each stroke to the light as you draw.
+Found in the app's own log (Android bug report, December 2026), which prints
+every packet it writes. It is not a new protocol. It uses the same `D0` and `DA`
+packets as a picture upload, but each `DA` packet carries **only the pixels that
+changed**:
+
+| Step | Packet                                   | Seen in the log       |
+|------|------------------------------------------|-----------------------|
+| 1    | `D0`, action `03`, then action `01`      | opening the editor    |
+| 2    | `C4` with no payload                     | no reply              |
+| 3    | `D0`, action `00`                        | begin                 |
+| 4    | `DA 01 <index> <pixel> ...`, 1–14 pixels | one every ~0.3 s      |
+| 5    | `D0`, action `04`, then action `01`      | leaving the editor    |
+
+- The `D0` packets are `00 64 64 <action>`, identical to fairyctl's picture upload.
+- The app logs `sendBeadMap: N points → 1 packet, HS=false, frame=1`, so the slot
+  byte is the frame being edited. The app calls `C4` `SaturationDIYColorsCMD`;
+  `HS` may mean pixels with hue and saturation, which this light (firmware 4.7.2)
+  doesn't seem to offer.
+- The editor never re-sends the whole picture, so the light seems to keep the
+  slot's pixels and patch only the ones sent.
+- Each `DA` write was confirmed in about 17 ms. The 0.3 s between packets is the
+  app batching touches, not a limit of the light.
+- The app also once sent `D0 00 64 0F 06` when opening the DIY page. Action `06`
+  isn't understood.
+
+✅ Tried from fairyctl (steps 1, 3, 4 and 5, without `C4`): the light shows each
+`DA` packet straight away. A dot walked across row 10 at the app's pace, and a
+red column swept across the curtain at 3, 9 and 21 steps per second, and with no
+pauses at all (one packet of 40 pixels per step), ending exactly where it should.
+The light acknowledges each `D0` (`aa d0 00 7a`) but not `DA`. After `D0` action
+`04` and `01`, the last frame stays on.
+
+`fairyctl stream` uses this to play any scene frame by frame: as many frames as
+you like, at a pace set by the sender, sending only the pixels that changed.
+
 ## Open questions
 
 - What do the status packets contain (power, mode, colour)? I haven't seen an `AA 01` yet.
