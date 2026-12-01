@@ -1,0 +1,116 @@
+import json
+import subprocess
+import sys
+import zipfile
+
+import pytest
+
+from fairyctl import catalog
+from fairyctl.app import bridge, server
+from fairyctl.drivers import hello_fairy as hf
+from fairyctl.drivers import hello_fairy_curtain as curtain
+from fairyctl.scenes import advent, ambient, holiday
+from fairyctl.scenes.weather_scenarios import SCENARIOS
+
+DAY = "2026-12-06"  # the second Advent Sunday's eve
+
+
+def test_catalog_lists_every_scene_and_pattern():
+    names = {item.name for item in catalog.ITEMS.values()}
+    for registry in (ambient.SCENES, holiday.SCENES, advent.SCENES, SCENARIOS):
+        assert set(registry) <= names
+    assert {"rainbow", "orientation", "heartbeat", "count"} <= names
+
+
+def test_physics_scenes_get_their_own_group():
+    assert catalog.ITEMS["physics/lorenz"].group == "Physics"
+    assert catalog.ITEMS["ambient/fire"].group == "Ambient"
+
+
+def test_upload_is_a_picture_for_one_frame_and_an_animation_for_more():
+    picture = catalog.ITEMS["test/rainbow"].frames()
+    animation = catalog.ITEMS["test/heartbeat"].frames()
+    assert catalog.upload(picture, 100, 100) == curtain.picture_upload(picture[0])
+    assert catalog.upload(animation, 80, 30) == curtain.frames_upload(animation, 80, 30)
+
+
+def test_items_send_every_frame_as_400_shown_colours():
+    items = json.loads(bridge.items(DAY))
+    assert len(items) == len(catalog.ITEMS)
+    for item in items:
+        assert 1 <= len(item["frames"]) <= curtain.ANIMATION_SLOTS
+        assert all(len(frame) == 400 * 6 for frame in item["frames"])
+
+
+def test_items_follow_the_given_date():
+    wreath = next(i for i in json.loads(bridge.items(DAY)) if i["id"] == "advent/wreath")
+    expected = advent.wreath(advent.date.fromisoformat(DAY))
+    assert wreath["frames"][0] == bridge._pixels(expected[0])
+
+
+def test_upload_returns_the_packets_as_hex_with_pauses():
+    bridge.items(DAY)
+    steps = json.loads(bridge.upload("ambient/fire", 70, 60))
+    expected = curtain.frames_upload(ambient.frames("fire"), 70, 60)
+    assert steps == [[packet.hex(), pause] for packet, pause in expected]
+
+
+def test_upload_of_a_picture_uses_the_effect():
+    bridge.items(DAY)
+    steps = json.loads(bridge.upload("test/rainbow", 100, 50, "blink"))
+    mode = curtain.diy_mode(curtain.DIY_ACTION_SHOW, curtain.Effect.BLINK, 100, 50)
+    assert steps[-1][0] == mode.hex()
+
+
+@pytest.mark.parametrize(
+    ("args", "packet"),
+    [
+        (("on",), hf.power(True)),
+        (("off",), hf.power(False)),
+        (("color", 240, 50, 70), hf.color(240, 500, 700)),
+        (("preset", 3, 100, 40), hf.preset(3, 400)),
+    ],
+)
+def test_commands_match_the_driver(args, packet):
+    assert json.loads(bridge.command(*args)) == [[packet.hex(), 0.0]]
+
+
+def test_live_weather_is_drawn_and_can_be_uploaded():
+    data = {
+        "latitude": 10.0,
+        "current": {
+            "time": "2026-11-30T12:00",
+            "temperature_2m": 4.2,
+            "apparent_temperature": 1.0,
+            "wind_speed_10m": 3.0,
+            "cloud_cover": 40,
+            "weather_code": 2,
+            "is_day": 1,
+        },
+        "hourly": {"precipitation_probability": [0, 10, 20], "temperature_2m": [4, 5, 6]},
+    }
+    item = json.loads(bridge.live_weather(json.dumps(data), "nl"))
+    assert item["id"] == bridge.LIVE_WEATHER
+    assert len(item["frames"]) == 8
+    assert json.loads(bridge.upload(bridge.LIVE_WEATHER, 100, 75))
+
+
+def test_describe_reads_an_ack():
+    assert bridge.describe("aa0200ac").startswith("ack")
+
+
+def test_bridge_imports_without_bleak():
+    # In the browser there is no bleak, so nothing the page imports may need it.
+    code = "import sys; sys.modules['bleak'] = None; import fairyctl.app.bridge"
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_build_writes_the_page_and_the_package(tmp_path):
+    server.build(tmp_path)
+    assert (tmp_path / "index.html").is_file()
+    assert (tmp_path / "app.js").is_file()
+    with zipfile.ZipFile(tmp_path / server.ZIP_NAME) as archive:
+        names = archive.namelist()
+    assert "fairyctl/app/bridge.py" in names
+    assert "fairyctl/scenes/ambient.py" in names
+    assert not any("__pycache__" in name for name in names)

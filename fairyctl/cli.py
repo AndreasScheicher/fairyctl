@@ -9,6 +9,7 @@ import os
 import sys
 from collections.abc import Sequence
 from datetime import date, datetime
+from pathlib import Path
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
@@ -280,6 +281,16 @@ def utf8_output() -> None:
         sys.stdout.reconfigure(encoding="utf-8")  # Windows pipes default to cp1252
 
 
+async def cmd_app(args: argparse.Namespace) -> None:
+    from fairyctl.app import server
+
+    if args.build:
+        server.build(args.build)
+        print(f"Wrote the web app to {args.build}")
+    else:
+        server.serve(args.port, open_browser=not args.no_browser)
+
+
 async def cmd_listen(args: argparse.Namespace) -> None:
     async with connect(args.address, print_timed_notification):
         print("Listening for notifications, Ctrl+C to stop.")
@@ -475,6 +486,11 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
     p.add_argument(
         "-s", "--speed", type=percent, default=weather.SPEED, help="animation speed, percent"
     )
+
+    p = add("app", cmd_app, "open the browser dashboard (Web Bluetooth, Chrome or Edge)", False)
+    p.add_argument("--port", type=int, default=8765, help="localhost port (default: 8765)")
+    p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+    p.add_argument("--build", type=Path, metavar="DIR", help="write the static site to DIR instead")
 
     p = add("demo", cmd_demo, "cycle through some colours")
     p.add_argument("-i", "--interval", type=float, default=0.7, help="seconds between steps")

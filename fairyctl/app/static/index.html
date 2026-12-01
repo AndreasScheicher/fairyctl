@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d12">
+  <title>fairyctl</title>
+  <meta name="description" content="Pick a picture or animation and send it to a Hello Fairy curtain light over Bluetooth.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icon.svg" alt="" width="28" height="28">
+      <span>fairyctl</span>
+    </div>
+    <div class="connection">
+      <span id="status" class="status" data-state="off"><i></i><span>Not connected</span></span>
+      <button id="connect" class="button primary" disabled>Connect</button>
+    </div>
+    <div class="power" role="group" aria-label="Power">
+      <button class="button" data-command="on" disabled>On</button>
+      <button class="button" data-command="off" disabled>Off</button>
+    </div>
+  </header>
+
+  <p id="unsupported" class="banner" hidden>
+    This browser can't use Bluetooth. Open the page in Chrome or Edge to send to the light;
+    the previews work everywhere.
+  </p>
+
+  <nav id="tabs" class="tabs" aria-label="Groups"></nav>
+
+  <main>
+    <section id="weather-live" class="panel live" hidden>
+      <div>
+        <h2>Live weather</h2>
+        <p class="hint">From Open-Meteo for any place. Your location stays in this browser.</p>
+      </div>
+      <div class="live-form">
+        <label>Latitude <input id="lat" type="number" step="0.0001" min="-90" max="90" inputmode="decimal"></label>
+        <label>Longitude <input id="lon" type="number" step="0.0001" min="-180" max="180" inputmode="decimal"></label>
+        <label>Flag <select id="flag"><option value="">none</option></select></label>
+        <button id="locate" class="button">Use my location</button>
+        <button id="fetch-weather" class="button primary">Get weather</button>
+      </div>
+    </section>
+
+    <section id="gallery" class="gallery" aria-live="polite"></section>
+
+    <section id="colour" class="colour" hidden>
+      <div class="panel">
+        <h2>Colour</h2>
+        <div id="swatch" class="swatch"></div>
+        <label class="slider">Hue <output id="hue-out"></output>
+          <input id="hue" class="hue" type="range" min="0" max="359" value="30"></label>
+        <label class="slider">Saturation <output id="sat-out"></output>
+          <input id="sat" type="range" min="0" max="100" value="100"></label>
+        <label class="slider">Brightness <output id="col-bri-out"></output>
+          <input id="col-bri" type="range" min="10" max="100" step="10" value="100"></label>
+        <div id="quick" class="quick" aria-label="Quick colours"></div>
+        <button id="send-colour" class="button primary wide needs-light" disabled>Set colour</button>
+      </div>
+      <div class="panel">
+        <h2>Preset</h2>
+        <p class="hint">The light's own effects, numbered 1 to 58.</p>
+        <div class="stepper">
+          <button id="preset-down" class="button" aria-label="Previous preset">−</button>
+          <input id="preset" type="number" min="1" max="58" value="1" inputmode="numeric">
+          <button id="preset-up" class="button" aria-label="Next preset">+</button>
+        </div>
+        <label class="slider">Brightness <output id="pre-bri-out"></output>
+          <input id="pre-bri" type="range" min="10" max="100" step="10" value="100"></label>
+        <button id="send-preset" class="button primary wide needs-light" disabled>Start preset</button>
+      </div>
+    </section>
+  </main>
+
+  <aside id="detail" class="detail" hidden aria-labelledby="detail-title">
+    <div class="detail-inner">
+      <button id="close" class="close" aria-label="Close">×</button>
+      <div class="stage"><canvas id="big" width="400" height="400"></canvas></div>
+      <div class="detail-body">
+        <p id="detail-group" class="eyebrow"></p>
+        <h2 id="detail-title"></h2>
+        <p id="detail-meta" class="hint"></p>
+        <label class="slider">Brightness <output id="bri-out"></output>
+          <input id="bri" type="range" min="0" max="100" value="100"></label>
+        <label class="slider"><span id="speed-label">Speed</span> <output id="speed-out"></output>
+          <input id="speed" type="range" min="0" max="100" value="50"></label>
+        <label id="effect-row" class="select-row">Effect <select id="effect"></select></label>
+        <button id="send" class="button primary wide needs-light" disabled>Send to light</button>
+        <div id="progress" class="progress" hidden><div></div></div>
+        <p id="send-note" class="hint"></p>
+      </div>
+    </div>
+  </aside>
+
+  <details class="log">
+    <summary>Log</summary>
+    <pre id="log"></pre>
+  </details>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <div id="boot" class="boot">
+    <div class="boot-card">
+      <div class="spinner"></div>
+      <p id="boot-text">Loading Python…</p>
+      <p class="hint">The first visit downloads about 10 MB; after that it's cached.</p>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
