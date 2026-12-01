@@ -67,7 +67,8 @@ def column(x, rgb=(255, 0, 0)):
 
 def test_stream_sends_the_first_frame_whole_then_only_changes():
     light = StreamLight()
-    shown = asyncio.run(display.stream(light, [column(0), column(1)], fps=1000))
+    frames = [column(0), column(1)]
+    shown = asyncio.run(display.stream(light, frames, fps=1000, packets_per_second=1e9))
     assert shown == 2
     assert light.steps == curtain.live_begin() + curtain.live_end()
     first, second = light.sent[:6], light.sent[6:]
@@ -79,7 +80,7 @@ def test_stream_sends_the_first_frame_whole_then_only_changes():
 
 def test_stream_sends_nothing_for_a_repeated_frame():
     light = StreamLight()
-    asyncio.run(display.stream(light, [column(3)] * 3, fps=1000))
+    asyncio.run(display.stream(light, [column(3)] * 3, fps=1000, packets_per_second=1e9))
     assert len(light.sent) == 6
 
 
@@ -95,3 +96,39 @@ def test_stream_refuses_small_mtu_before_sending():
     with pytest.raises(display.MtuTooSmallError):
         asyncio.run(display.stream(light, [column(0)]))
     assert light.steps == light.sent == []
+
+
+@pytest.fixture
+def fake_clock(monkeypatch):
+    """time.perf_counter and asyncio.sleep for display, on a clock that only sleep moves."""
+    clock = [0.0]
+
+    async def sleep(seconds):
+        clock[0] += max(seconds, 0)
+
+    monkeypatch.setattr(display.time, "perf_counter", lambda: clock[0])
+    monkeypatch.setattr(display.asyncio, "sleep", sleep)
+    return clock
+
+
+def test_stream_skips_frames_while_the_light_is_busy(fake_clock):
+    light = StreamLight()
+    # 40 frames at 20 fps, 2 s, with a budget of 10 packets a second. The first frame
+    # goes whole, 6 packets, so the light is busy for 0.6 s and frames 1-11 are
+    # skipped. After that each frame is one packet (a column moves: 40 pixels), busy
+    # for 0.1 s, so every other frame goes out: 12, 14, ..., 38.
+    frames = [column(x % 20) for x in range(40)]
+    shown = asyncio.run(display.stream(light, frames, fps=20, packets_per_second=10))
+    assert shown == 1 + 14
+    assert len(light.sent) == 6 + 14
+
+
+def test_stream_diffs_against_the_last_frame_sent(fake_clock):
+    light = StreamLight()
+    frames = [column(0), column(1), column(2)]
+    asyncio.run(display.stream(light, frames, fps=10, packets_per_second=50))
+    # column(0) goes whole (6 packets: busy 0.12 s), column(1) at 0.1 s is skipped, and
+    # column(2) is sent as a change from column(0).
+    changes = {curtain.pixel_index(0, y): curtain.PIXEL_OFF for y in range(20)}
+    changes |= {curtain.pixel_index(2, y): 0 for y in range(20)}
+    assert light.sent[6:] == curtain.pixel_packets(changes)

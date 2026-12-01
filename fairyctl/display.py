@@ -59,31 +59,47 @@ async def play_frames(
     await upload(light, curtain.frames_upload(frames, brightness, speed))
 
 
+# Measured on a 20x20 curtain: the light works through about 35 pixel packets a second
+# and queues the rest, so a faster sender only builds up a delay. Stay a little below.
+PACKETS_PER_SECOND = 30
+
+
 async def stream(
-    light: Light, frames: Iterable[curtain.Grid], fps: float = 10, brightness: int = 100
+    light: Light,
+    frames: Iterable[curtain.Grid],
+    fps: float = 10,
+    brightness: int = 100,
+    packets_per_second: float = PACKETS_PER_SECOND,
 ) -> int:
     """Show frames one after another, live, sending only the pixels that change.
 
     Unlike play_frames, there is no limit on the number of frames and the sender sets
-    the pace. Stops when frames runs out (it may be endless; cancel the task to stop)
-    and leaves the last frame showing. Returns the number of frames shown.
+    the pace. If a frame comes while the light is still busy with the packets already
+    sent (see PACKETS_PER_SECOND), it is skipped, so the light shows the newest frame
+    instead of falling ever further behind. Stops when frames runs out (it may be
+    endless; cancel the task to stop) and leaves the last frame showing. Returns the
+    number of frames shown.
     """
-    if fps <= 0:
-        raise ValueError("fps must be positive")
+    if fps <= 0 or packets_per_second <= 0:
+        raise ValueError("fps and packets_per_second must be positive")
     check_mtu(light)
     await light.send_steps(curtain.live_begin(brightness))
     shown = 0
     try:
         previous = None  # the slot's contents are unknown, so the first frame goes in full
-        due = time.monotonic()
+        due = busy_until = time.perf_counter()
         for grid in frames:
-            pixels = curtain.pixel_bytes(grid)
-            for packet in curtain.pixel_packets(curtain.changed_pixels(previous, pixels)):
-                await light.send(packet)
-            previous = pixels
-            shown += 1
-            due = max(due + 1 / fps, time.monotonic())  # don't race to catch up
-            await asyncio.sleep(due - time.monotonic())
+            pixels = curtain.pixel_bytes(grid)  # checks every frame, even skipped ones
+            now = time.perf_counter()
+            if now >= busy_until:
+                packets = curtain.pixel_packets(curtain.changed_pixels(previous, pixels))
+                for packet in packets:
+                    await light.send(packet)
+                busy_until = max(busy_until, now) + len(packets) / packets_per_second
+                previous = pixels
+                shown += 1
+            due = max(due + 1 / fps, time.perf_counter())  # don't race to catch up
+            await asyncio.sleep(due - time.perf_counter())
     finally:
         await light.send_steps(curtain.live_end(brightness))
     return shown

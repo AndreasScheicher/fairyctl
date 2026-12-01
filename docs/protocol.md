@@ -314,9 +314,18 @@ pauses at all (one packet of 40 pixels per step), ending exactly where it should
 The light acknowledges each `D0` (`aa d0 00 7a`) but not `DA`. After `D0` action
 `04` and `01`, the last frame stays on.
 
-The frame's length is a single byte, so a `DA` packet can carry at most 84 pixels
-(1 + 84 × 3 = 253 bytes of payload), whatever the Bluetooth MTU. fairyctl sends 79,
-as the app does; ❓ 84 hasn't been tried.
+The frame's length is a single byte, so a `DA` packet could carry at most 84
+pixels (1 + 84 × 3 = 253 bytes of payload), whatever the Bluetooth MTU. ✅ But the
+light ignores a packet of 84 pixels (257 bytes): 79, as the app sends, is the most.
+
+✅ Speed: the light works through about **35 `DA` packets a second** and queues the
+rest. Streaming a scrolling rainbow (6 packets a frame) at 8 to 60 fps looked the
+same at every speed, and the light went on playing the queue long after the sender
+stopped. At 8 fps the closing `D0` was confirmed 1.3 s late: 288 packets in about
+8.2 s. So a full-screen change runs at about 6 frames a second, and sparse changes
+much faster. `display.stream` keeps to 30 packets a second and skips a frame
+whenever the light is still busy, so it never falls behind. ❓ Whether the cost is
+per packet or per pixel isn't known yet.
 
 `fairyctl stream` uses this to play any scene frame by frame: as many frames as
 you like, at a pace set by the sender, sending only the pixels that changed.
