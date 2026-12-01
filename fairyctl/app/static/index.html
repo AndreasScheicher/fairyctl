@@ -120,6 +120,34 @@
         </div>
       </div>
     </section>
+    <section id="games" class="games" hidden>
+      <nav id="game-picker" class="game-picker" aria-label="Games"></nav>
+      <div class="game-main">
+        <div class="game-screen">
+          <canvas id="game-canvas" width="480" height="480" role="img" aria-label="Game screen, 20 by 20 pixels"></canvas>
+          <div class="game-bar">
+            <span>Score <b id="game-score">0</b></span>
+            <span>Best <b id="game-best">0</b></span>
+            <button id="game-stop" class="button" hidden>Stop</button>
+          </div>
+        </div>
+        <div id="dpad" class="dpad" aria-hidden="true">
+          <span data-dir="up"></span><span data-dir="left"></span><span data-dir="right"></span><span data-dir="down"></span>
+        </div>
+        <div class="ab" aria-hidden="true">
+          <button class="pad-button" data-button="b">B</button>
+          <button class="pad-button" data-button="a">A</button>
+        </div>
+      </div>
+      <div class="panel game-side">
+        <h2 id="game-title"></h2>
+        <p id="game-about" class="hint"></p>
+        <p id="game-controls" class="game-controls"></p>
+        <p class="hint keys-hint">Keyboard: arrows or WASD, A is Space or Z, B is X. Or plug in a gamepad.</p>
+        <button id="game-play" class="button wide">Play here</button>
+        <button id="game-stream" class="button primary wide needs-light" disabled>Play on the light</button>
+      </div>
+    </section>
   </main>
 
   <aside id="detail" class="detail" hidden aria-labelledby="detail-title">

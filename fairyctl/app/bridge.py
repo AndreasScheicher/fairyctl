@@ -12,12 +12,14 @@ streams them (fairyctl.streaming decides what to send and when).
 from __future__ import annotations
 
 import json
+import random
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta, timezone
 
-from fairyctl import catalog, drawing, flags, protocol, streaming
+from fairyctl import catalog, drawing, flags, games, protocol, streaming
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
+from fairyctl.games import engine
 from fairyctl.render import as_shown
 from fairyctl.scenes import live, weather
 
@@ -28,6 +30,7 @@ _frames: dict[str, catalog.Frames] = {}
 # Live scenes running for the page, by a key the page picks (a card, the detail sheet).
 _live: dict[str, Iterator[curtain.Grid]] = {}
 _session: streaming.Session | None = None
+_play: engine.Play | None = None
 
 
 def light_settings() -> str:
@@ -170,6 +173,43 @@ def stream_end(brightness: int) -> str:
     global _session
     _session = None
     return _steps(curtain.live_end(brightness))
+
+
+def game_list() -> str:
+    """Every game, with what it is, how to play it and its pace."""
+    return json.dumps(
+        [
+            {"name": name, "about": info.about, "controls": info.controls, "fps": info.fps}
+            for name, info in games.GAMES.items()
+        ]
+    )
+
+
+def game_open(name: str, seed: int, best: int = 0) -> str:
+    """Start a game (the best score so far shows after each round); its first picture."""
+    global _play
+    _play = engine.Play(games.GAMES[name], random.Random(seed), best)
+    return _pixels(_play.game.draw())
+
+
+def game_tick(pressed: str, held: str, now: float) -> str:
+    """Play a tick. `pressed` is a JSON list of the buttons pressed since the last
+    tick, in order, and `held` those down now. While streaming (stream_begin), the
+    packets to send now come too."""
+    if _play is None:
+        raise RuntimeError("no game: call game_open first")
+    keys = engine.Input(tuple(json.loads(pressed)), frozenset(json.loads(held)))
+    grid = _play.tick(keys)
+    packets = _session.packets(grid, now) if _session else []
+    return json.dumps(
+        {
+            "pixels": _pixels(grid),
+            "packets": [p.hex() for p in packets],
+            "score": _play.score,
+            "best": _play.best,
+            "over": _play.over,
+        }
+    )
 
 
 def describe(hex_bytes: str) -> str:

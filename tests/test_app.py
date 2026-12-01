@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from fairyctl import catalog, streaming
+from fairyctl import catalog, games, streaming
 from fairyctl.app import bridge, server
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
@@ -149,3 +149,25 @@ def test_build_writes_the_page_and_the_package(tmp_path):
     assert "fairyctl/app/bridge.py" in names
     assert "fairyctl/scenes/ambient.py" in names
     assert not any("__pycache__" in name for name in names)
+
+
+def test_game_list_has_every_game_with_its_controls():
+    listed = json.loads(bridge.game_list())
+    assert [g["name"] for g in listed] == list(games.GAMES)
+    assert all(g["fps"] > 0 and g["controls"] and g["about"] for g in listed)
+
+
+def test_a_game_plays_in_the_page_and_streams_once_asked():
+    assert len(bridge.game_open("snake", 1, best=4)) == 400 * 6
+    tick = json.loads(bridge.game_tick('["up"]', '["up"]', now=0))
+    assert tick["packets"] == [] and tick["best"] == 4 and not tick["over"]
+    bridge.stream_begin(100, now=0)
+    tick = json.loads(bridge.game_tick("[]", "[]", now=0.5))
+    assert len(tick["packets"]) == 6  # the whole picture first, then only changes
+    bridge.stream_end(100)
+
+
+def test_game_tick_refuses_unknown_buttons():
+    bridge.game_open("pong", 1)
+    with pytest.raises(ValueError, match="start"):
+        bridge.game_tick('["start"]', "[]", now=0)

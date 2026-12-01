@@ -21,10 +21,11 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const CARD_FPS = 8; // live previews in the gallery run at most this fast
-const VIEWS = ["Loops", "Live", "Draw", "Colour"];
+const VIEWS = ["Loops", "Live", "Games", "Draw", "Colour"];
 const VIEW_NOTES = {
   Loops: "Loops are uploaded once, up to 8 frames, and the light plays them on its own. You can close the page afterwards.",
   Live: "Live scenes are drawn here and streamed to the light frame by frame. They never repeat, but this page has to stay open and in front.",
+  Games: "Games played here and streamed live to the light: arrows on a keyboard, the touch pad on a phone, or a gamepad. Keep this page open and in front.",
   Draw: "Draw your own pictures and loops of up to 8 frames.",
   Colour: "One colour for the whole light, or one of its built-in presets.",
 };
@@ -420,6 +421,9 @@ function showView(name) {
   renderTabs();
   $("colour").hidden = name !== "Colour";
   $("draw").hidden = name !== "Draw";
+  $("games").hidden = name !== "Games";
+  if (name !== "Games") stopGame();
+  else if (!game.running) showGame(load("game", null));
   $("gallery").hidden = !(name in groupTab);
   $("weather-live").hidden = !(name === "Loops" && groupTab.Loops === "Weather");
   if (name === "Draw") showEditor();
@@ -1284,6 +1288,224 @@ function wireEditor() {
   setColour(editor.colour);
 }
 
+// Games: Python plays each tick and, on the light, picks the packets; this page keeps
+// the pace and reads the buttons from the keyboard, the touch pad or a gamepad.
+
+const KEYS = {
+  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  w: "up", s: "down", a: "left", d: "right",
+  " ": "a", z: "a", Enter: "a", x: "b",
+};
+// The standard gamepad layout: d-pad buttons 12 to 15; the face buttons are A and B.
+const PAD_BUTTONS = { 12: "up", 13: "down", 14: "left", 15: "right", 0: "a", 3: "a", 1: "b", 2: "b" };
+const STICK = 0.5; // how far a stick goes before it counts as a direction
+
+let gameList = [];
+const game = { info: null, running: false, stop: false, wakeLock: null };
+const buttons = { pressed: [], held: new Set(), gamepad: new Set(), dpad: null };
+
+function press(button) {
+  if (buttons.held.has(button)) return;
+  buttons.pressed.push(button);
+  buttons.held.add(button);
+}
+
+function release(button) {
+  buttons.held.delete(button);
+}
+
+function releaseAll() {
+  buttons.held.clear();
+  buttons.gamepad.clear();
+  setDpad(null);
+}
+
+function bests() {
+  return load("bests", {});
+}
+
+function showGame(name) {
+  if (game.running) return;
+  game.info = gameList.find((g) => g.name === name) || gameList[0];
+  save("game", game.info.name);
+  const { info } = game;
+  $("game-title").textContent = info.name[0].toUpperCase() + info.name.slice(1);
+  $("game-about").textContent = info.about;
+  $("game-controls").textContent = info.controls;
+  $("game-score").textContent = "0";
+  $("game-best").textContent = bests()[info.name] || 0;
+  const first = bridge.game_open(info.name, randomSeed());
+  drawFrame($("game-canvas").getContext("2d"), fromHex(first), $("game-canvas").width);
+  $("game-picker").replaceChildren(
+    ...gameList.map((g) => tabButton(g.name, g === info, () => showGame(g.name))),
+  );
+}
+
+function randomSeed() {
+  return Math.floor(Math.random() * 2 ** 31);
+}
+
+function updateGameButtons() {
+  $("game-play").hidden = $("game-stream").hidden = game.running;
+  $("game-stop").hidden = !game.running;
+  document.body.classList.toggle("playing", game.running);
+}
+
+// Play here, or on the light too (streamed). Each tick: read the buttons, play, draw, send.
+async function playGame(onLight) {
+  if (game.running) return;
+  const { info } = game;
+  const run = async () => {
+    bridge.game_open(info.name, randomSeed(), bests()[info.name] || 0);
+    if (onLight) {
+      await light.run(JSON.parse(bridge.stream_begin(100, clock())));
+      Object.assign(streaming, { item: { name: info.name }, stop: false });
+      setBusy(true);
+    }
+    Object.assign(game, { running: true, stop: false });
+    updateGameButtons();
+    releaseAll();
+    keepAwake(true);
+    log(`playing ${info.name}${onLight ? " on the light" : ""}`);
+    const canvas = $("game-canvas");
+    let due = performance.now();
+    try {
+      while (!game.stop && !(onLight && (streaming.stop || !light.connected))) {
+        if (!document.hidden) {
+          pollGamepad();
+          const pressed = JSON.stringify(buttons.pressed);
+          buttons.pressed = [];
+          const tick = JSON.parse(bridge.game_tick(pressed, JSON.stringify([...buttons.held]), clock()));
+          drawFrame(canvas.getContext("2d"), fromHex(tick.pixels), canvas.width);
+          showScore(info, tick);
+          for (const hex of tick.packets) await light.send(fromHex(hex), true);
+        }
+        due = Math.max(due + 1000 / info.fps, performance.now()); // don't race to catch up
+        await sleep(due - performance.now());
+      }
+    } finally {
+      game.running = false;
+      keepAwake(false);
+      updateGameButtons();
+      if (onLight) {
+        const end = JSON.parse(bridge.stream_end(100));
+        streaming.item = null;
+        if (light.connected) await light.run(end);
+      }
+      log(`stopped ${info.name}`);
+    }
+  };
+  if (onLight) await withLight(run);
+  else await run();
+}
+
+function showScore(info, tick) {
+  $("game-score").textContent = tick.score;
+  const all = bests();
+  if (tick.best > (all[info.name] || 0)) {
+    all[info.name] = tick.best;
+    save("bests", all);
+  }
+  $("game-best").textContent = all[info.name] || 0;
+}
+
+function stopGame() {
+  game.stop = true;
+}
+
+// Phones dim and sleep without a touch for a while, which would end a stream mid-game.
+async function keepAwake(on) {
+  try {
+    if (on && navigator.wakeLock) game.wakeLock = await navigator.wakeLock.request("screen");
+    else if (!on && game.wakeLock) await game.wakeLock.release();
+  } catch {
+    // not allowed here: the screen may dim, that's all
+  }
+}
+
+function onKey(event, down) {
+  if (view !== "Games" || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target.closest && event.target.closest("input, select, textarea")) return;
+  const button = KEYS[event.key] || KEYS[event.key.toLowerCase()];
+  if (!button) return;
+  event.preventDefault(); // no scrolling with the arrows or the space bar
+  if (!down) release(button);
+  else if (!event.repeat) press(button);
+}
+
+function pollGamepad() {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  if (!pads.length) return;
+  const pad = pads[0];
+  const now = new Set();
+  for (const [index, button] of Object.entries(PAD_BUTTONS)) {
+    if (pad.buttons[index] && pad.buttons[index].pressed) now.add(button);
+  }
+  const [x = 0, y = 0] = pad.axes;
+  if (x < -STICK) now.add("left");
+  if (x > STICK) now.add("right");
+  if (y < -STICK) now.add("up");
+  if (y > STICK) now.add("down");
+  for (const button of now) if (!buttons.gamepad.has(button)) press(button);
+  for (const button of buttons.gamepad) if (!now.has(button)) release(button);
+  buttons.gamepad = now;
+}
+
+// The touch pad: a round d-pad to slide a thumb around on, and A and B.
+function dpadDirection(event) {
+  const box = $("dpad").getBoundingClientRect();
+  const dx = event.clientX - (box.left + box.width / 2);
+  const dy = event.clientY - (box.top + box.height / 2);
+  if (Math.hypot(dx, dy) < box.width * 0.14) return null; // the middle is neutral
+  if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? "left" : "right";
+  return dy < 0 ? "up" : "down";
+}
+
+function setDpad(direction) {
+  if (direction === buttons.dpad) return;
+  if (buttons.dpad) release(buttons.dpad);
+  buttons.dpad = direction;
+  if (direction) {
+    press(direction);
+    if (navigator.vibrate) navigator.vibrate(8);
+  }
+  $("dpad").querySelectorAll("span").forEach((el) => el.classList.toggle("on", el.dataset.dir === direction));
+}
+
+function wireGames() {
+  document.addEventListener("keydown", (event) => onKey(event, true));
+  document.addEventListener("keyup", (event) => onKey(event, false));
+  window.addEventListener("blur", releaseAll);
+  $("game-play").addEventListener("click", () => playGame(false));
+  $("game-stream").addEventListener("click", () => playGame(true));
+  $("game-stop").addEventListener("click", stopGame);
+
+  const dpad = $("dpad");
+  dpad.addEventListener("pointerdown", (event) => {
+    dpad.setPointerCapture(event.pointerId);
+    setDpad(dpadDirection(event));
+  });
+  dpad.addEventListener("pointermove", (event) => {
+    if (dpad.hasPointerCapture(event.pointerId)) setDpad(dpadDirection(event));
+  });
+  for (const type of ["pointerup", "pointercancel"]) dpad.addEventListener(type, () => setDpad(null));
+  document.querySelectorAll(".pad-button").forEach((el) => {
+    el.addEventListener("pointerdown", (event) => {
+      el.setPointerCapture(event.pointerId);
+      el.classList.add("on");
+      press(el.dataset.button);
+      if (navigator.vibrate) navigator.vibrate(8);
+    });
+    for (const type of ["pointerup", "pointercancel"]) {
+      el.addEventListener(type, () => {
+        el.classList.remove("on");
+        release(el.dataset.button);
+      });
+    }
+  });
+  document.querySelector(".game-main").addEventListener("contextmenu", (event) => event.preventDefault());
+}
+
 // Start ----------------------------------------------------------------------------------
 
 function wire() {
@@ -1342,6 +1564,7 @@ async function boot() {
   if (!navigator.bluetooth) $("unsupported").hidden = false;
   wire();
   wireEditor();
+  wireGames();
   try {
     const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
     text.textContent = "Loading fairyctl…";
@@ -1356,6 +1579,7 @@ async function boot() {
     await sleep(20); // let the text paint before the busy work
     items = JSON.parse(bridge.items(today())).map(decode);
     liveItems = JSON.parse(bridge.live_scenes()).map((scene) => ({ ...scene, live: true }));
+    gameList = JSON.parse(bridge.game_list());
     loadMine();
     restoreDraft();
   } catch (error) {
