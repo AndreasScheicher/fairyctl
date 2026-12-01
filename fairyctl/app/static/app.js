@@ -66,14 +66,18 @@ function frameInterval(speed) {
   return 1000 - 8.5 * speed;
 }
 
-function hsvToCss(hue, saturation, value) {
+function hsvToRgb(hue, saturation, value) {
   const s = saturation / 100;
   const v = value / 100;
   const f = (n) => {
     const k = (n + hue / 60) % 6;
     return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))));
   };
-  return `rgb(${f(5)}, ${f(3)}, ${f(1)})`;
+  return [f(5), f(3), f(1)];
+}
+
+function hsvToCss(hue, saturation, value) {
+  return `rgb(${hsvToRgb(hue, saturation, value).join(", ")})`;
 }
 
 let toastTimer = 0;
@@ -311,7 +315,8 @@ function renderTabs() {
   const nav = $("tabs");
   nav.replaceChildren();
   nav.setAttribute("role", "tablist");
-  const tabs = [["All", items.length], ...groups().map((g) => [g, items.filter((i) => i.group === g).length]), ["Colour", null]];
+  const counts = groups().map((g) => [g, items.filter((i) => i.group === g).length]);
+  const tabs = [["All", items.length], ["Draw", null], ...counts, ["Colour", null]];
   for (const [name, count] of tabs) {
     const button = document.createElement("button");
     button.className = "tab";
@@ -333,11 +338,12 @@ function showTab(name) {
   currentTab = name;
   save("tab", name);
   renderTabs();
-  const colour = name === "Colour";
-  $("colour").hidden = !colour;
-  $("gallery").hidden = colour;
+  $("colour").hidden = name !== "Colour";
+  $("draw").hidden = name !== "Draw";
+  $("gallery").hidden = name === "Colour" || name === "Draw";
   $("weather-live").hidden = name !== "Weather";
-  if (!colour) renderGallery();
+  if (name === "Draw") showEditor();
+  else if (name !== "Colour") renderGallery();
 }
 
 function card(item) {
@@ -373,16 +379,28 @@ function renderGallery() {
   $("gallery").replaceChildren(...shown.map(card));
 }
 
+function forgetCard(id) {
+  const old = cards.get(id);
+  if (!old) return;
+  players.delete(old.player);
+  watcher.unobserve(old);
+  cards.delete(id);
+}
+
 function addItem(item) {
+  forgetCard(item.id);
   const old = items.findIndex((i) => i.id === item.id);
-  const oldCard = cards.get(item.id);
-  if (oldCard) {
-    players.delete(oldCard.player);
-    watcher.unobserve(oldCard);
-    cards.delete(item.id);
+  if (old >= 0) {
+    items[old] = item;
+    return;
   }
-  if (old >= 0) items[old] = item;
-  else items.splice(items.findIndex((i) => i.group === item.group), 0, item); // first in its group
+  const first = items.findIndex((i) => i.group === item.group); // new ones go first in their group
+  items.splice(first < 0 ? 0 : first, 0, item);
+}
+
+function removeItem(id) {
+  forgetCard(id);
+  items = items.filter((i) => i.id !== id);
 }
 
 // Detail sheet -------------------------------------------------------------------
@@ -401,6 +419,7 @@ function openDetail(item) {
   $("speed-label").textContent = still ? "Effect speed" : "Frame speed";
   $("progress").hidden = true;
   $("send-note").textContent = "";
+  $("detail-actions").replaceChildren(...detailActions(item));
   updateDetail();
 
   if (big.player) players.delete(big.player);
@@ -525,6 +544,570 @@ function locate() {
   );
 }
 
+// Drawings: the editor, saving in this browser, files, links and suggestions ---------------
+//
+// A pixel is stored as the light stores it: a hue byte (degrees / 2), white or off.
+// Python turns pixels into the drawing format (fairyctl/drawing.py) and checks it.
+
+const PIXEL_OFF = 0xfe;
+const PIXEL_WHITE = 0xff;
+const MAX_FRAMES = 8;
+const UNDO_LIMIT = 50;
+const PALETTE = [0, 15, 25, 60, 90, 115, 140, 160, PIXEL_WHITE]; // red ... magenta, white
+const REPO = "https://github.com/AndreasScheicher/fairyctl";
+
+const editor = {
+  id: null, // this browser's id for a saved drawing; null until saved
+  by: "",
+  frames: [blankFrame()],
+  current: 0,
+  colour: 25,
+  tool: "pen",
+  mirror: false,
+  painting: false,
+  last: null,
+  undo: [],
+  playTimer: 0,
+};
+
+function blankFrame() {
+  return new Uint8Array(SIZE * SIZE).fill(PIXEL_OFF);
+}
+
+function pixelRgb(pixel) {
+  if (pixel === PIXEL_OFF) return [0, 0, 0];
+  if (pixel === PIXEL_WHITE) return [255, 255, 255];
+  return hsvToRgb(pixel * 2, 100, 100);
+}
+
+function frameRgb(frame) {
+  const rgb = new Uint8Array(SIZE * SIZE * 3);
+  frame.forEach((pixel, i) => rgb.set(pixelRgb(pixel), i * 3));
+  return rgb;
+}
+
+// Storage: saved drawings in this browser only ----------------------------------------------
+
+function savedDrawings() {
+  return load("drawings", {}); // id -> drawing file text
+}
+
+function storeDrawings(drawings) {
+  try {
+    localStorage.setItem("fairyctl.drawings", JSON.stringify(drawings));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function mineItem(id, text) {
+  const item = decode(JSON.parse(bridge.drawing_item(text, `mine/${id}`, "Mine")));
+  item.localId = id;
+  item.text = text;
+  return item;
+}
+
+function loadMine() {
+  for (const [id, text] of Object.entries(savedDrawings())) {
+    try {
+      addItem(mineItem(id, text));
+    } catch (error) {
+      log(`skipped a saved drawing: ${errorText(error)}`);
+    }
+  }
+}
+
+let draftTimer = 0;
+function saveDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => save("draft", editorState()), 300);
+}
+
+function editorState() {
+  return {
+    id: editor.id,
+    by: editor.by,
+    name: $("draw-name").value,
+    speed: Number($("draw-speed").value),
+    frames: editor.frames.map((f) => Array.from(f)),
+  };
+}
+
+function restoreDraft() {
+  const draft = load("draft", null);
+  if (!draft || !Array.isArray(draft.frames) || !draft.frames.length) return;
+  editor.id = draft.id || null;
+  editor.by = draft.by || "";
+  editor.frames = draft.frames.slice(0, MAX_FRAMES).map((f) => Uint8Array.from(f));
+  $("draw-name").value = draft.name || "";
+  $("draw-speed").value = draft.speed ?? 40;
+}
+
+// Drawing on the canvas ------------------------------------------------------------------------
+
+function showEditor() {
+  const canvas = $("paint");
+  const size = Math.round(canvas.clientWidth * Math.min(window.devicePixelRatio || 1, 2));
+  if (size > 0 && canvas.width !== size) canvas.width = canvas.height = size;
+  $("draw-speed-out").textContent = `${$("draw-speed").value}%`;
+  drawEditor();
+  renderFrames();
+}
+
+function drawEditor() {
+  const canvas = $("paint");
+  const ctx = canvas.getContext("2d");
+  const size = canvas.width;
+  const cell = size / SIZE;
+  const frame = editor.frames[editor.current];
+  const playing = Boolean(editor.playTimer);
+  const onion = $("onion").checked && !playing && editor.current > 0 ? editor.frames[editor.current - 1] : null;
+  ctx.fillStyle = "#050608";
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    const cx = ((i % SIZE) + 0.5) * cell;
+    const cy = (Math.floor(i / SIZE) + 0.5) * cell;
+    if (frame[i] !== PIXEL_OFF) {
+      const [r, g, b] = pixelRgb(frame[i]);
+      dot(ctx, cx, cy, cell * 0.5, `rgba(${r},${g},${b},0.22)`);
+      dot(ctx, cx, cy, cell * 0.34, `rgb(${r},${g},${b})`);
+    } else if (onion && onion[i] !== PIXEL_OFF) {
+      const [r, g, b] = pixelRgb(onion[i]);
+      dot(ctx, cx, cy, cell * 0.3, `rgba(${r},${g},${b},0.3)`);
+    } else {
+      dot(ctx, cx, cy, cell * 0.12, "#262c38");
+    }
+  }
+  if (editor.mirror) {
+    ctx.strokeStyle = "rgba(255, 181, 71, 0.45)";
+    ctx.lineWidth = Math.max(1, size / 300);
+    ctx.beginPath();
+    ctx.moveTo(size / 2, 0);
+    ctx.lineTo(size / 2, size);
+    ctx.stroke();
+  }
+}
+
+function renderFrames() {
+  const strip = $("frames");
+  strip.replaceChildren();
+  editor.frames.forEach((frame, index) => {
+    const button = document.createElement("button");
+    button.setAttribute("aria-label", `Frame ${index + 1}`);
+    button.setAttribute("aria-current", String(index === editor.current));
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 88;
+    drawFrame(canvas.getContext("2d"), frameRgb(frame), 88, true);
+    const number = document.createElement("span");
+    number.textContent = index + 1;
+    button.append(canvas, number);
+    button.addEventListener("click", () => {
+      stopPlaying();
+      editor.current = index;
+      showEditor();
+    });
+    strip.append(button);
+  });
+  $("frame-add").disabled = editor.frames.length >= MAX_FRAMES;
+  $("frame-delete").disabled = editor.frames.length <= 1;
+}
+
+function changed() {
+  drawEditor();
+  const thumb = $("frames").children[editor.current]?.querySelector("canvas");
+  if (thumb) drawFrame(thumb.getContext("2d"), frameRgb(editor.frames[editor.current]), thumb.width, true);
+  saveDraft();
+}
+
+function remember() {
+  editor.undo.push({ frames: editor.frames.map((f) => f.slice()), current: editor.current });
+  if (editor.undo.length > UNDO_LIMIT) editor.undo.shift();
+}
+
+function undo() {
+  const last = editor.undo.pop();
+  if (!last) return;
+  editor.frames = last.frames;
+  editor.current = Math.min(last.current, last.frames.length - 1);
+  showEditor();
+  saveDraft();
+}
+
+function cellAt(event) {
+  const box = $("paint").getBoundingClientRect();
+  const clamp = (v) => Math.min(SIZE - 1, Math.max(0, Math.floor(v * SIZE)));
+  return [clamp((event.clientX - box.left) / box.width), clamp((event.clientY - box.top) / box.height)];
+}
+
+function paint(x, y) {
+  const frame = editor.frames[editor.current];
+  const value = editor.tool === "erase" ? PIXEL_OFF : editor.colour;
+  frame[y * SIZE + x] = value;
+  if (editor.mirror) frame[y * SIZE + (SIZE - 1 - x)] = value;
+}
+
+function paintLine([x0, y0], [x1, y1]) {
+  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (let i = 0; i <= steps; i++) {
+    paint(Math.round(x0 + ((x1 - x0) * i) / steps), Math.round(y0 + ((y1 - y0) * i) / steps));
+  }
+}
+
+function fill(x, y) {
+  const frame = editor.frames[editor.current];
+  const target = frame[y * SIZE + x];
+  const value = editor.colour;
+  if (target === value) return;
+  const stack = [[x, y]];
+  while (stack.length) {
+    const [cx, cy] = stack.pop();
+    if (cx < 0 || cy < 0 || cx >= SIZE || cy >= SIZE || frame[cy * SIZE + cx] !== target) continue;
+    frame[cy * SIZE + cx] = value;
+    stack.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
+  }
+}
+
+function setTool(tool) {
+  editor.tool = tool;
+  document.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === tool)));
+}
+
+function setColour(pixel) {
+  editor.colour = pixel;
+  if (pixel !== PIXEL_WHITE) $("paint-hue").value = pixel;
+  $("paint-hue-out").textContent = pixel === PIXEL_WHITE ? "white" : `${pixel * 2}°`;
+  document.querySelectorAll("#palette button").forEach((b) =>
+    b.setAttribute("aria-pressed", String(Number(b.dataset.pixel) === pixel)),
+  );
+  if (editor.tool === "erase" || editor.tool === "pick") setTool("pen");
+}
+
+function onPointerDown(event) {
+  event.preventDefault();
+  stopPlaying();
+  try {
+    $("paint").setPointerCapture(event.pointerId); // keep drawing when the finger leaves the canvas
+  } catch {
+    // the pointer is already gone
+  }
+  const [x, y] = cellAt(event);
+  const frame = editor.frames[editor.current];
+  if (editor.tool === "pick") {
+    if (frame[y * SIZE + x] !== PIXEL_OFF) setColour(frame[y * SIZE + x]);
+    setTool("pen");
+    return;
+  }
+  remember();
+  if (editor.tool === "fill") {
+    fill(x, y);
+    if (editor.mirror) fill(SIZE - 1 - x, y);
+  } else {
+    editor.painting = true;
+    editor.last = [x, y];
+    paint(x, y);
+  }
+  changed();
+}
+
+function onPointerMove(event) {
+  if (!editor.painting) return;
+  const cell = cellAt(event);
+  if (cell[0] === editor.last[0] && cell[1] === editor.last[1]) return;
+  paintLine(editor.last, cell);
+  editor.last = cell;
+  changed();
+}
+
+function stopPainting() {
+  editor.painting = false;
+}
+
+// Frames and playback ---------------------------------------------------------------------------
+
+function addFrame() {
+  if (editor.frames.length >= MAX_FRAMES) return;
+  stopPlaying();
+  remember();
+  editor.frames.splice(editor.current + 1, 0, editor.frames[editor.current].slice());
+  editor.current += 1;
+  showEditor();
+  saveDraft();
+}
+
+function deleteFrame() {
+  if (editor.frames.length <= 1) return;
+  stopPlaying();
+  remember();
+  editor.frames.splice(editor.current, 1);
+  editor.current = Math.min(editor.current, editor.frames.length - 1);
+  showEditor();
+  saveDraft();
+}
+
+function togglePlay() {
+  if (editor.playTimer) {
+    stopPlaying();
+    return;
+  }
+  if (editor.frames.length < 2) {
+    toast("Add a frame to make an animation.");
+    return;
+  }
+  $("play").setAttribute("aria-pressed", "true");
+  $("play").textContent = "Stop";
+  const step = () => {
+    editor.current = (editor.current + 1) % editor.frames.length;
+    drawEditor();
+    editor.playTimer = setTimeout(step, frameInterval(Number($("draw-speed").value)));
+  };
+  editor.playTimer = setTimeout(step, 0);
+}
+
+function stopPlaying() {
+  if (!editor.playTimer) return;
+  clearTimeout(editor.playTimer);
+  editor.playTimer = 0;
+  $("play").setAttribute("aria-pressed", "false");
+  $("play").textContent = "Play";
+  showEditor();
+}
+
+// Saving, opening and sharing -------------------------------------------------------------------
+
+function drawingText() {
+  const name = $("draw-name").value.trim() || "Untitled";
+  const frames = JSON.stringify(editor.frames.map((f) => Array.from(f)));
+  return bridge.save_drawing(name, Number($("draw-speed").value), editor.by, frames);
+}
+
+function saveDrawing() {
+  let text;
+  try {
+    text = drawingText();
+  } catch (error) {
+    toast(errorText(error), true);
+    return null;
+  }
+  editor.id = editor.id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+  const drawings = savedDrawings();
+  drawings[editor.id] = text;
+  if (!storeDrawings(drawings)) {
+    toast("This browser won't store drawings here. Export it to keep it.", true);
+  }
+  const item = mineItem(editor.id, text);
+  addItem(item);
+  renderTabs();
+  saveDraft();
+  toast(`Saved ${item.name}`);
+  return item;
+}
+
+function openInEditor(text, id = null) {
+  const opened = JSON.parse(bridge.open_drawing(text)); // throws if it isn't a drawing
+  stopPlaying();
+  editor.id = id;
+  editor.by = opened.drawing.by || "";
+  editor.frames = opened.pixels.map((f) => Uint8Array.from(f));
+  editor.current = 0;
+  editor.undo = [];
+  $("draw-name").value = opened.drawing.name;
+  $("draw-speed").value = opened.drawing.speed;
+  closeDetail();
+  showTab("Draw");
+  saveDraft();
+}
+
+function newDrawing() {
+  if (editor.frames.some((f) => f.some((p) => p !== PIXEL_OFF)) && !confirm("Start a new drawing? Save this one first if you want to keep it.")) {
+    return;
+  }
+  stopPlaying();
+  editor.id = null;
+  editor.by = "";
+  editor.frames = [blankFrame()];
+  editor.current = 0;
+  editor.undo = [];
+  $("draw-name").value = "";
+  showEditor();
+  saveDraft();
+}
+
+function slug(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "drawing";
+}
+
+function exportDrawing(text) {
+  const name = JSON.parse(text).name;
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  link.download = `${slug(name)}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function importFile(file) {
+  try {
+    openInEditor(await file.text());
+    toast("Opened. Save it to keep it in this browser.");
+  } catch (error) {
+    toast(`Not a drawing: ${errorText(error)}`, true);
+  }
+}
+
+// Share links carry the drawing after "#", which browsers never send to the server.
+async function packLink(text) {
+  const compact = JSON.stringify(JSON.parse(text));
+  const stream = new Blob([compact]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  const base64 = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  return `${location.origin}${location.pathname}#draw=${base64}`;
+}
+
+async function unpackLink(data) {
+  const base64 = data.replaceAll("-", "+").replaceAll("_", "/");
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Response(stream).text();
+}
+
+async function shareDrawing(text) {
+  const url = await packLink(text);
+  const title = JSON.parse(text).name;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, url });
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Link copied");
+  } catch {
+    prompt("Copy this link:", url);
+  }
+}
+
+async function openSharedLink() {
+  const match = location.hash.match(/^#draw=([\w-]+)$/);
+  if (!match) return;
+  history.replaceState(null, "", location.pathname + location.search); // a reload won't reopen it
+  try {
+    openInEditor(await unpackLink(match[1]));
+    toast("Opened a shared drawing. Save it to keep it.");
+  } catch (error) {
+    toast(`That link has no drawing: ${errorText(error)}`, true);
+  }
+}
+
+function suggestDrawing(text) {
+  const ok = confirm(
+    "This opens GitHub with your drawing filled in. Nothing is sent until you submit " +
+      "the issue there, and then it's public under your GitHub account. Continue?",
+  );
+  if (!ok) return;
+  const name = JSON.parse(text).name;
+  const query = new URLSearchParams({ template: "drawing.yml", title: `Drawing: ${name}`, drawing: text });
+  window.open(`${REPO}/issues/new?${query}`, "_blank", "noopener");
+}
+
+function deleteDrawing(item) {
+  if (!confirm(`Delete ${item.name} from this browser?`)) return;
+  const drawings = savedDrawings();
+  delete drawings[item.localId];
+  storeDrawings(drawings);
+  if (editor.id === item.localId) editor.id = null;
+  removeItem(item.id);
+  closeDetail();
+  renderTabs();
+  renderGallery();
+}
+
+function actionButton(label, action) {
+  const button = document.createElement("button");
+  button.className = "button";
+  button.textContent = label;
+  button.addEventListener("click", action);
+  return button;
+}
+
+function detailActions(item) {
+  if (item.group === "Mine") {
+    return [
+      actionButton("Edit", () => openInEditor(item.text, item.localId)),
+      actionButton("Share link", () => shareDrawing(item.text)),
+      actionButton("Export", () => exportDrawing(item.text)),
+      actionButton("Suggest for the library", () => suggestDrawing(item.text)),
+      actionButton("Delete", () => deleteDrawing(item)),
+    ];
+  }
+  if (item.group === "Drawings") {
+    const text = () => bridge.library_drawing(item.id.split("/")[1]);
+    return [
+      actionButton("Edit a copy", () => openInEditor(text())),
+      actionButton("Export", () => exportDrawing(text())),
+    ];
+  }
+  return [];
+}
+
+function wireEditor() {
+  const canvas = $("paint");
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", stopPainting);
+  canvas.addEventListener("pointercancel", stopPainting);
+  window.addEventListener("resize", () => currentTab === "Draw" && showEditor());
+
+  document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
+  $("mirror").addEventListener("click", () => {
+    editor.mirror = !editor.mirror;
+    $("mirror").setAttribute("aria-pressed", String(editor.mirror));
+    drawEditor();
+  });
+  $("undo").addEventListener("click", undo);
+  for (const pixel of PALETTE) {
+    const button = document.createElement("button");
+    button.dataset.pixel = pixel;
+    button.style.background = `rgb(${pixelRgb(pixel).join(", ")})`;
+    button.setAttribute("aria-label", pixel === PIXEL_WHITE ? "White" : `Hue ${pixel * 2}`);
+    button.addEventListener("click", () => setColour(pixel));
+    $("palette").append(button);
+  }
+  $("paint-hue").addEventListener("input", () => setColour(Number($("paint-hue").value)));
+  $("onion").addEventListener("change", drawEditor);
+
+  $("frame-add").addEventListener("click", addFrame);
+  $("frame-delete").addEventListener("click", deleteFrame);
+  $("play").addEventListener("click", togglePlay);
+  $("draw-name").addEventListener("input", saveDraft);
+  $("draw-speed").addEventListener("input", () => {
+    $("draw-speed-out").textContent = `${$("draw-speed").value}%`;
+    saveDraft();
+  });
+  $("draw-save").addEventListener("click", saveDrawing);
+  $("draw-send").addEventListener("click", () => {
+    const item = saveDrawing();
+    if (item) openDetail(item);
+  });
+  $("draw-new").addEventListener("click", newDrawing);
+  $("draw-clear").addEventListener("click", () => {
+    remember();
+    editor.frames[editor.current].fill(PIXEL_OFF);
+    changed();
+  });
+  $("draw-import").addEventListener("click", () => $("import-file").click());
+  $("import-file").addEventListener("change", (event) => {
+    const [file] = event.target.files;
+    if (file) importFile(file);
+    event.target.value = "";
+  });
+  window.addEventListener("hashchange", openSharedLink);
+  setColour(editor.colour);
+}
+
 // Start ----------------------------------------------------------------------------------
 
 function wire() {
@@ -580,6 +1163,7 @@ async function boot() {
   const text = $("boot-text");
   if (!navigator.bluetooth) $("unsupported").hidden = false;
   wire();
+  wireEditor();
   try {
     const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
     text.textContent = "Loading fairyctl…";
@@ -593,6 +1177,8 @@ async function boot() {
     text.textContent = "Drawing every scene…";
     await sleep(20); // let the text paint before the busy work
     items = JSON.parse(bridge.items(today())).map(decode);
+    loadMine();
+    restoreDraft();
   } catch (error) {
     $("boot").querySelector(".spinner").hidden = true;
     text.textContent = `Could not start: ${errorText(error)}`;
@@ -612,11 +1198,12 @@ async function boot() {
   updateColour();
 
   const saved = load("tab", "All");
-  showTab(saved === "Colour" || groups().includes(saved) ? saved : "All");
   setBusy(false);
   $("boot").hidden = true;
+  showTab(["Colour", "Draw", ...groups()].includes(saved) ? saved : "All");
   requestAnimationFrame(tick);
   if (place && saved === "Weather") fetchWeather();
+  openSharedLink();
 }
 
 boot();

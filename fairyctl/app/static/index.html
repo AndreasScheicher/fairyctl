@@ -77,6 +77,46 @@
         <button id="send-preset" class="button primary wide needs-light" disabled>Start preset</button>
       </div>
     </section>
+    <section id="draw" class="draw" hidden>
+      <div class="draw-stage">
+        <canvas id="paint" width="480" height="480" role="img" aria-label="Drawing canvas, 20 by 20 pixels"></canvas>
+        <div id="frames" class="frames" aria-label="Frames"></div>
+        <div class="frame-buttons">
+          <button id="frame-add" class="button">+ Frame</button>
+          <button id="frame-delete" class="button">Delete frame</button>
+          <button id="play" class="button" aria-pressed="false">Play</button>
+          <label class="check"><input id="onion" type="checkbox" checked> Onion skin</label>
+        </div>
+      </div>
+      <div class="draw-side">
+        <div class="panel">
+          <div class="tools" role="group" aria-label="Tools">
+            <button class="tool" data-tool="pen" aria-pressed="true">Pen</button>
+            <button class="tool" data-tool="erase" aria-pressed="false">Eraser</button>
+            <button class="tool" data-tool="fill" aria-pressed="false">Fill</button>
+            <button class="tool" data-tool="pick" aria-pressed="false">Picker</button>
+            <button id="mirror" class="tool" aria-pressed="false">Mirror</button>
+            <button id="undo" class="tool">Undo</button>
+          </div>
+          <div id="palette" class="palette" aria-label="Colours"></div>
+          <label class="slider">Hue <output id="paint-hue-out"></output>
+            <input id="paint-hue" class="hue" type="range" min="0" max="179" value="25"></label>
+        </div>
+        <div class="panel">
+          <label class="field">Name <input id="draw-name" type="text" maxlength="40" placeholder="Untitled"></label>
+          <label class="slider">Frame speed <output id="draw-speed-out"></output>
+            <input id="draw-speed" type="range" min="0" max="100" value="40"></label>
+          <div class="draw-actions">
+            <button id="draw-save" class="button primary">Save</button>
+            <button id="draw-send" class="button">Save and send…</button>
+            <button id="draw-new" class="button">New</button>
+            <button id="draw-clear" class="button">Clear frame</button>
+            <button id="draw-import" class="button">Import file</button>
+          </div>
+          <p class="hint">Drawings stay in this browser. Export or share one to keep a copy elsewhere.</p>
+        </div>
+      </div>
+    </section>
   </main>
 
   <aside id="detail" class="detail" hidden aria-labelledby="detail-title">
@@ -95,6 +135,7 @@
         <button id="send" class="button primary wide needs-light" disabled>Send to light</button>
         <div id="progress" class="progress" hidden><div></div></div>
         <p id="send-note" class="hint"></p>
+        <div id="detail-actions" class="actions"></div>
       </div>
     </div>
   </aside>
@@ -103,6 +144,8 @@
     <summary>Log</summary>
     <pre id="log"></pre>
   </details>
+
+  <input id="import-file" type="file" accept=".json,application/json" hidden>
 
   <div id="toast" class="toast" role="status" hidden></div>
 
