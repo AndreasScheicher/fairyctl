@@ -1,0 +1,136 @@
+"""The game engine: games are pure Python, so the command line and the web app run
+the same code, and tests can play them without a light or a keyboard.
+
+A game advances one tick at a time at its own fixed pace (GameInfo.fps). Each tick
+it gets the buttons pressed since the last tick and those held down right now, and
+draws a 20x20 picture. Streaming sends only the pixels that change, so a game
+should keep most of the picture still between ticks: a black background, solid
+colours, and no scrolling texture.
+"""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from fairyctl.drivers import hello_fairy_curtain as curtain
+from fairyctl.render import BIG, SMALL, WHITE, YELLOW, Canvas
+
+UP, DOWN, LEFT, RIGHT, A, B = "up", "down", "left", "right", "a", "b"
+BUTTONS = (UP, DOWN, LEFT, RIGHT, A, B)
+SIZE = curtain.CURTAIN_COLUMNS
+
+
+@dataclass(frozen=True)
+class Input:
+    """The buttons for one tick: pressed since the last tick (in order, even if let
+    go again in between), and held down right now."""
+
+    pressed: tuple[str, ...] = ()
+    held: frozenset[str] = field(default_factory=frozenset)
+
+    def __post_init__(self) -> None:
+        unknown = (set(self.pressed) | self.held) - set(BUTTONS)
+        if unknown:
+            raise ValueError(f"unknown buttons: {', '.join(sorted(unknown))}")
+
+    def any_pressed(self) -> bool:
+        return bool(self.pressed)
+
+
+NOTHING = Input()
+
+
+class Controller:
+    """Collects button presses and releases between ticks."""
+
+    def __init__(self) -> None:
+        self._pressed: list[str] = []
+        self._held: set[str] = set()
+
+    def press(self, button: str) -> None:
+        self._pressed.append(button)
+        self._held.add(button)
+
+    def release(self, button: str) -> None:
+        self._held.discard(button)
+
+    def read(self) -> Input:
+        """This tick's input; the presses are then forgotten."""
+        keys = Input(tuple(self._pressed), frozenset(self._held))
+        self._pressed.clear()
+        return keys
+
+
+class Game(Protocol):
+    score: int
+    over: bool
+
+    def step(self, keys: Input) -> None: ...
+
+    def draw(self) -> curtain.Grid: ...
+
+
+@dataclass(frozen=True)
+class GameInfo:
+    """A game's maker (given a random.Random), its pace, and how to play it."""
+
+    make: Callable[[random.Random], Game]
+    fps: float
+    about: str
+    controls: str
+
+
+CROWN = ["#.#.#", "#####", "#####"]
+
+
+def score_card(score: int, best: int) -> curtain.Grid:
+    """The score in big digits, and the best so far under a small crown."""
+    canvas = Canvas()
+    text = str(score)
+    font = BIG if BIG.width(text) <= SIZE else SMALL
+    canvas.text((SIZE - font.width(text)) // 2, 3, text, YELLOW, font)
+    best_text = str(best)
+    width = len(CROWN[0]) + 2 + SMALL.width(best_text)
+    left = (SIZE - width) // 2
+    canvas.bitmap(left, 13, CROWN, {"#": YELLOW})
+    canvas.text(left + len(CROWN[0]) + 2, 12, best_text, WHITE)
+    return canvas.grid()
+
+
+class Play:
+    """Rounds of one game, one after another. When a round ends, its last picture
+    stays a moment (so you see what happened), then the score shows until a button
+    is pressed, which starts the next round."""
+
+    def __init__(self, info: GameInfo, rng: random.Random, best: int = 0) -> None:
+        self.info = info
+        self.rng = rng
+        self.game = info.make(rng)
+        self.best = best
+        self._ended = 0  # ticks since the round ended
+
+    @property
+    def score(self) -> int:
+        return self.game.score
+
+    @property
+    def over(self) -> bool:
+        return self.game.over
+
+    def tick(self, keys: Input = NOTHING) -> curtain.Grid:
+        if not self.game.over:
+            self.game.step(keys)
+            if self.game.over:
+                self.best = max(self.best, self.game.score)
+                self._ended = 0
+            return self.game.draw()
+        self._ended += 1
+        if self._ended <= self.info.fps:  # a second to see what happened
+            return self.game.draw()
+        if keys.any_pressed():
+            self.game = self.info.make(self.rng)
+            return self.game.draw()
+        return score_card(self.game.score, self.best)

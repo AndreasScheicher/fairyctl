@@ -1,0 +1,44 @@
+"""Games to play on the curtain, streamed live: `fairyctl play`, or the web app's
+Games section with the keyboard, a touch pad on phones, or a gamepad.
+
+Each game is pure Python (see engine.py), registered here with its pace and how
+to play it.
+"""
+
+from __future__ import annotations
+
+from fairyctl.games import blocks, bricks, leap, pong, snake
+from fairyctl.games.engine import GameInfo
+
+GAMES: dict[str, GameInfo] = {
+    "snake": GameInfo(
+        snake.Snake,
+        snake.FPS,
+        "Eat the apples and grow, but don't bite yourself",
+        "Arrows steer. The edges wrap round.",
+    ),
+    "blocks": GameInfo(
+        blocks.Blocks,
+        blocks.FPS,
+        "Falling shapes: fill a row to clear it",
+        "Left and right move, up or A turns, down falls faster, B drops.",
+    ),
+    "leap": GameInfo(
+        leap.Leap,
+        leap.FPS,
+        "Run and jump through an endless land made up as you go",
+        "Left and right run, up or A jumps (hold for higher). Land on crawlers.",
+    ),
+    "bricks": GameInfo(
+        bricks.Bricks,
+        bricks.FPS,
+        "Bounce the ball to break the wall of bricks",
+        "Left and right move the paddle, up or A launches the ball.",
+    ),
+    "pong": GameInfo(
+        pong.Pong,
+        pong.FPS,
+        "Pong against the computer, first to 7",
+        "Up and down move your paddle, the green one on the left.",
+    ),
+}
