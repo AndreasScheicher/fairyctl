@@ -183,6 +183,26 @@ heartbeat` show test pictures and animations.
 | `wreath`   | Today's Advent wreath with each flame flickering on its own, a draught bending them now and then, and snow drifting down |
 | `snowfall` | Snow falling on a village at night and settling, windows lighting up and going dark, and now and then a sleigh |
 
+### Machines
+
+Engines in cross-section, each moving as the real mechanism does: pistons follow the
+crank-slider formula and the Wankel's rotor keeps its tips on the housing's
+epitrochoid. The gas is coloured by its temperature from a simple ideal-gas cycle
+(squeezed and expanded adiabatically, heated by the burn): blue when fresh, violet
+when squeezed, yellow while it burns, red as it expands and magenta as exhaust.
+White dots show gas flowing through the ports.
+
+| Name        | What you see |
+|-------------|--------------|
+| `otto`      | A four-stroke petrol engine: the intake valve drops and blue charge flows in, the piston squeezes it (it warms to violet), the spark starts a flame front that sweeps the cylinder, the hot gas drives the piston down and cools, and the rising piston pushes it out of the exhaust. Two turns of the crank per cycle |
+| `diesel`    | The same engine as a diesel: it draws in only air and squeezes it twice as hard (18:1), so the air gets hot enough that fuel sprayed in (green) lights in several places at once, with no spark |
+| `twostroke` | A two-stroke with no valves: going down, the piston uncovers the exhaust port and then the transfer port, and fresh charge from the crankcase sweeps the burnt gas out (a little escapes with it, which is why two-strokes smoke). Going up, it squeezes the charge while the crankcase sucks more in past a reed valve. A bang every turn |
+| `wankel`    | A Wankel rotary engine: the triangular rotor turns at a third of the shaft's speed, and each of its three faces carries a pocket of gas through all four strokes, past the ports at the top and the two spark plugs at the bottom |
+| `inline4`   | Four cylinders firing in the order 1-3-4-2, half a turn apart, so one is always pushing. The outer pair move together, and so do the inner pair |
+| `radial`    | A seven-cylinder radial engine, every piston linked to one crank pin. Firing every other cylinder (1-3-5-7-2-4-6) spaces the bangs evenly over two turns, which only works with an odd number of cylinders |
+| `jet`       | A turbojet from the side: the compressor squeezes the air (it slows, crowds together and warms), fuel burns in it, and the hot gas spins the turbine, which drives the compressor through the shaft, before it rushes out of the nozzle: the Brayton cycle |
+| `stirling`  | An alpha Stirling engine that runs on heat from outside. The same gas shuttles through a regenerator between a hot cylinder over a flame and a cold one with fins. The hot piston is a quarter turn ahead, so the gas expands while it's mostly hot and is squeezed while it's mostly cold |
+
 ### Ambient
 
 | Name       | What you see |

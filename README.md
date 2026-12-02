@@ -30,7 +30,7 @@ The light can show two kinds of things, and fairyctl does both:
   and snowman, an Advent wreath and calendar that follow the date (the calendar's
   door opens live with space), and drawings.
   Plus tram departures from live data.
-- **56 live scenes**, each a real simulation or real data: the Earth turning, its
+- **64 live scenes**, each a real simulation or real data: the Earth turning, its
   night side with city lights right now, the live weather, the Moon tonight, the
   space station overhead, the planets today, today's daylight, the tide,
   chaotic double pendulums, a magnet's phase transition, Turing patterns, the
@@ -38,8 +38,10 @@ The light can show two kinds of things, and fairyctl does both:
   walk, Bernstein–Vazirani, teleportation), Fourier epicycles, fractals (Mandelbrot,
   Julia, Newton, the chaos game, the Burning Ship, Lyapunov, Apollonian gaskets,
   Barnsley's fern), the road to chaos, strange attractors, L-systems, cellular
-  automata, Langton's ant, Ulam's spiral, sorting algorithms, a growing snowflake, a
-  Christmas countdown and snow on a Christmas village.
+  automata, Langton's ant, Ulam's spiral, sorting algorithms, engines in
+  cross-section (four-stroke, diesel, two-stroke, Wankel, inline four, radial, jet,
+  Stirling), a growing snowflake, a Christmas countdown and snow on a Christmas
+  village.
 - **6 games**, played live on the curtain: snake, falling blocks, a platformer
   through an endless generated land, invaders, bricks and pong. Arrow keys on a laptop, a touch
   pad on a phone, or a gamepad ([below](#games)).

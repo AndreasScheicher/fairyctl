@@ -8,6 +8,7 @@ leaves a pixel untouched and other characters pick a colour from a palette.
 from __future__ import annotations
 
 import colorsys
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -123,6 +124,29 @@ class Canvas:
         for dy in range(height):
             for dx in range(width):
                 self.set(x + dx, y + dy, colour)
+
+    def line(self, start: tuple[float, float], end: tuple[float, float], colour: RGB) -> None:
+        """A straight line between two points, which needn't be on whole pixels."""
+        (x0, y0), (x1, y1) = start, end
+        steps = max(1, math.ceil(max(abs(x1 - x0), abs(y1 - y0)) * 2))
+        for i in range(steps + 1):
+            f = i / steps
+            self.set(round(x0 + (x1 - x0) * f), round(y0 + (y1 - y0) * f), colour)
+
+    def ring(self, cx: float, cy: float, radius: float, colour: RGB) -> None:
+        """The pixels within half a pixel of a circle, symmetric even round a centre
+        between pixels."""
+        for y in range(math.floor(cy - radius - 1), math.ceil(cy + radius + 2)):
+            for x in range(math.floor(cx - radius - 1), math.ceil(cx + radius + 2)):
+                if abs(math.hypot(x - cx, y - cy) - radius) < 0.5:
+                    self.set(x, y, colour)
+
+    def disc(self, cx: float, cy: float, radius: float, colour: RGB) -> None:
+        """The pixels whose centres are within `radius` of (cx, cy)."""
+        for y in range(math.floor(cy - radius), math.ceil(cy + radius) + 1):
+            for x in range(math.floor(cx - radius), math.ceil(cx + radius) + 1):
+                if math.hypot(x - cx, y - cy) <= radius:
+                    self.set(x, y, colour)
 
     def bitmap(self, x: int, y: int, rows: Sequence[str], palette: Mapping[str, RGB]) -> None:
         for dy, row in enumerate(rows):

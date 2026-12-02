@@ -29,6 +29,7 @@ from fairyctl.scenes import (
     daylight,
     daynight,
     earth_map,
+    engines,
     epicycles,
     extras,
     fractals,
@@ -935,6 +936,54 @@ SCENES: dict[str, LiveScene] = {
     ),
     "sorting": LiveScene(
         extras.sorting, 20, "Maths", "Bubble, insertion, quick and merge sort at work"
+    ),
+    "otto": LiveScene(
+        smooth(engines.otto, 96),
+        12,
+        "Machines",
+        "A four-stroke petrol engine: suck, squeeze, bang, blow",
+    ),
+    "diesel": LiveScene(
+        smooth(engines.diesel, 96),
+        12,
+        "Machines",
+        "A diesel: air squeezed so hot the fuel lights itself",
+    ),
+    "twostroke": LiveScene(
+        smooth(engines.two_stroke, 48),
+        12,
+        "Machines",
+        "A two-stroke: ports, not valves, and a bang every turn",
+    ),
+    "wankel": LiveScene(
+        smooth(engines.wankel, 48),
+        12,
+        "Machines",
+        "A Wankel rotor carrying three pockets of gas round",
+    ),
+    "inline4": LiveScene(
+        smooth(engines.inline_four, 96),
+        12,
+        "Machines",
+        "Four cylinders firing in the order 1-3-4-2",
+    ),
+    "radial": LiveScene(
+        smooth(engines.radial, 96),
+        12,
+        "Machines",
+        "A seven-cylinder radial firing every other cylinder",
+    ),
+    "jet": LiveScene(
+        smooth(engines.jet, 128),
+        12,
+        "Machines",
+        "A jet engine: squeeze, burn, spin the turbine, thrust",
+    ),
+    "stirling": LiveScene(
+        smooth(engines.stirling, 48),
+        12,
+        "Machines",
+        "A Stirling engine running on a flame from outside",
     ),
     "life": LiveScene(life, 6, "Ambient", "The Game of Life on a wrapping board"),
     "aurora": LiveScene(aurora, 10, "Ambient", "Northern lights with substorms over a hill"),

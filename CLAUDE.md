@@ -47,7 +47,7 @@ good docs, and avoid over-engineering.
   with the terminal's keys; plus scan, info, on, off, color, rgb,
   preset, picture, animation, weather, tram, dashboard, cycle, ambient, holiday, advent,
   drawing, app, demo, listen and raw.
-- `fairyctl/render.py`: `Canvas`, pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
+- `fairyctl/render.py`: `Canvas` (with `line`, `ring` and `disc`), pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
   the terminal. Pixels can only be a full hue, white or off, so design bold pixel art.
 - `fairyctl/cycle.py`: the outer loop for `fairyctl cycle`: places in turn, the
   weather fetched fresh before every upload.
@@ -72,7 +72,7 @@ good docs, and avoid over-engineering.
   collapse and revival, box revivals and two entangling qubits. Each is a real
   calculation (state vectors, Fock states) that loops on an exact period.
 - `fairyctl/scenes/live.py`: the live scenes for streaming, in `SCENES` with a group
-  (Earth, Physics, Quantum, Maths, Christmas, Ambient), a one-line `about` and a pace. Generators seeded
+  (Earth, Physics, Quantum, Maths, Machines, Christmas, Ambient), a one-line `about` and a pace. Generators seeded
   by a `random.Random`; clock scenes get the home and a `now` function instead.
   `timeline` gives a scene's picture at any moment, in steps of its pace: a
   `Continuous` scene draws that very moment (fractions too, so faster lights get more
@@ -103,6 +103,10 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/automata.py`: Wolfram's elementary rules, Langton's ant, Ulam's spiral.
 - `fairyctl/scenes/epicycles.py`: Fourier circles tracing the outlines of the library
   drawings and the holiday tree and snowman.
+- `fairyctl/scenes/engines.py`: engines in cross-section (four-stroke, diesel,
+  two-stroke, Wankel, inline four, radial, jet, Stirling), each a `smooth` draw of its
+  cycle. Pistons use the crank-slider formula; the gas is coloured by temperature
+  from a simple ideal-gas `Cycle`.
 - `fairyctl/scenes/daylight.py`: today's arc of the Sun at home and day lengths
   through the year. `fairyctl/scenes/tides.py`: the tide nearest home (Open-Meteo's
   marine API, feed `tide`, fetched like `iss`).

@@ -76,3 +76,27 @@ def test_ramp_runs_through_every_hue_on_the_way():
     assert render.ramp(240, 180, 0.5) == render.hue(210)
     assert render.ramp(240, 180, -3) == render.hue(240)  # clamped
     assert render.ramp(240, 180, 9) == render.hue(180)
+
+
+def test_line_joins_its_ends_without_gaps():
+    canvas = Canvas()
+    canvas.line((1, 1), (8, 4), WHITE)
+    drawn = lit(canvas.grid())
+    assert {(1, 1), (8, 4)} <= drawn
+    assert {x for x, _ in drawn} == set(range(1, 9))
+
+
+def test_ring_and_disc_are_symmetric_round_a_centre_between_pixels():
+    for draw in ("ring", "disc"):
+        canvas = Canvas()
+        getattr(canvas, draw)(9.5, 9.5, 3, WHITE)
+        drawn = lit(canvas.grid())
+        assert drawn == {(19 - x, y) for x, y in drawn} == {(x, 19 - y) for x, y in drawn}
+
+
+def test_a_ring_is_hollow_and_a_disc_is_not():
+    ring, disc = Canvas(), Canvas()
+    ring.ring(9.5, 9.5, 3, WHITE)
+    disc.disc(9.5, 9.5, 3, WHITE)
+    assert (9, 9) not in lit(ring.grid())
+    assert (9, 9) in lit(disc.grid())

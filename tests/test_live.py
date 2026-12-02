@@ -42,9 +42,12 @@ def test_smooth_loops_pass_through_the_loop_frames_and_close():
     assert frames[1] not in (frames[0], frames[4])
 
 
+GROUPS = {"Earth", "Physics", "Quantum", "Maths", "Machines", "Christmas", "Ambient"}
+
+
 def test_every_scene_says_what_it_shows():
     for scene in live.SCENES.values():
-        assert scene.group in {"Earth", "Physics", "Quantum", "Maths", "Christmas", "Ambient"}
+        assert scene.group in GROUPS
         assert 10 < len(scene.about) <= 60
 
 
