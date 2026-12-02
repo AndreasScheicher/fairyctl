@@ -160,7 +160,7 @@ heartbeat` show test pictures and animations.
 |------------|--------------|
 | `fourier`  | A heart, a star and a Christmas tree, each drawn by a chain of 14 circles turning on each other: the shape's discrete Fourier transform, like Ptolemy's epicycles |
 | `julia`    | Julia sets of z² + c as c glides between famous values, pausing at each: Douady's rabbit, a Siegel disk, the San Marco basilica, the airplane, spirals and the dendrite. In between, as c leaves the Mandelbrot set, the set crumbles into dust and gathers again |
-| `newton`   | Newton's method on a cubic whose three roots (white) drift slowly. Every pixel is a first guess, coloured by the root it ends at, in two shades by how many steps it took. The borders between the three basins are fractal: wherever two colours meet, the third is there too |
+| `newton`   | Newton's method on a cubic whose three roots (white) drift slowly. Every pixel is a first guess, coloured by the root it ends at, shaded in smooth bands by how many steps it took. The borders between the three basins are fractal: wherever two colours meet, the third is there too |
 | `chaosgame` | The chaos game: a point jumps part of the way towards a random corner, again and again, leaving a dot in that corner's colour. Out of pure chance appear a Sierpinski triangle, a carpet, a pentaflake and a hexagonal snowflake |
 | `mandelbrot` | Slow dives into the Mandelbrot set towards a few famous spots, coloured by how fast each point escapes |
 | `sorting`  | Bubble, insertion, quick and merge sort in turn on shuffled rainbow bars, one comparison a frame, then a sweep along the sorted rainbow |

@@ -2,6 +2,7 @@ import math
 
 import pytest
 
+from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE
 from fairyctl.scenes import physics
 
@@ -43,10 +44,12 @@ def test_black_hole_has_a_dark_shadow_and_a_brighter_bottom():
     grid = physics.black_hole(0)  # the hot spot is on the right, as high as low
     centre = int(physics.CENTRE)
     assert grid[centre][centre] == OFF
-    warm = {physics.hue(30), physics.hue(48), WHITE}
+
+    def warm(rgb):  # orange, yellow or white: bright
+        return rgb == WHITE or (rgb != OFF and 15 <= curtain.pixel_byte(*rgb) <= 30)
 
     def bright(rows):
-        return sum(rgb in warm for row in rows for rgb in row[:centre])  # left half
+        return sum(warm(rgb) for row in rows for rgb in row[:centre])  # left half
 
     assert bright(grid[centre + 1 :]) > bright(grid[:centre])
 
@@ -54,6 +57,15 @@ def test_black_hole_has_a_dark_shadow_and_a_brighter_bottom():
 def test_glow_runs_from_red_to_white():
     assert physics._glow_colour(0.0) == physics.hue(0)
     assert physics._glow_colour(2.0) == WHITE
+    shades = {physics._glow_colour(g / 100) for g in range(100)}
+    assert len(shades) > 15  # every hue from red to yellow on the way
+
+
+def test_heat_shades_smoothly_from_red_to_white():
+    assert physics._heat_colour(0) == OFF
+    assert physics._heat_colour(2) == physics.hue(0)
+    assert physics._heat_colour(physics.HEAT_MAX - 1) == WHITE
+    assert physics._heat_colour(5.5) == physics.hue(26)  # half way: orange
 
 
 def test_ripples_cancel_on_the_line_between_the_nodes():
@@ -139,5 +151,4 @@ def test_water_shades_from_deep_blue_to_cyan_with_white_crests():
     assert physics.water(physics.CREST) == physics.hue(185)
     assert physics.water(1.0) == WHITE
     shades = {physics.water(w / 50 - 1) for w in range(80)}  # up to the crest
-    assert len(shades) == physics.WATER_STEPS
-    assert len({physics.water(w / 50 - 1, 4) for w in range(80)}) == 4
+    assert len(shades) > 20  # every hue on the way

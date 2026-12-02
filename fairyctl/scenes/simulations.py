@@ -188,6 +188,8 @@ REGIMES = {
     "coral": (0.0545, 0.062),
     "maze": (0.029, 0.057),
 }
+TURING_EDGE, TURING_CORE = 0.12, 0.25  # V where a shape's edge and core begin
+TURING_FULL = 0.35  # V where the shading reaches the core's hue
 SETTLED = 4  # fewer pixels than this changing, for a while, means the pattern is done
 SETTLED_FRAMES = 60
 TURING_MAX_FRAMES = 1500  # move on anyway after this long: 2.5 minutes at 10 fps
@@ -238,23 +240,20 @@ def turing(rng: random.Random) -> Frames:
     rng.shuffle(names)
     for name in _cycle(names):
         feed, kill = REGIMES[name]
-        palette = (hue(rng.choice((300, 200, 30, 140))), hue(rng.choice((250, 0, 60, 170))))
+        edge, core = rng.choice((250, 0, 60, 170)), rng.choice((300, 200, 30, 140))
         if max(v) < 0.1:  # nothing left: seed afresh
             _seed(u, v, rng)
         previous = None
         quiet = 0
         for _ in range(TURING_MAX_FRAMES):
-            frame = _turing_frame(v, palette)
-            changed = previous is None or sum(
-                a != b
-                for row_a, row_b in zip(frame, previous, strict=True)
-                for a, b in zip(row_a, row_b, strict=True)
-            )
+            levels = _turing_levels(v)
+            classes = [_turing_class(level) for level in levels]
+            changed = previous is None or sum(map(int.__ne__, classes, previous))
             quiet = quiet + 1 if changed < SETTLED else 0
             if quiet > SETTLED_FRAMES:
                 break
-            yield frame
-            previous = frame
+            yield _turing_frame(levels, edge, core)
+            previous = classes
             for _ in range(TURING_STEPS):
                 turing_step(u, v, feed, kill)
 
@@ -264,21 +263,40 @@ def _cycle(items: list[str]) -> Iterator[str]:
         yield from items
 
 
-def _turing_frame(v: list[float], palette: tuple[RGB, RGB]) -> curtain.Grid:
+def _turing_levels(v: list[float]) -> list[float]:
+    """V averaged over each pixel's four cells, row by row."""
     n = TURING_N
-    grid = []
-    for py in range(SIZE):
-        row = []
-        for px in range(SIZE):
-            level = (
-                v[2 * py * n + 2 * px]
-                + v[2 * py * n + 2 * px + 1]
-                + v[(2 * py + 1) * n + 2 * px]
-                + v[(2 * py + 1) * n + 2 * px + 1]
-            ) / 4
-            row.append(palette[0] if level > 0.25 else palette[1] if level > 0.12 else OFF)
-        grid.append(row)
-    return grid
+    return [
+        (
+            v[2 * py * n + 2 * px]
+            + v[2 * py * n + 2 * px + 1]
+            + v[(2 * py + 1) * n + 2 * px]
+            + v[(2 * py + 1) * n + 2 * px + 1]
+        )
+        / 4
+        for py in range(SIZE)
+        for px in range(SIZE)
+    ]
+
+
+def _turing_class(level: float) -> int:
+    """0 for none, 1 for the edge of a shape, 2 inside: what counts for settling."""
+    return (level > TURING_EDGE) + (level > TURING_CORE)
+
+
+def _turing_frame(levels: list[float], edge: float, core: float) -> curtain.Grid:
+    """Off where there's little V, else shading from the edge hue to the core hue
+    (the shorter way round) as V rises."""
+    core = edge + (core - edge + 180) % 360 - 180
+    pixels = [
+        OFF if level <= TURING_EDGE else render.ramp(edge, core, _turing_share(level))
+        for level in levels
+    ]
+    return [pixels[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
+
+
+def _turing_share(level: float) -> float:
+    return (level - TURING_EDGE) / (TURING_FULL - TURING_EDGE)
 
 
 # Brownian motion -------------------------------------------------------------------

@@ -5,6 +5,7 @@ import random
 
 import pytest
 
+from fairyctl import streaming
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE
 from fairyctl.scenes import ambient, live
@@ -195,9 +196,10 @@ def test_earth_stars_flash_briefly_in_different_places():
 
 def test_aurora_moves_calmly():
     frames = [g for g in take("aurora", 2000) if not any(live.AURORA_PINK in r for r in g)]
-    changes = [
-        sum(a != b for ra, rb in zip(f, g, strict=True) for a, b in zip(ra, rb, strict=True))
-        for f, g in zip(frames, frames[1:], strict=False)
+    pixels = [curtain.pixel_bytes(g) for g in frames]
+    changes = [  # the ones that show: a stream holds back the rest
+        sum(streaming.distance(a, b) >= streaming.SUBTLE for a, b in zip(f, g, strict=True))
+        for f, g in zip(pixels, pixels[1:], strict=False)
     ]
     assert sum(changes) / len(changes) < 3  # a few pixels a frame, no flicker
 

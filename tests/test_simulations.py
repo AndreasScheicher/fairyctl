@@ -92,3 +92,9 @@ def test_brownian_grain_wanders():
 
     start, end = grain(frames[0]), grain(frames[-1])
     assert math.dist(start, end) > 1  # it has moved from the middle
+
+
+def test_turing_shades_from_edge_to_core_the_short_way():
+    levels = [0.0, s.TURING_EDGE + 1e-9, s.TURING_FULL, 1.0] * 100
+    grid = s._turing_frame(levels, 0, 300)  # 300 is 60 degrees back from 0
+    assert grid[0][:4] == [OFF, s.hue(0), s.hue(300), s.hue(300)]

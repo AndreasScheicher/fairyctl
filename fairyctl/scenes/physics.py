@@ -13,7 +13,7 @@ import random
 from functools import cache
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF, RGB, WHITE, between, hue
+from fairyctl.render import OFF, RGB, WHITE, hue, ramp
 
 FRAMES = curtain.ANIMATION_SLOTS
 SIZE = curtain.CURTAIN_COLUMNS
@@ -120,11 +120,13 @@ def black_hole(step: int) -> curtain.Grid:
     return grid
 
 
+GLOW_RED, GLOW_WHITE = 0.3, 1.05  # glow up to red, and from white on
+
+
 def _glow_colour(glow: float) -> RGB:
-    for limit, colour in ((0.3, hue(0)), (0.55, hue(15)), (0.8, hue(30)), (1.05, hue(48))):
-        if glow < limit:
-            return colour
-    return WHITE
+    if glow >= GLOW_WHITE:
+        return WHITE
+    return ramp(0, 48, (glow - GLOW_RED) / (GLOW_WHITE - GLOW_RED))
 
 
 # Vortex street ---------------------------------------------------------------------
@@ -132,6 +134,7 @@ def _glow_colour(glow: float) -> RGB:
 CYLINDER = (3.5, CENTRE, 1.8)  # x, y, radius
 VORTEX_GAP = 4  # columns between vortices; two of them pass per loop, one a frame
 STREAM_ROWS = (1, 18)
+SPIN_EDGE, SPIN_CORE = 0.3, 0.7  # a whirl's edge, and from where on it's all core
 
 
 def vortex(step: int) -> curtain.Grid:
@@ -143,14 +146,9 @@ def vortex(step: int) -> curtain.Grid:
     for y in range(SIZE):
         for x in range(SIZE):
             spin = _vorticity(x, y, step)
-            if spin > 0.55:
-                grid[y][x] = hue(0)
-            elif spin > 0.3:
-                grid[y][x] = hue(30)
-            elif spin < -0.55:
-                grid[y][x] = hue(230)
-            elif spin < -0.3:
-                grid[y][x] = hue(190)
+            if abs(spin) > SPIN_EDGE:  # orange to red at the core, cyan to blue
+                share = (abs(spin) - SPIN_EDGE) / (SPIN_CORE - SPIN_EDGE)
+                grid[y][x] = ramp(30, 0, share) if spin > 0 else ramp(190, 230, share)
             if math.hypot(x - cx, y - cy) <= radius:
                 grid[y][x] = WHITE
     for y in STREAM_ROWS:  # the free stream: tracer dots, one column a frame
@@ -202,16 +200,15 @@ def ripples(step: int) -> curtain.Grid:
     return grid
 
 
-WATER_STEPS = 6  # shades from the deepest trough to just below a crest
 CREST = 0.6  # above this height a wave is white
 
 
-def water(wave: float, steps: int = WATER_STEPS) -> RGB:
+def water(wave: float) -> RGB:
     """A wave's height from -1 to 1 as colour: deep blue troughs, shading through
-    azure to cyan in `steps` shades as the water rises, and white crests."""
+    azure to cyan as the water rises, and white crests."""
     if wave > CREST:
         return WHITE
-    return between(240, 185, (wave + 1) / (CREST + 1), steps)
+    return ramp(240, 185, (wave + 1) / (CREST + 1))
 
 
 # Double slit (a wave simulation) ---------------------------------------------------
@@ -359,9 +356,10 @@ def flames(step: int) -> curtain.Grid:
     return [[_heat_colour(h) for h in row] for row in heat]
 
 
-def _heat_colour(heat: int) -> RGB:
+def _heat_colour(heat: float) -> RGB:
+    """Red up to heat 2, through orange to yellow, and white from HEAT_MAX - 1."""
     if heat <= 0:
         return OFF
     if heat >= HEAT_MAX - 1:
         return WHITE
-    return hue((0, 0, 8, 15, 22, 30, 38, 45, 52)[heat - 1])
+    return ramp(0, 52, (heat - 2) / (HEAT_MAX - 3))

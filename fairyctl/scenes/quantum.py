@@ -22,7 +22,7 @@ import math
 from functools import cache
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF, RGB, WHITE, hue
+from fairyctl.render import OFF, RGB, WHITE, hue, ramp
 
 FRAMES = curtain.ANIMATION_SLOTS
 SIZE = curtain.CURTAIN_COLUMNS
@@ -167,18 +167,18 @@ def wigner(state: list[complex], extent: float) -> list[list[float]]:
     return grid
 
 
+QUASI_ZERO, QUASI_WHITE, QUASI_DEEP = 0.06, 0.4, 0.25  # W times pi
+
+
 def _quasi_colour(w: float) -> RGB:
-    """W times pi as colour: white and red where positive, blue where negative."""
-    if w > 0.4:
+    """W times pi as colour: red through orange to white where positive, blue
+    through cyan where negative, and off near zero."""
+    if w > QUASI_WHITE:
         return WHITE
-    if w > 0.18:
-        return hue(30)
-    if w > 0.06:
-        return hue(0)
-    if w < -0.25:
-        return hue(185)
-    if w < -0.06:
-        return hue(235)
+    if w > QUASI_ZERO:
+        return ramp(0, 40, (w - QUASI_ZERO) / (QUASI_WHITE - QUASI_ZERO))
+    if w < -QUASI_ZERO:
+        return ramp(235, 185, (-w - QUASI_ZERO) / (QUASI_DEEP - QUASI_ZERO))
     return OFF
 
 

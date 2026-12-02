@@ -75,3 +75,11 @@ def test_cycle_goes_round_the_wheel():
 def test_julia_shows_many_shades():
     grid = f.julia_frame(complex(-0.123, 0.745))  # the rabbit
     assert len({p for row in grid for p in row}) > 10
+
+
+def test_newton_steps_count_smoothly():
+    # Landing just under the limit is a whole step more than landing at its square,
+    # which is where the step before would have landed: no jump in between.
+    assert f.newton_steps(3, f.NEWTON_CLOSE * 0.999) == pytest.approx(4, abs=0.01)
+    assert f.newton_steps(3, f.NEWTON_CLOSE**2) == pytest.approx(3)
+    assert 3 < f.newton_steps(3, f.NEWTON_CLOSE**1.5) < 4

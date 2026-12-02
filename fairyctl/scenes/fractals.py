@@ -116,6 +116,8 @@ NEWTON_WIDTH = 3.0
 NEWTON_STEPS = 24
 ROOT_HUES = (0, 120, 220)
 NEWTON_DRIFT = 0.006  # radians per frame of each root's own little circle
+NEWTON_CLOSE = 0.05  # this near a root counts as landed on it
+NEWTON_BAND, NEWTON_SHADE = 3, 30  # steps per band, and degrees its shade turns
 
 
 def newton_roots(t: float) -> tuple[complex, complex, complex]:
@@ -126,10 +128,18 @@ def newton_roots(t: float) -> tuple[complex, complex, complex]:
     )
 
 
+def newton_steps(n: int, near: float) -> float:
+    """Steps to land on a root, counted smoothly: Newton's method squares the
+    distance each step, so how far below NEWTON_CLOSE the last one fell says how
+    much of that step was needed. Runs from n (just below it squared) to n + 1."""
+    return n + 1 - math.log2(math.log(max(near, 1e-300)) / math.log(NEWTON_CLOSE))
+
+
 def newton_frame(roots: tuple[complex, complex, complex]) -> curtain.Grid:
     """Each pixel is a starting guess for Newton's method on (z - a)(z - b)(z - c).
-    It takes the colour of the root it lands on; how many steps it took decides
-    which of two shades. Where the colours meet, every colour meets."""
+    It takes the colour of the root it lands on, shaded in bands by how many steps
+    it took (counted smoothly, see newton_steps). Where the colours meet, every
+    colour meets."""
     a, b, c = roots
     pixels = []
     for z in _plane(NEWTON_WIDTH):
@@ -140,8 +150,9 @@ def newton_frame(roots: tuple[complex, complex, complex]) -> curtain.Grid:
                 z -= 1 / (1 / (z - a) + 1 / (z - b) + 1 / (z - c))
             near = [abs(z - root) for root in roots]
             closest = min(range(3), key=near.__getitem__)
-            if near[closest] < 0.05:
-                colour = hue(ROOT_HUES[closest] + (30 if n // 3 % 2 else 0))
+            if near[closest] < NEWTON_CLOSE:
+                band = newton_steps(n, near[closest]) / NEWTON_BAND % 2  # 0 to 2
+                colour = hue(ROOT_HUES[closest] + NEWTON_SHADE * (1 - abs(band - 1)))
                 break
         pixels.append(colour)
     grid = _rows(pixels)

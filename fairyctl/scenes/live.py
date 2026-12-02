@@ -135,13 +135,15 @@ def lorenz(rng: random.Random) -> Frames:
 # Flames ----------------------------------------------------------------------------
 
 WIND_CHANGE = 0.08  # how fast the wind wanders
+FLAME_COOLING = 5 / 3  # the most heat a pixel loses rising one row (5/6 on average)
 
 
 def flames(rng: random.Random) -> Frames:
     """The heat simulation from physics.flames, with fresh randomness every frame
     instead of a pattern that repeats, and a wind that wanders, so the flames lean
-    one way and then the other. The fuel underneath flickers too."""
-    heat = [[0] * SIZE for _ in range(SIZE)]
+    one way and then the other. The fuel underneath flickers too. Heat and cooling
+    are smooth here, not whole steps, so the flames shade through every hue."""
+    heat = [[0.0] * SIZE for _ in range(SIZE)]
     wind = 0.0
     while True:
         wind = max(-0.6, min(0.6, wind + rng.uniform(-WIND_CHANGE, WIND_CHANGE)))
@@ -152,7 +154,7 @@ def flames(rng: random.Random) -> Frames:
             row = []
             for x in range(SIZE):
                 side = round(rng.uniform(-1, 1) + wind)
-                cooling = rng.choice((0, 0, 1, 1, 1, 2))
+                cooling = rng.uniform(0, FLAME_COOLING)
                 row.append(max(below[y][(x - side) % SIZE] - cooling, 0))
             new.append(row)
         heat = new
@@ -267,11 +269,10 @@ def _pond_pixel(height: list[list[float]], px: int, py: int) -> float:
 
 
 POND_SWELL = 0.2  # the height of a ring's crests and troughs once it has spread
-POND_SHADES = 4  # fewer than ripples: rings cover the whole pond, so each shade costs
 
 
 def _pond_colour(height: float) -> RGB:
-    return physics.water(height / POND_SWELL, POND_SHADES)
+    return physics.water(height / POND_SWELL)
 
 
 # Earth -----------------------------------------------------------------------------
@@ -514,7 +515,7 @@ def aurora(rng: random.Random) -> Frames:
             glow = AURORA_SHIMMER * (shimmer(x / 5 + t / 60) - 0.5)
             for y in range(top, bottom + 1):
                 rise = (bottom - y) / AURORA_REACH
-                canvas.set(x, y, render.between(*AURORA_SHADES, rise**1.5 + glow, 5))
+                canvas.set(x, y, render.ramp(*AURORA_SHADES, rise**1.5 + glow))
             if activity > 0.25:
                 if rng.random() < activity:
                     canvas.set(x, bottom + 1, AURORA_PINK)

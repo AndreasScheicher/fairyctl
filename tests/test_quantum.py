@@ -133,3 +133,12 @@ def test_entangling_state_comes_back_up_to_a_phase():
     first, last = quantum.entangling_state(0), quantum.entangling_state(quantum.FRAMES)
     assert overlap(first, last) == pytest.approx(1)
     assert cmath.phase(last[0] / first[0]) == pytest.approx(cmath.phase(last[3] / first[3]))
+
+
+def test_quasi_probability_shades_by_sign_and_size():
+    assert quantum._quasi_colour(0.0) == OFF
+    assert quantum._quasi_colour(1.0) == WHITE
+    positive = {quantum._quasi_colour(w / 100) for w in range(7, 40)}
+    negative = {quantum._quasi_colour(-w / 100) for w in range(7, 30)}
+    assert len(positive) > 10 and len(negative) > 10
+    assert not positive & negative  # warm one way, blue the other
