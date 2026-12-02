@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 from fairyctl.device import Light
 from fairyctl.drivers import hello_fairy_curtain as curtain
@@ -66,6 +66,7 @@ async def stream(
     fps: float = 10,
     brightness: int = 100,
     rate: float = START_RATE,
+    report: Callable[[str], None] | None = None,
 ) -> int:
     """Show frames one after another, live, sending only the pixels that change.
 
@@ -74,6 +75,7 @@ async def stream(
     light shows the newest frame instead of falling ever further behind (see
     streaming.Session). Stops when frames runs out (it may be endless; cancel the
     task to stop) and leaves the last frame showing. Returns the number of frames shown.
+    `report`, if given, gets the session's summary when the stream ends, however it ends.
     """
     if fps <= 0:
         raise ValueError("fps must be positive")
@@ -90,5 +92,7 @@ async def stream(
             await asyncio.sleep(due - time.perf_counter())
     finally:
         stop_watching()
+        if report:
+            report(session.summary())
         await light.send_steps(curtain.live_end(brightness))
     return session.shown

@@ -136,3 +136,15 @@ def test_pacer_stays_within_bounds():
     pacer.probing(0)
     pacer.replied(10)
     assert pacer.rate == streaming.MIN_RATE
+
+
+def test_summary_counts_skipped_and_partial_frames():
+    session = streaming.Session(now=0, rate=20)
+    assert session.summary() == "No frames streamed."
+    session.packets(stripes(0), now=0)  # 6 packets: busy for 0.3 s
+    for tick in range(1, 6):
+        session.packets(stripes(1), now=tick / 10)
+    summary = session.summary()
+    assert summary.startswith("Shown 4 of 6 frames: 2 skipped while the light was busy")
+    assert "2 over budget" in summary  # 158 of 400 pixels, then 316: the third finishes
+    assert "3.0 packets a frame" in summary  # (6 + 2 + 2 + 2) / 4

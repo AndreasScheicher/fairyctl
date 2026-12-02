@@ -161,3 +161,14 @@ def test_stream_probes_the_light_and_speeds_up_while_it_keeps_up(fake_clock):
     asyncio.run(display.stream(silent, frames, fps=40, rate=10))
     assert 8 <= quick.probes() <= 10  # about one a second
     assert len(quick.pixel_packets()) > 1.5 * len(silent.pixel_packets())
+
+
+def test_stream_reports_how_it_went():
+    reports = []
+    asyncio.run(
+        display.stream(
+            StreamLight(), [column(0), column(1)], fps=1000, rate=1e9, report=reports.append
+        )
+    )
+    assert len(reports) == 1
+    assert reports[0].startswith("Shown 2 of 2 frames")

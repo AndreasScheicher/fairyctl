@@ -214,7 +214,7 @@ async def stream_frames(
         return
     print(f"Streaming {name}. Ctrl+C to stop.", flush=True)
     async with Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR) as light:
-        await display.stream(light, frames, fps)
+        await display.stream(light, frames, fps, report=print)
 
 
 async def cmd_holiday(args: argparse.Namespace) -> None:
@@ -277,7 +277,7 @@ async def cmd_stream(args: argparse.Namespace) -> None:
     print(f"Streaming {args.item} at {fps:g} fps. Ctrl+C to stop.", flush=True)
     light = Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR)  # quiet: no packet log
     async with light:
-        await display.stream(light, frames, fps, brightness)
+        await display.stream(light, frames, fps, brightness, report=print)
 
 
 def list_streams() -> None:

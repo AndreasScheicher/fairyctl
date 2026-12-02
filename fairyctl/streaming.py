@@ -110,12 +110,19 @@ class Session:
         self.waited = [0] * (curtain.CURTAIN_COLUMNS * curtain.CURTAIN_ROWS)
         self.last_frame = now
         self.shown = 0
+        # For the summary: frames given, skipped while busy, sent only in part,
+        # pixel packets sent, and the slowest and fastest pace.
+        self.frames = self.busy = self.partial = self.sent = 0
+        self.slowest = self.fastest = rate
 
     def packets(self, grid: curtain.Grid, now: float) -> list[bytes]:
         """The packets for this frame: [] if it's skipped or nothing changed."""
         pixels = curtain.pixel_bytes(grid)  # checks every frame, even skipped ones
         interval, self.last_frame = now - self.last_frame, now
+        self.frames += 1
+        self._track_pace()
         if not self.pacer.ready(now):
+            self.busy += 1
             return []
         probe = self.pacer.want_probe(now)
         if self.showing is None:
@@ -127,13 +134,33 @@ class Session:
             self.showing = [send.get(i, old) for i, old in enumerate(self.showing)]
             for i, (old, new) in enumerate(zip(self.showing, pixels, strict=True)):
                 self.waited[i] = self.waited[i] + 1 if old != new else 0
+            self.partial += self.showing != pixels
         packets = curtain.pixel_packets(send)
+        self.sent += len(packets)
         if probe:
             packets.append(hf.info_request())
             self.pacer.probing(now)
         self.pacer.sent(len(packets), now)
         self.shown += 1
         return packets
+
+    def summary(self) -> str:
+        """How the stream went: frames shown, skipped and cut short, and the pace."""
+        if not self.frames:
+            return "No frames streamed."
+        self._track_pace()
+        per_frame = self.sent / self.shown if self.shown else 0
+        return (
+            f"Shown {self.shown} of {self.frames} frames: {self.busy} skipped while the "
+            f"light was busy, {self.partial} over budget (sent in part), "
+            f"{per_frame:.1f} packets a frame.\n"
+            f"Pace: {self.pacer.rate:.0f} packets a second at the end "
+            f"(from {self.slowest:.0f} to {self.fastest:.0f})."
+        )
+
+    def _track_pace(self) -> None:
+        self.slowest = min(self.slowest, self.pacer.rate)
+        self.fastest = max(self.fastest, self.pacer.rate)
 
     def notified(self, data: bytes, now: float) -> None:
         """Pass on every notification from the light; info replies end a probe."""
