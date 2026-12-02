@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      since:
+        description: "Latest shows what was added since this git ref (default: the push's start)"
+        required: false
 
 permissions:
   contents: read
@@ -31,11 +35,12 @@ jobs:
           python-version: "3.14"
       - id: pages
         uses: actions/configure-pages@v5
-      # The Latest section: what this push added, or, if it added nothing, what the
-      # site showed there before (its latest.json, if it has one).
+      # The Latest section: what this push added (or, run by hand, what was added
+      # since the `since` input), or, if nothing was, what the site showed there
+      # before (its latest.json, if it has one).
       - name: Build
         env:
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ inputs.since || github.event.before }}
           SITE: ${{ steps.pages.outputs.base_url }}
         run: |
           pip install -e .
