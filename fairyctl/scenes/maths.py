@@ -475,3 +475,62 @@ def pythagoras(t: float) -> curtain.Grid:
         for x, y in ((i, 0), (i, SIDE + 1), (0, i), (SIDE + 1, i)):
             canvas.set(x, y, WHITE)
     return canvas.grid()
+
+
+# Peano curve -----------------------------------------------------------------------
+#
+# The first space-filling curve (Peano, 1890), older than Hilbert's: it splits the
+# square into nine, not four, and runs through them in a zigzag, each ninth a copy
+# of the whole, flipped so that the ends meet. Grown by rewriting rules (an
+# L-system): F draws a step, + and - turn a right angle.
+
+PEANO_RULES = {"X": "XFYFX+F+YFXFY-F-XFYFX", "Y": "YFXFY-F-XFYFX+F+YFXFY"}
+PEANO_ORDERS = (1, 2)
+
+
+def peano_points(order: int) -> list[tuple[int, int]]:
+    """The cells (x, y) the Peano curve of `order` visits, in order: 9**order of
+    them, every cell of a square 3**order on a side, each next to the one before."""
+    text = "X"
+    for _ in range(order):
+        text = "".join(PEANO_RULES.get(c, c) for c in text)
+    x = y = 0
+    dx, dy = 0, 1  # up the first column
+    points = [(0, 0)]
+    for c in text:
+        if c == "F":
+            x, y = x + dx, y + dy
+            points.append((x, y))
+        elif c == "+":
+            dx, dy = dy, -dx
+        elif c == "-":
+            dx, dy = -dy, dx
+    left, bottom = min(p[0] for p in points), min(p[1] for p in points)
+    return [(px - left, py - bottom) for px, py in points]
+
+
+def peano(t: float) -> curtain.Grid:
+    """Peano's space-filling curve drawing itself, order 1 then 2: a zigzag through
+    the nine parts of the square, each part a copy of the whole curve. Coloured
+    along its length; carried on forever, it would pass through every point."""
+    share = _share(t) * len(PEANO_ORDERS)
+    order = PEANO_ORDERS[math.floor(share)]
+    points = peano_points(order)
+    drawn = min((share % 1) / DRAWING, 1) * (len(points) - 1)
+    gap = 16 / (3**order - 1)
+
+    def place(d: int) -> tuple[float, float]:
+        x, y = points[d]
+        return 2 + x * gap, 17 - y * gap
+
+    canvas = render.Canvas()
+    for d in range(math.floor(drawn)):
+        canvas.line(place(d), place(d + 1), hue(300 * d / len(points)))
+    head = math.floor(drawn)
+    if head < len(points) - 1:
+        (x0, y0), (x1, y1) = place(head), place(head + 1)
+        f = drawn - head
+        tip = (x0 + (x1 - x0) * f, y0 + (y1 - y0) * f)
+        canvas.line((x0, y0), tip, hue(300 * head / len(points)))
+        canvas.set(round(tip[0]), round(tip[1]), WHITE)
+    return canvas.grid()

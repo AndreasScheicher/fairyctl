@@ -19,6 +19,8 @@ DRAWINGS = [
     engines.stirling,
     engines.steam,
     engines.rocket,
+    engines.boxer,
+    engines.v_twin,
 ]
 
 
@@ -114,3 +116,20 @@ def test_rocket_gas_speeds_up_past_the_throat_and_cools():
     assert engines._along(engines.NOZZLE_SPEED, throat + 0.5) == pytest.approx(1.0)  # Mach 1
     assert engines._along(engines.NOZZLE_SPEED, 15) > 1.5
     assert engines._along(engines.NOZZLE_HEAT, 15) < engines._along(engines.NOZZLE_HEAT, 5)
+
+
+def _gaps(engine):
+    """The crank degrees between one bang and the next, over a cycle."""
+    bangs = sorted(ago for ago, _ in engines._bangs(engine, 0) if ago < 720)
+    return [round(b - a, 6) for a, b in zip(bangs, bangs[1:] + [bangs[0] + 720], strict=True)]
+
+
+def test_boxer_fires_evenly_and_its_pistons_mirror_each_other():
+    assert sorted(_gaps(engines.BOXER)) == [360, 360]
+    for degrees in (0, 77, 200):
+        left, right = engines.twin_cycles(engines.BOXER, degrees)
+        assert (right - left) % 720 == pytest.approx(360)  # the same stroke, a turn apart
+
+
+def test_v_twin_fires_unevenly():
+    assert sorted(_gaps(engines.V_TWIN)) == [315, 405]

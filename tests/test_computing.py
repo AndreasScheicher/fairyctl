@@ -79,3 +79,66 @@ def test_hanoi_never_puts_a_disc_on_a_smaller_one():
 def test_hanoi_loops_there_and_back():
     assert c.hanoi(0) == c.hanoi(c.LOOP)
     curtain.pixel_bytes(c.hanoi(3.3))
+
+
+def test_dijkstra_settles_cells_at_their_cheapest_cost():
+    land = c.terrain(random.Random(4))
+    costs = {cell: cost for cell, cost, _ in c.dijkstra_order(land)}
+    assert len(costs) == c.SIZE * c.SIZE
+    # Every cell's cost is as cheap as getting to any neighbour and stepping in.
+    for (x, y), cost in costs.items():
+        if (x, y) == (0, 0):
+            continue
+        step = c.TERRAIN_COSTS[land[y][x]]
+        neighbours = [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+        assert cost == min(costs[n] + step for n in neighbours if n in costs)
+
+
+def test_dijkstra_scene_draws_valid_pictures():
+    for frame in itertools.islice(c.dijkstra(random.Random(2)), 0, 400, 7):
+        curtain.pixel_bytes(frame)
+
+
+@pytest.mark.parametrize(("start", "end"), [((0, 0), (19, 7)), ((5, 18), (2, 1)), ((3, 3), (3, 3))])
+def test_bresenham_steps_one_pixel_at_a_time_from_end_to_end(start, end):
+    pixels = c.bresenham(start, end)
+    assert pixels[0] == start and pixels[-1] == end
+    assert len(pixels) == max(abs(end[0] - start[0]), abs(end[1] - start[1])) + 1
+    assert all(
+        max(abs(a[0] - b[0]), abs(a[1] - b[1])) == 1
+        for a, b in zip(pixels, pixels[1:], strict=False)
+    )
+
+
+def test_midpoint_circle_stays_within_half_a_pixel_of_the_circle():
+    for radius in (3, 6, 9):
+        for mirrored in c.midpoint_circle(radius):
+            assert len(set(mirrored)) <= 8
+            for x, y in mirrored:
+                assert abs((x * x + y * y) ** 0.5 - radius) < 0.6
+
+
+def test_hash_spreads_keys_over_every_bucket():
+    counts = [0] * c.SIZE
+    for key in range(10_000):
+        counts[c.bucket(key)] += 1
+    assert min(counts) > 400 and max(counts) < 600
+
+
+def test_bloom_filter_never_forgets_and_sometimes_imagines():
+    rng = random.Random(5)
+    bits = [False] * c.BLOOM_BITS
+    items = [rng.randrange(10**9) for _ in range(c.BLOOM_ITEMS)]
+    for item in items:
+        for b in c.bloom_bits(item):
+            bits[b] = True
+    assert all(all(bits[b] for b in c.bloom_bits(item)) for item in items)  # no false "no"
+    others = [rng.randrange(10**9) for _ in range(2000)]
+    fooled = sum(all(bits[b] for b in c.bloom_bits(item)) for item in others) / len(others)
+    assert 0.2 < fooled < 0.6  # about (1 - e^(-kn/m))^k = 0.39
+
+
+@pytest.mark.parametrize("scene", [c.lines_and_circles, c.hash_table, c.bloom])
+def test_cs_scenes_draw_valid_pictures(scene):
+    for frame in itertools.islice(scene(random.Random(1)), 0, 600, 11):
+        curtain.pixel_bytes(frame)

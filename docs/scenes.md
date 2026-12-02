@@ -29,6 +29,10 @@ all moving, and `--preview` draws any of them in the terminal.
 | `busybeaver` | The busy beavers, the 2-, 3- and 4-state Turing machines that run longest before halting: each row is the tape at one step, the head in its state's colour. The 4-state one takes 107 steps and leaves 13 ones |
 | `boids`    | Reynolds' boids: birds coloured by their heading, each following three local rules (keep apart, match heading, stay close), form a flock with no leader; a hawk chases the nearest and scatters it |
 | `hanoi`    | The Towers of Hanoi with six discs, solved by recursion: 63 moves to the right-hand peg, never a disc on a smaller one, then all the way back |
+| `dijkstra` | Dijkstra's algorithm across country: open ground (black) costs 1 a step, forest (green) 3 and marsh (blue) 8. The flood of settled cells races over open ground and creeps through the rest, coloured by cost, then the cheapest way is traced in white |
+| `bresenham` | Bresenham's line algorithm drawing lines a pixel at a time with whole numbers only, then the midpoint circle drawing circles an eighth at a time, each pixel mirrored into all eight (a colour each) |
+| `hashtable` | Keys dropping into a hash table's twenty buckets, chains building up from the bottom: even with a good hash some buckets fill while others stay empty |
+| `bloom`    | A Bloom filter of 340 bits: each item lights three bits; every other item it's asked about one it hasn't seen, green if a bit is off (certainly not in), red if all are on (a false positive). The reds come more often as it fills |
 
 ### Ambient: `fairyctl ambient <name>`
 
@@ -139,6 +143,24 @@ heartbeat` show test pictures and animations.
 | `daylight` | Today's arc of the Sun over your home from midnight to midnight, orange low and yellow high, the Sun now in white. Below, in turn, the day lengths through the year as bars (blue short, yellow long, today's top white), and today's hours of daylight with the minutes gained (green) or lost (red) since yesterday. Greenwich until a home is set |
 | `tides`    | A harbour wall with a tide gauge, the water rising and falling with the real tide at the sea nearest home, waves running along it and a boat riding on it; above, the tide from 6 hours ago to 18 hours ahead. Sea levels from [Open-Meteo](https://open-meteo.com/)'s marine forecast, fetched every 6 hours; the request carries only the place |
 
+### Space
+
+The other planets as the Earth scene shows ours: globes turning as seen from the Sun,
+from Solar System Scope's maps (CC BY 4.0, made from NASA mission images), each sorted
+into a few kinds of ground or cloud and coloured near its own colours. They're tilted
+and flattened as the real planets are, with stars twinkling round them.
+
+| Name       | What you see |
+|------------|--------------|
+| `mercury`  | Mercury's cratered face, dark old plains and the bright rays of young craters |
+| `venus`    | Venus's clouds of sulphuric acid with their darker swirls, turning the other way from the other planets |
+| `mars`     | Mars with its north pole tipped towards us: red dust, dark volcanic rock and the white polar cap |
+| `jupiter`  | Jupiter's white zones and orange and brown belts, squashed by its fast spin, and the Great Red Spot coming round |
+| `saturn`   | Saturn and its rings, as open as they get: the bright B ring (white) and the A ring outside the Cassini division, crossing in front of the globe and hidden behind it |
+| `uranus`   | Uranus lying on its side, its north pole towards the Sun as now, near its solstice, inside its epsilon ring (drawn wider than it is) |
+| `neptune`  | Neptune's deep blue bands and white clouds, its south pole towards us as Voyager 2 saw it |
+| `milkyway` | The Milky Way from above its north pole: the bar (orange) and white core, the major arms Scutum-Centaurus and Perseus (light blue) from the bar's ends, the minor ones (dark blue), pink spots of star birth, and the Sun (blinking yellow) in the Local arm. Stars go round faster than the arms, so the Sun drifts through them, once round in a minute (225 million years). From radio measurements of the arms (Reid et al. 2019, Vallée 2017) |
+
 ### Physics
 
 | Name        | What you see |
@@ -162,6 +184,8 @@ heartbeat` show test pictures and animations.
 | `optics`    | Total internal reflection: a ray aimed through the round side of a half-disc of glass at the middle of its flat side, from ever further round. It bends away from the normal on its way out and a little reflects (dotted); past the critical angle of 42° none gets out, as in an optical fibre |
 | `decay`     | Radioactive decay: atoms decay at random, each flashing white and vanishing. Nobody can say when one will go, yet the count halves every half-life: the graph below (yellow) follows the exponential curve (white), a half-life every four columns |
 | `fission`   | A fission chain reaction: a neutron (white) splits a uranium nucleus (green) in a flash and sets free two or three more, which may split others; what's left of each split stays red. With the nuclei sparse most neutrons escape and it fizzles out; packed closer, it runs away |
+| `rainbow`   | Sunlight entering a raindrop ever further from its middle: it bends, reflects off the back and leaves towards the lower left, violet bent most. The colours crowd at the largest angle each reaches (42° for red, 40° for violet in real water; water's spread is made five times larger here), leaving their marks along the bottom: the rainbow |
+| `lens`      | A converging lens and its focal points: an arrow slides towards it and back, and two rays from its tip (one parallel to the axis, bent through the focus, one straight through the middle) meet at the tip of the image, upside down and growing as the object nears the focus |
 
 ### Quantum
 
@@ -202,6 +226,7 @@ heartbeat` show test pictures and animations.
 | `galton`   | A Galton board: balls bounce left or right at random off nine rows of pegs and pile up in a bell curve; white dots show where the binomial distribution says the piles should reach |
 | `montecarlo` | Pi by chance: darts land at random in a square, green inside the quarter circle and blue outside, and four times the share inside settles towards 3.14 (shown below), slowly, as the error shrinks only with the square root of the throws |
 | `hilbert`  | Hilbert's space-filling curve drawing itself, orders 1 to 4, coloured along its length: four copies of the last order joined into one line through every cell, so what's close on the line stays close in the square |
+| `peano`    | Peano's space-filling curve (1890), orders 1 and 2: a zigzag through the nine parts of the square, each a copy of the whole |
 | `tesseract` | A four-dimensional cube turning through the fourth dimension, seen in perspective twice (4D to 3D to the picture): the inner cube is its far end, and grows and swaps with the outer one. Edges are coloured by axis, purple for the fourth |
 | `sieve`    | The sieve of Eratosthenes on 1 to 400, twenty to a row: each prime lights up and crosses out its multiples in its own colour (2 in columns, 3 on diagonals). What's left at the end, in white, are the primes |
 | `collatz`  | Collatz sequences: halve an even number, otherwise triple it and add one. Famous and random starts are drawn step by step (height on a log scale, orange after tripling) until they reach 1, as every number ever tried has |
@@ -239,6 +264,10 @@ White dots show gas flowing through the ports.
 | `peaucellier` | Peaucellier's linkage (1864), the first to draw an exact straight line with only bars and pins: the rhombus puts its far corner at the inverse of its near corner, so a circle through the pivot becomes a line (green) |
 | `jansen`    | One leg of Theo Jansen's Strandbeest, eleven bars of his "holy numbers" driven by one crank: the foot runs along the ground in a nearly flat line, then lifts and swings back (its path in green) |
 | `generator` | An AC generator: a coil turning between a magnet's north (red) and south (blue) poles. The voltage is biggest when the coil's sides cut across the field and changes sign each half turn; below, the sine wave it makes |
+| `dcmotor`   | A DC motor: current through the coil between the magnet's poles pushes one side up and the other down. Every half turn the commutator swaps the coil's ends (white), so the push never turns back; the graph shows the turning force, humps that never go below zero |
+| `differential` | A car from above, weaving: in a bend the outer rear wheel's tread runs faster than the inner one's, and the spider gear's dot in the differential spins to make up the difference; on the straight it stands still |
+| `boxer`     | A boxer twin seen along its crankshaft: the pistons move out and in together, so their shaking cancels, and fire a turn apart; the strip below shows the even beat |
+| `vtwin`     | A 45° V-twin on one crank pin: the bangs come 405° and then 315° apart, the uneven beat of a big motorbike, shown in the strip along the top |
 
 ### Life
 

@@ -1017,3 +1017,127 @@ def rocket(t: float) -> curtain.Grid:
         canvas.set(math.floor(ROCKET_AXIS - width - 0.5), y, METAL)
         canvas.set(math.ceil(ROCKET_AXIS + width + 0.5), y, METAL)
     return canvas.grid()
+
+
+# Twins ---------------------------------------------------------------------------------
+#
+# Two cylinders, two ways. A boxer lays them flat, opposite each other, on crank pins
+# half a turn apart: the pistons punch out and in together, so their shakes cancel,
+# and they fire evenly, once every turn. A V-twin puts them in a narrow V on one
+# shared pin: compact, but with a 45 degree V the bangs come 405 and then 315 degrees
+# apart, the uneven beat of a big motorbike. A strip along the edge shows the beat.
+
+
+@dataclass(frozen=True)
+class Twin:
+    cylinders: tuple[tuple[float, float], ...]  # each one's (axis, crank pin) in
+    # degrees clockwise from straight up
+    centre: tuple[float, float]  # the crank's
+    rod: float
+    head: float  # how far the cylinder heads are from the crank's centre
+    bore: float  # half the cylinders' width
+    beat_row: int  # the top row of the strip that shows the beat
+
+
+BOXER = Twin(((270.0, 0.0), (90.0, 180.0)), (9.5, 8.5), 3.5, 9.0, 2.6, 17)
+V_TWIN = Twin(((-22.5, 0.0), (22.5, 0.0)), (9.5, 16.5), 7.0, 14.5, 1.6, 0)
+TWIN_CRANK = 2.0
+BEAT_SPAN = 1440  # crank degrees across the strip: two cycles
+BEAT_COLOURS = (hue(55), hue(320))  # a bang of the first cylinder, then the second
+
+
+def twin_cycles(engine: Twin, degrees: float) -> list[float]:
+    """How far through its cycle each cylinder is with the crank turned `degrees`
+    clockwise from straight up. Each cylinder's piston follows the crank's angle
+    from its own axis; the second fires on the first top dead centre it reaches
+    a turn or more after the first fired."""
+    (axis0, pin0), *rest = engine.cylinders
+    first = degrees + pin0 - axis0
+    cycles = [first % 720]
+    for axis, pin in rest:
+        behind = (first - (degrees + pin - axis)) % 360  # degrees behind the first
+        cycles.append((first - behind - 360) % 720)
+    return cycles
+
+
+def _bangs(engine: Twin, degrees: float) -> list[tuple[float, int]]:
+    """Each bang in the last BEAT_SPAN degrees: (degrees ago, cylinder)."""
+    bangs = []
+    for k, cycle in enumerate(twin_cycles(engine, degrees)):
+        ago = (cycle - OTTO.ignition) % 720
+        while ago < BEAT_SPAN:
+            bangs.append((ago, k))
+            ago += 720
+    return bangs
+
+
+def _slab(
+    canvas: render.Canvas,
+    origin: tuple[float, float],
+    axis: float,
+    span: tuple[float, float],
+    half_width: float,
+    colour: RGB,
+) -> None:
+    """Fill the pixels whose centres lie within `half_width` of the line from
+    `origin` at `axis` degrees clockwise from up, `span` (near, far) along it."""
+    dx, dy = math.sin(math.radians(axis)), -math.cos(math.radians(axis))
+    for y in range(SIZE):
+        for x in range(SIZE):
+            along = (x - origin[0]) * dx + (y - origin[1]) * dy
+            across = (x - origin[0]) * dy - (y - origin[1]) * dx
+            if span[0] <= along <= span[1] and abs(across) <= half_width:
+                canvas.set(x, y, colour)
+
+
+def _twin(t: float, engine: Twin) -> curtain.Grid:
+    degrees = _degrees(t)
+    cx, cy = engine.centre
+    canvas = render.Canvas()
+    for ago, k in _bangs(engine, degrees):
+        x = math.floor(SIZE - 1 - ago / BEAT_SPAN * SIZE)
+        canvas.fill(x, engine.beat_row, 1, 2, BEAT_COLOURS[k])
+    canvas.ring(cx, cy, TWIN_CRANK, CRANK_COLOUR)
+    lowest = engine.rod - TWIN_CRANK  # the wrist pin's distance out at the bottom
+    for (axis, pin), cycle in zip(engine.cylinders, twin_cycles(engine, degrees), strict=True):
+        travel = piston_travel(cycle, TWIN_CRANK, engine.rod)
+        share = travel / (2 * TWIN_CRANK)
+        wrist = TWIN_CRANK + engine.rod - travel
+        burning = OTTO.burning(cycle)
+        if burning is None:
+            gas = heat_colour(OTTO.fresh(cycle, share))
+        elif burning < 1:
+            gas = FLAME if burning > 0.15 else WHITE
+        else:
+            gas = heat_colour(OTTO.burnt(cycle, share))
+        inside = engine.bore - 0.6
+        _slab(canvas, (cx, cy), axis, (wrist + 1.5, engine.head - 1), inside, gas)
+        _slab(canvas, (cx, cy), axis, (wrist - 0.5, wrist + 1.4), inside, METAL)
+        _slab(canvas, (cx, cy), axis, (engine.head - 1, engine.head), engine.bore, METAL)
+        a = math.radians(axis)
+        out, side = (math.sin(a), -math.cos(a)), (math.cos(a), math.sin(a))
+        for s in (-engine.bore, engine.bore):  # the walls, from above the piston's lowest
+            ends = [
+                (cx + d * out[0] + s * side[0], cy + d * out[1] + s * side[1])
+                for d in (lowest + 1.5, engine.head)
+            ]
+            canvas.line(ends[0], ends[1], METAL)
+        p = math.radians(degrees + pin)
+        crank_pin = (cx + TWIN_CRANK * math.sin(p), cy - TWIN_CRANK * math.cos(p))
+        canvas.line(crank_pin, (cx + wrist * out[0], cy + wrist * out[1]), CRANK_COLOUR)
+    return canvas.grid()
+
+
+def boxer(t: float) -> curtain.Grid:
+    """A boxer twin seen along its crankshaft: two cylinders lying flat, opposite
+    each other, on crank pins half a turn apart. The pistons move out and in
+    together, so their shaking cancels, and they fire evenly, a turn apart: the
+    strip at the bottom shows the beat."""
+    return _twin(t, BOXER)
+
+
+def v_twin(t: float) -> curtain.Grid:
+    """A 45 degree V-twin: two cylinders in a narrow V sharing one crank pin. The
+    second reaches the top 45 degrees after the first, so the bangs come 405 and
+    then 315 degrees apart: the uneven beat shown in the strip along the top."""
+    return _twin(t, V_TWIN)

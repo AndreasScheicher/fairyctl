@@ -36,12 +36,14 @@ from fairyctl.scenes import (
     epicycles,
     extras,
     fractals,
+    galaxy,
     growth,
     maths,
     mechanisms,
     nuclear,
     orbitals,
     physics,
+    planets,
     quantum,
     simulations,
     sky,
@@ -828,6 +830,33 @@ SCENES: dict[str, LiveScene] = {
         clock=True,
         feed="tide",
     ),
+    "mercury": LiveScene(
+        smooth(planets.mercury, 720), 16, "Space", "Mercury turning, its craters' rays bright"
+    ),
+    "venus": LiveScene(
+        smooth(planets.venus, 720), 16, "Space", "Venus's clouds of acid, turning backwards"
+    ),
+    "mars": LiveScene(
+        smooth(planets.mars, 480), 16, "Space", "Mars turning: red dust, dark rock, polar ice"
+    ),
+    "jupiter": LiveScene(
+        smooth(planets.jupiter, 320), 16, "Space", "Jupiter's belts and zones and the Red Spot"
+    ),
+    "saturn": LiveScene(
+        smooth(planets.saturn, 320), 16, "Space", "Saturn and its rings, tilted towards us"
+    ),
+    "uranus": LiveScene(
+        smooth(planets.uranus, 480), 16, "Space", "Uranus on its side, pole to the Sun, ringed"
+    ),
+    "neptune": LiveScene(
+        smooth(planets.neptune, 360), 16, "Space", "Neptune's deep blue and its white clouds"
+    ),
+    "milkyway": LiveScene(
+        Continuous(galaxy.milky_way),
+        10,
+        "Space",
+        "Our galaxy from above: its bar, arms and the Sun going round",
+    ),
     "pendulum": LiveScene(
         simulations.pendulum, 20, "Physics", "Three double pendulums a hair apart: chaos"
     ),
@@ -1130,6 +1159,54 @@ SCENES: dict[str, LiveScene] = {
         12,
         "Machines",
         "A coil turning between magnets makes alternating current",
+    ),
+    "dcmotor": LiveScene(
+        smooth(mechanisms.dc_motor, 72),
+        12,
+        "Machines",
+        "A DC motor: the commutator keeps the coil turning",
+    ),
+    "differential": LiveScene(
+        smooth(mechanisms.differential, 240),
+        12,
+        "Machines",
+        "A car's differential letting the outer wheel turn faster",
+    ),
+    "boxer": LiveScene(
+        smooth(engines.boxer, 64), 12, "Machines", "A boxer twin: flat, balanced, an even beat"
+    ),
+    "vtwin": LiveScene(
+        smooth(engines.v_twin, 64), 12, "Machines", "A 45 degree V-twin and its uneven beat"
+    ),
+    "rainbow": LiveScene(
+        smooth(classical.rainbow, 240),
+        12,
+        "Physics",
+        "Light in a raindrop: why the rainbow is at 42 degrees",
+    ),
+    "lens": LiveScene(
+        smooth(classical.lens, 120), 12, "Physics", "A lens forming an image, upside down"
+    ),
+    "peano": LiveScene(
+        smooth(maths.peano, 480), 12, "Maths", "Peano's space-filling curve drawing itself"
+    ),
+    "dijkstra": LiveScene(
+        computing.dijkstra,
+        12,
+        "Computing",
+        "Dijkstra's cheapest way across forest and marsh",
+    ),
+    "bresenham": LiveScene(
+        computing.lines_and_circles,
+        12,
+        "Computing",
+        "Bresenham drawing lines and circles a pixel at a time",
+    ),
+    "hashtable": LiveScene(
+        computing.hash_table, 12, "Computing", "Keys hashed into buckets, chains growing"
+    ),
+    "bloom": LiveScene(
+        computing.bloom, 8, "Computing", "A Bloom filter filling up, false positives rising"
     ),
     "life": LiveScene(life, 6, "Ambient", "The Game of Life on a wrapping board"),
     "aurora": LiveScene(aurora, 10, "Ambient", "Northern lights with substorms over a hill"),

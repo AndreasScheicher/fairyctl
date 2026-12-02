@@ -397,3 +397,116 @@ def generator(t: float) -> curtain.Grid:
         canvas.set(x, round(GRAPH_MIDDLE - GRAPH_HEIGHT * math.sin(math.radians(then))), BRASS)
     canvas.set(SIZE - 1, round(GRAPH_MIDDLE - GRAPH_HEIGHT * voltage), WHITE)
     return canvas.grid()
+
+
+# DC motor ---------------------------------------------------------------------------
+#
+# The generator run backwards: feed current through the coil and the field pushes
+# its two sides opposite ways, turning it. On its own the coil would stop across
+# the field, as past that the push turns it back; a split ring on the axle (the
+# commutator) swaps the coil's ends between the brushes every half turn, so the
+# current in whichever side is on the left always flows the same way.
+
+
+def dc_motor(t: float) -> curtain.Grid:
+    """A DC motor: current through a coil between a magnet's north (red) and south
+    (blue) poles. The field pushes the side on the left up and the one on the right
+    down. Every half turn, when the coil stands upright, the commutator swaps its
+    ends over (white), so the push never turns against it. The graph shows the
+    turning force: humps that never go below zero."""
+    turn = _share(t)
+    canvas = render.Canvas()
+    canvas.fill(0, 2, 2, 11, hue(0))
+    canvas.fill(SIZE - 2, 2, 2, 11, hue(230))
+    for y in (3, 7, 11):
+        for x in range(3, SIZE - 3):
+            if (x + y) % 3 == 0:
+                canvas.set(x, y, hue(130))
+    angle = -360 * turn  # anticlockwise on the screen
+    ends = [_polar(COIL_CENTRE, COIL_RADIUS, angle + side) for side in (90, 270)]
+    torque = abs(math.sin(math.radians(angle)))
+    canvas.line(ends[0], ends[1], STEEL)
+    canvas.set(round(COIL_CENTRE[0]), round(COIL_CENTRE[1]), WHITE)
+    for end in ends:
+        # White while the brushes cross the commutator's gaps.
+        colour = WHITE if torque < 0.25 else BRASS if end[0] < COIL_CENTRE[0] else hue(290)
+        canvas.disc(*end, 0.7, colour)
+    for x in range(SIZE):
+        if x % 2 == 0:
+            canvas.set(x, GRAPH_MIDDLE + 2, hue(230))
+        then = angle + (SIZE - 1 - x) * 360 / SIZE
+        height = abs(math.sin(math.radians(then)))
+        canvas.set(x, round(GRAPH_MIDDLE + 2 - 2 * GRAPH_HEIGHT * height * 0.7), BRASS)
+    canvas.set(SIZE - 1, round(GRAPH_MIDDLE + 2 - 2 * GRAPH_HEIGHT * torque * 0.7), WHITE)
+    return canvas.grid()
+
+
+# Differential -----------------------------------------------------------------------
+#
+# A car from above, weaving left and right. Going round a bend the outer wheel has
+# further to go than the inner one, so it must turn faster. The differential lets
+# it: the engine turns the carrier, and the little spider gears inside it stand
+# still while both wheels turn alike, but spin as soon as one wheel goes faster,
+# adding to that wheel exactly what they take from the other. Each wheel's tread
+# shows its speed; the dot on the spider gear shows its spin.
+
+TRACK = (2, 17)  # the left and right wheels' middle columns
+FRONT_AXLE, REAR_AXLE = 4.5, 14.5  # rows
+WHEEL_LENGTH = 5
+STEER = 30.0  # degrees the front wheels turn at most
+SPREAD = 0.4  # the outer wheel's speed at full lock, over the middle's, less one
+DISTANCE = 24  # tread stripes each wheel rolls past per loop
+TREAD_GAP = 3  # rows from one tread stripe to the next
+TYRE, TREAD = hue(230), WHITE
+SPIDER_TURNS = 3.0  # spider gear turns per full difference of a stripe a wheel
+
+
+def _wheel_stripes(share: float) -> tuple[float, float]:
+    """How far the left and right wheels have rolled, in tread stripes, `share` of
+    the way through the loop. The car weaves, steer = sin(2 pi share) (left
+    positive), so the right wheel gains on the left in left bends and loses it all
+    again in the right ones."""
+    middle = DISTANCE * share
+    gained = DISTANCE * SPREAD * (1 - math.cos(math.tau * share)) / (2 * math.pi)
+    return middle - gained, middle + gained
+
+
+def differential(t: float) -> curtain.Grid:
+    """A car's differential, seen from above as the car weaves: in a left bend the
+    right (outer) wheel turns faster than the left, in a right bend the other way.
+    The spider gear between them (its dot) stands still on the straight and spins
+    in the bends, giving one wheel what it takes from the other."""
+    share = _share(t)
+    steer = math.sin(math.tau * share)
+    left, right = _wheel_stripes(share)
+    canvas = render.Canvas()
+    centre_x = CENTRE
+    # The driveshaft from the engine at the front, and the axles.
+    canvas.fill(9, round(FRONT_AXLE) + 2, 2, round(REAR_AXLE) - round(FRONT_AXLE) - 3, STEEL)
+    canvas.fill(TRACK[0] + 2, round(REAR_AXLE), TRACK[1] - TRACK[0] - 3, 1, STEEL)
+    canvas.fill(TRACK[0] + 2, round(FRONT_AXLE), TRACK[1] - TRACK[0] - 3, 1, STEEL)
+    # Rear wheels, their treads rolling at their own speeds.
+    for column, rolled in zip(TRACK, (left, right), strict=True):
+        top = round(REAR_AXLE) - WHEEL_LENGTH // 2
+        for y in range(top, top + WHEEL_LENGTH):
+            # The tread runs backwards under the car as it drives up the picture.
+            stripe = (y - rolled * TREAD_GAP) % TREAD_GAP < 1
+            canvas.fill(column - 1, y, 3, 1, TREAD if stripe else TYRE)
+    # Front wheels, steering: the pixels near each wheel's turned middle line.
+    a = math.radians(-STEER * steer)
+    along_x, along_y = math.sin(a), -math.cos(a)
+    for column in TRACK:
+        for y in range(round(FRONT_AXLE) - 4, round(FRONT_AXLE) + 5):
+            for x in range(column - 3, column + 4):
+                dx, dy = x - column, y - FRONT_AXLE
+                along = dx * along_x + dy * along_y
+                across = dx * along_y - dy * along_x
+                if abs(along) <= WHEEL_LENGTH / 2 and abs(across) <= 0.75:
+                    canvas.set(x, y, TYRE)
+    # The differential: its housing, and the spider gear's dot.
+    cy = REAR_AXLE
+    canvas.ring(centre_x, cy, 1.6, BRASS)
+    spin = (right - left) / 2 * SPIDER_TURNS * math.tau
+    dot = (centre_x + 1.6 * math.sin(spin), cy - 1.6 * math.cos(spin))
+    canvas.set(round(dot[0] - 0.01), round(dot[1] - 0.01), WHITE)
+    return canvas.grid()

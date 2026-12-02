@@ -10,7 +10,7 @@ from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF
 from fairyctl.scenes import classical as c
 
-LOOPS = [c.pendulum_wave, c.standing, c.doppler, c.kepler, c.optics]
+LOOPS = [c.pendulum_wave, c.standing, c.doppler, c.kepler, c.optics, c.rainbow, c.lens]
 
 
 @pytest.mark.parametrize("draw", LOOPS)
@@ -77,3 +77,15 @@ def test_sand_gathers_on_the_still_lines():
 
 def test_critical_angle_for_glass():
     assert pytest.approx(41.8, abs=0.1) == c.CRITICAL
+
+
+def test_real_water_sends_the_rainbow_back_at_42_degrees():
+    red = max(c.rainbow_angle(h / 200, 1.331) for h in range(1, 200))
+    violet = max(c.rainbow_angle(h / 200, 1.343) for h in range(1, 200))
+    assert red == pytest.approx(42.4, abs=0.1)
+    assert violet == pytest.approx(40.6, abs=0.1)
+
+
+def test_lens_equation():
+    assert c.image_distance(8, 4) == pytest.approx(8)  # twice the focal length: same size
+    assert c.image_distance(6, 4) > c.image_distance(9, 4)  # nearer object, further image

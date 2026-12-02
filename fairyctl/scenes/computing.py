@@ -14,7 +14,7 @@ from collections.abc import Iterator
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import WHITE, hue
+from fairyctl.render import OFF, RGB, WHITE, hue
 from fairyctl.scenes import ambient
 
 SIZE = curtain.CURTAIN_COLUMNS
@@ -431,3 +431,273 @@ def hanoi(t: float) -> curtain.Grid:
 def _disc(canvas: render.Canvas, middle: float, row: int, disc: int) -> None:
     left = math.floor(middle - disc / 2 + 0.5)
     canvas.fill(left, row, disc, 1, hue(300 * (disc - 1) / (DISCS - 1)))
+
+
+# Dijkstra --------------------------------------------------------------------------
+#
+# The cheapest way across country, where some ground is slower than other: open
+# ground costs 1 a step, forest 3 and marsh 8. Dijkstra's algorithm always settles
+# next the cell that's cheapest to reach so far, so its frontier spreads like a
+# flood that hurries over open ground and seeps slowly through the forest and marsh.
+
+TERRAIN_COSTS = {".": 1, "f": 3, "m": 8}
+TERRAIN_COLOURS = {".": OFF, "f": hue(120), "m": hue(210)}
+TERRAIN_BLOBS = 12  # patches of forest and marsh
+SETTLE_STEPS = 4  # cells settled a frame
+FLOOD_HUES = (330, 420)  # the settled cells, by cost so far: magenta to yellow
+FLOOD_TOP = 4 * SIZE  # the cost that gets the last of those hues
+
+
+def terrain(rng: random.Random) -> list[str]:
+    """A random landscape, rows of ".", "f" and "m": round patches of forest and
+    marsh on open ground, the corners kept open."""
+    rows = [["."] * SIZE for _ in range(SIZE)]
+    for _ in range(TERRAIN_BLOBS):
+        kind = rng.choice("ffm")
+        cx, cy, r = rng.uniform(0, SIZE), rng.uniform(0, SIZE), rng.uniform(1.5, 3.5)
+        for y in range(SIZE):
+            for x in range(SIZE):
+                if math.hypot(x - cx, y - cy) < r:
+                    rows[y][x] = kind
+    rows[0][0] = rows[SIZE - 1][SIZE - 1] = "."
+    return ["".join(row) for row in rows]
+
+
+def dijkstra_order(land: list[str]) -> Iterator[tuple[Cell, int, dict[Cell, Cell]]]:
+    """Settle the cells from the top left in order of their cost to reach, yielding
+    each (cell, its cost, the cell each settled one was reached from)."""
+    cost = {(0, 0): 0}
+    came: dict[Cell, Cell] = {}
+    settled: set[Cell] = set()
+    queue = [(0, (0, 0))]
+    while queue:
+        so_far, cell = heapq.heappop(queue)
+        if cell in settled:
+            continue
+        settled.add(cell)
+        yield cell, so_far, came
+        x, y = cell
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= n[0] < SIZE and 0 <= n[1] < SIZE and n not in settled:
+                new = so_far + TERRAIN_COSTS[land[n[1]][n[0]]]
+                if new < cost.get(n, 10**9):
+                    cost[n] = new
+                    came[n] = cell
+                    heapq.heappush(queue, (new, n))
+
+
+def dijkstra(rng: random.Random) -> Frames:
+    """Dijkstra's algorithm finding the cheapest way from the top left to the bottom
+    right across open ground (black), forest (green, three times the cost) and
+    marsh (blue, eight times). The settled open ground is coloured by its cost,
+    from magenta to yellow: the flood races over open ground and creeps through
+    the rest. Then the cheapest way is traced in white, dodging the marsh."""
+    while True:
+        land = terrain(rng)
+        canvas = render.Canvas()
+        for y, row in enumerate(land):
+            for x, kind in enumerate(row):
+                canvas.set(x, y, TERRAIN_COLOURS[kind])
+        for _ in range(HOLD // 2):
+            yield canvas.grid()
+        goal = (SIZE - 1, SIZE - 1)
+        came: dict[Cell, Cell] = {}
+        for i, (cell, so_far, reached) in enumerate(dijkstra_order(land)):
+            came = reached
+            if land[cell[1]][cell[0]] == ".":  # forest and marsh keep their colours
+                canvas.set(*cell, render.ramp(*FLOOD_HUES, so_far / FLOOD_TOP))
+            if cell == goal:
+                break
+            if i % SETTLE_STEPS == 0:
+                yield canvas.grid()
+        path = [goal]
+        while path[-1] in came:
+            path.append(came[path[-1]])
+        for step in reversed(path):
+            canvas.set(*step, WHITE)
+            yield canvas.grid()
+        for _ in range(HOLD):
+            yield canvas.grid()
+
+
+# Bresenham -------------------------------------------------------------------------
+#
+# How to draw a line on a grid of pixels with nothing but adding whole numbers:
+# step along the longer direction a pixel at a time, keep a running error of how
+# far the true line has drifted from the pixels' row, and take a step sideways
+# whenever it passes half a pixel. The midpoint circle does the same round a circle,
+# working out one eighth of it and mirroring each pixel into the other seven.
+
+LINES = 6  # lines before the circles
+CIRCLES = (9, 6, 3)  # their radii
+BRESENHAM_HOLD = 16
+
+
+def bresenham(start: Cell, end: Cell) -> list[Cell]:
+    """The pixels of the line from `start` to `end`, by Bresenham's algorithm."""
+    (x0, y0), (x1, y1) = start, end
+    dx, dy = abs(x1 - x0), -abs(y1 - y0)
+    sx, sy = (1 if x1 > x0 else -1), (1 if y1 > y0 else -1)
+    error = dx + dy
+    pixels = []
+    while True:
+        pixels.append((x0, y0))
+        if (x0, y0) == (x1, y1):
+            return pixels
+        twice = 2 * error
+        if twice >= dy:
+            error += dy
+            x0 += sx
+        if twice <= dx:
+            error += dx
+            y0 += sy
+
+
+def midpoint_circle(radius: int) -> list[list[Cell]]:
+    """The midpoint circle round (0, 0): for each step round the first eighth, the
+    pixel there and its seven mirror images, an eighth at a time going round."""
+    x, y = radius, 0
+    error = 1 - radius
+    steps = []
+    while x >= y:
+        steps.append([(x, y), (y, x), (-y, x), (-x, y), (-x, -y), (-y, -x), (y, -x), (x, -y)])
+        y += 1
+        if error < 0:
+            error += 2 * y + 1
+        else:
+            x -= 1
+            error += 2 * (y - x) + 1
+    return steps
+
+
+def lines_and_circles(rng: random.Random) -> Frames:
+    """Bresenham's line algorithm drawing lines between random points a pixel at a
+    time (the ends white), with only whole numbers added; then the midpoint circle
+    algorithm drawing circles an eighth at a time, each pixel mirrored into all
+    eight eighths at once (a colour each)."""
+    while True:
+        canvas = render.Canvas()
+        for k in range(LINES):
+            start = (rng.randrange(SIZE), rng.randrange(SIZE))
+            end = (rng.randrange(SIZE), rng.randrange(SIZE))
+            canvas.set(*start, WHITE)
+            canvas.set(*end, WHITE)
+            yield canvas.grid()
+            for pixel in bresenham(start, end)[1:-1]:
+                canvas.set(*pixel, hue(60 * k))
+                yield canvas.grid()
+        for _ in range(BRESENHAM_HOLD):
+            yield canvas.grid()
+        canvas = render.Canvas()
+        for radius in CIRCLES:
+            for mirrored in midpoint_circle(radius):
+                for octant, (x, y) in enumerate(mirrored):
+                    # Round the middle of the picture, between pixels 9 and 10.
+                    canvas.set(x + (10 if x < 0 else 9), y + (10 if y < 0 else 9), hue(45 * octant))
+                yield canvas.grid()
+        for _ in range(BRESENHAM_HOLD):
+            yield canvas.grid()
+
+
+# Hash table ------------------------------------------------------------------------
+#
+# A hash table with twenty buckets, the columns: a key's hash says which bucket it
+# goes in, and keys that land in the same one queue up there (chaining). A good hash
+# spreads them evenly, but not perfectly: by chance some chains grow long while
+# other buckets stay empty, which is why tables grow before they're full.
+
+HASH_KEYS = 100  # keys in before it starts again: five a bucket
+FALL = 2  # rows a key falls a frame
+
+
+def bucket(key: int) -> int:
+    """The key's bucket: Knuth's multiplicative hash, the top bits of the key times
+    a prime close to 2**32 divided by the golden ratio."""
+    return (key * 2654435761 % 2**32) * SIZE >> 32
+
+
+def hash_table(rng: random.Random) -> Frames:
+    """Keys (a colour each) dropping into a hash table's twenty buckets, the columns
+    their hashes pick. Chains build up from the bottom: even with a good hash,
+    some buckets fill up while others stay empty, by chance."""
+    while True:
+        chains: list[list[RGB]] = [[] for _ in range(SIZE)]
+        for _ in range(HASH_KEYS):
+            column = bucket(rng.randrange(10**9))
+            colour = hue(rng.randrange(0, 360, 15))
+            for y in range(0, SIZE - 1 - len(chains[column]), FALL):
+                yield _chains(chains, (column, y, colour))
+            chains[column].append(colour)
+            yield _chains(chains, None)
+        for _ in range(HOLD):
+            yield _chains(chains, None)
+
+
+def _chains(chains: list[list[RGB]], falling: tuple[int, int, RGB] | None) -> curtain.Grid:
+    canvas = render.Canvas()
+    for x, chain in enumerate(chains):
+        for level, colour in enumerate(chain):
+            canvas.set(x, SIZE - 1 - level, colour)
+    if falling:
+        x, y, colour = falling
+        canvas.set(x, y, colour)
+    return canvas.grid()
+
+
+# Bloom filter ----------------------------------------------------------------------
+#
+# A Bloom filter remembers a set in a few bits: each item sets three bits picked by
+# three hashes. To ask whether something is in, look at its three bits: if any is
+# off, it's certainly not; if all are on, it probably is, but they might all have
+# been set by other items: a false positive. The fuller it gets, the more often
+# that happens.
+
+BLOOM_ROWS = 17  # the bits fill the rows above the answers
+BLOOM_BITS = SIZE * BLOOM_ROWS
+BLOOM_HASHES = (2654435761, 2246822519, 3266489917)  # a multiplier for each hash
+BLOOM_ITEMS = 150  # items in before it empties again
+QUERY_EVERY = 2  # items added between questions
+SET_BIT, NEW_BIT = hue(215), WHITE
+NO, FALSE_YES = hue(120), hue(0)
+ANSWER_ROW = 18
+
+
+def bloom_bits(item: int) -> list[int]:
+    """The item's three bits, from three different multiplicative hashes."""
+    return [(item * m % 2**32) * BLOOM_BITS >> 32 for m in BLOOM_HASHES]
+
+
+def bloom(rng: random.Random) -> Frames:
+    """A Bloom filter of 340 bits filling up: each new item lights its three bits
+    (white, then blue). Every other item, it's asked about one it has never seen:
+    its three bits flash green if any is off (certainly not in), red if all happen
+    to be on (a false positive). The answers line up along the bottom, and the reds
+    come more often as the bits fill."""
+    while True:
+        bits = [False] * BLOOM_BITS
+        answers: list[bool] = []
+        for n in range(BLOOM_ITEMS):
+            fresh = bloom_bits(rng.randrange(10**9))
+            for b in fresh:
+                bits[b] = True
+            yield _bloom(bits, fresh, NEW_BIT, answers)
+            if n % QUERY_EVERY == 0:
+                asked = bloom_bits(rng.randrange(10**9))
+                fooled = all(bits[b] for b in asked)
+                answers = [*answers, fooled][-2 * SIZE :]
+                for _ in range(2):
+                    yield _bloom(bits, asked, FALSE_YES if fooled else NO, answers)
+        for _ in range(HOLD):
+            yield _bloom(bits, [], NEW_BIT, answers)
+
+
+def _bloom(bits: list[bool], marked: list[int], colour: RGB, answers: list[bool]) -> curtain.Grid:
+    canvas = render.Canvas()
+    for i, on in enumerate(bits):
+        if on:
+            canvas.set(i % SIZE, i // SIZE, SET_BIT)
+    for i in marked:
+        canvas.set(i % SIZE, i // SIZE, colour)
+    for i, fooled in enumerate(answers):
+        canvas.set(i % SIZE, ANSWER_ROW + i // SIZE, FALSE_YES if fooled else NO)
+    return canvas.grid()

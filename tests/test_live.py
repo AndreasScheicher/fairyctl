@@ -47,7 +47,8 @@ def test_smooth_loops_pass_through_the_loop_frames_and_close():
 
 
 GROUPS = {
-    "Earth", "Physics", "Quantum", "Maths", "Computing", "Machines", "Life", "Christmas", "Ambient"
+    "Earth", "Space", "Physics", "Quantum", "Maths", "Computing", "Machines", "Life", "Christmas",
+    "Ambient",
 }  # fmt: skip
 
 

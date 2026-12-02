@@ -1,4 +1,5 @@
-"""mechanisms: gears, escapement, Geneva drive, linkages and a generator."""
+"""mechanisms: gears, escapement, Geneva drive, linkages, a generator, a motor and a
+differential."""
 
 import math
 
@@ -7,7 +8,16 @@ import pytest
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.scenes import mechanisms as m
 
-DRAWINGS = [m.gears, m.escapement, m.geneva, m.peaucellier, m.jansen, m.generator]
+DRAWINGS = [
+    m.gears,
+    m.escapement,
+    m.geneva,
+    m.peaucellier,
+    m.jansen,
+    m.generator,
+    m.dc_motor,
+    m.differential,
+]
 
 
 @pytest.mark.parametrize("draw", DRAWINGS)
@@ -59,3 +69,11 @@ def test_jansen_bars_keep_their_lengths_and_the_foot_walks_flat():
     ground = sorted(heights)[: len(heights) // 3]  # a third of the turn on the ground
     assert max(ground) - min(ground) < 3  # in Jansen's units: almost flat
     assert max(heights) - min(heights) > 15  # and it lifts clear the rest of the time
+
+
+def test_differential_gives_the_outer_wheel_more_and_evens_out_each_loop():
+    left, right = m._wheel_stripes(0.25)  # through the left bend
+    assert right > left
+    assert sum(m._wheel_stripes(0.25)) / 2 == pytest.approx(m.DISTANCE * 0.25)
+    left, right = m._wheel_stripes(1.0)
+    assert left == pytest.approx(right) == pytest.approx(m.DISTANCE)

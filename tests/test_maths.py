@@ -11,7 +11,7 @@ from fairyctl.render import OFF, WHITE
 from fairyctl.scenes import maths as m
 
 
-@pytest.mark.parametrize("draw", [m.fourier_series, m.hilbert, m.tesseract, m.pythagoras])
+@pytest.mark.parametrize("draw", [m.fourier_series, m.hilbert, m.tesseract, m.pythagoras, m.peano])
 def test_loops_draw_valid_pictures_and_close(draw):
     for t in (0, 1.3, 4, 7.9):
         curtain.pixel_bytes(draw(t))
@@ -71,3 +71,14 @@ def test_pythagoras_leaves_equal_areas_both_ways():
     b_squared = sum(p == m.SQUARE_B for row in second for p in row)
     assert (a_squared, b_squared) == (m.LEG_A**2, m.LEG_B**2)
     assert abs(c_squared - (m.LEG_A**2 + m.LEG_B**2)) <= 6  # a tilted square in pixels
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_peano_curve_visits_every_cell_by_single_steps(order):
+    points = m.peano_points(order)
+    side = 3**order
+    assert sorted(points) == [(x, y) for x in range(side) for y in range(side)]
+    assert all(
+        abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1 for a, b in zip(points, points[1:], strict=False)
+    )
+    assert points[0] == (0, 0) and points[-1] == (side - 1, side - 1)  # corner to corner

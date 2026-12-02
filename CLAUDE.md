@@ -72,7 +72,7 @@ good docs, and avoid over-engineering.
   collapse and revival, box revivals and two entangling qubits. Each is a real
   calculation (state vectors, Fock states) that loops on an exact period.
 - `fairyctl/scenes/live.py`: the live scenes for streaming, in `SCENES` with a group
-  (Earth, Physics, Quantum, Maths, Computing, Machines, Life, Christmas, Ambient), a one-line `about` and a pace. Generators seeded
+  (Earth, Space, Physics, Quantum, Maths, Computing, Machines, Life, Christmas, Ambient), a one-line `about` and a pace. Generators seeded
   by a `random.Random`; clock scenes get the home and a `now` function instead.
   `timeline` gives a scene's picture at any moment, in steps of its pace: a
   `Continuous` scene draws that very moment (fractions too, so faster lights get more
@@ -104,22 +104,25 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/epicycles.py`: Fourier circles tracing the outlines of the library
   drawings and the holiday tree and snowman.
 - `fairyctl/scenes/engines.py`: engines in cross-section (four-stroke, diesel,
-  two-stroke, Wankel, inline four, radial, jet, Stirling, steam, rocket), each a `smooth` draw of its
+  two-stroke, Wankel, inline four, radial, boxer, V-twin, jet, Stirling, steam,
+  rocket), each a `smooth` draw of its
   cycle. Pistons use the crank-slider formula; the gas is coloured by temperature
   from a simple ideal-gas `Cycle`.
 - `fairyctl/scenes/mechanisms.py`: planetary gears, an escapement, a Geneva drive,
   Peaucellier's and Jansen's linkages (joints where two circles meet: `circles_meet`)
-  and an AC generator, each a `smooth` loop.
+  an AC generator, a DC motor and a differential, each a `smooth` loop.
 - `fairyctl/scenes/classical.py`: pendulum wave, standing waves, Doppler, Kepler and
-  total internal reflection as loops; Chladni sand and an ideal gas as simulations.
+  total internal reflection, a rainbow and a lens as loops; Chladni sand and an ideal gas as simulations.
   `fairyctl/scenes/nuclear.py`: radioactive decay and a fission chain reaction.
-- `fairyctl/scenes/maths.py`: Fourier series, Hilbert curve and tesseract as loops;
+- `fairyctl/scenes/maths.py`: Fourier series, Hilbert and Peano curves and tesseract as loops;
   Galton board, Monte Carlo pi, sieve, Collatz and Pascal mod n as generators;
   Pythagoras by rearrangement.
 - `fairyctl/scenes/biology.py`: an SIR epidemic with and without vaccination,
   Lotka-Volterra predators and prey, and DNA replication.
 - `fairyctl/scenes/computing.py`: maze carving and search (BFS, A*), a binary adder,
-  busy beavers, boids and the Towers of Hanoi (a loop). Sorting is in `extras.py`.
+  busy beavers, boids, the Towers of Hanoi (a loop), Dijkstra across terrain,
+  Bresenham's lines and circles, a hash table and a Bloom filter. Sorting is in
+  `extras.py`.
 - `fairyctl/scenes/orbitals.py`: hydrogen's orbitals (exact wavefunctions) built up
   from random measurements.
 - `fairyctl/scenes/daylight.py`: today's arc of the Sun at home and day lengths
@@ -136,6 +139,12 @@ good docs, and avoid over-engineering.
   `weather --live` and `stream live/weather`, and the web app from the reply it fetched.
 - `fairyctl/scenes/daynight.py`: a world map lit by the real Sun (almanac formulas),
   with twilight, the subsolar point, a clock and the config's home blinking.
+- `fairyctl/scenes/planets.py`: the other planets turning like `earth`, each a
+  `Planet` (colours per kind of ground, tilt, roll, flattening, rings) drawn from
+  `planet_maps.py`, which `scripts/make_planet_maps.py` writes from Solar System
+  Scope's textures (CC BY 4.0; needs Pillow, not a dependency).
+- `fairyctl/scenes/galaxy.py`: the Milky Way from above, a `Continuous` timeline:
+  log-spiral arms and bar from published measurements, a flat rotation curve.
 - `fairyctl/games/`: games streamed live. `engine.py` has the buttons (up, down, left,
   right, A, B), `Input` (pressed since the last tick, in order, and held now),
   `Controller`, and `Play`, which runs rounds with a score card between them. Each

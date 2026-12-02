@@ -30,25 +30,27 @@ The light can show two kinds of things, and fairyctl does both:
   and snowman, an Advent wreath and calendar that follow the date (the calendar's
   door opens live with space), and drawings.
   Plus tram departures from live data.
-- **99 live scenes**, each a real simulation or real data: the Earth turning, its
+- **118 live scenes**, each a real simulation or real data: the Earth turning, its
   night side with city lights right now, the live weather, the Moon tonight, the
-  space station overhead, the planets today, today's daylight, the tide, chaotic
+  space station overhead, the planets today and each one turning, the Milky Way
+  from above, today's daylight, the tide, chaotic
   double pendulums, a magnet's phase transition, Turing patterns, a pendulum wave,
   standing waves, Chladni figures, the Doppler effect and the sound barrier,
   Kepler's equal areas, an ideal gas finding the Maxwell–Boltzmann curve, total
-  internal reflection, radioactive decay, a fission chain reaction, the Schrödinger
+  internal reflection, a rainbow in a raindrop, a lens, radioactive decay, a fission chain reaction, the Schrödinger
   equation, hydrogen's orbitals, quantum algorithms (Grover, Shor factoring 15, a
   quantum walk, Bernstein–Vazirani, teleportation), Fourier epicycles, fractals
   (Mandelbrot, Julia, Newton, the chaos game, the Burning Ship, Lyapunov, Apollonian
   gaskets, Barnsley's fern), the road to chaos, strange attractors, L-systems,
   cellular automata, Langton's ant, Ulam's spiral, a Fourier series, a Galton board,
-  Monte Carlo pi, Hilbert's curve, a tesseract, the sieve of Eratosthenes, Collatz,
+  Monte Carlo pi, Hilbert's and Peano's curves, a tesseract, the sieve of Eratosthenes, Collatz,
   Pascal mod n, Pythagoras by rearrangement, sorting algorithms, maze search (BFS
-  and A*), a binary adder, busy beaver Turing machines, boids, the Towers of Hanoi,
+  and A*), Dijkstra across country, Bresenham's lines, a hash table, a Bloom
+  filter, a binary adder, busy beaver Turing machines, boids, the Towers of Hanoi,
   engines in cross-section (four-stroke, diesel, two-stroke, Wankel, inline four,
-  radial, jet, Stirling, steam, a rocket nozzle), an epidemic and herd immunity,
+  radial, boxer, V-twin, jet, Stirling, steam, a rocket nozzle), an epidemic and herd immunity,
   predators and prey, DNA replication, mechanisms (planetary gears, a clock's
-  escapement, a Geneva drive, Peaucellier's and Jansen's linkages, a generator), a
+  escapement, a Geneva drive, Peaucellier's and Jansen's linkages, a generator, a motor, a differential), a
   growing snowflake, a Christmas countdown and snow on a Christmas village.
 - **6 games**, played live on the curtain: snake, falling blocks, a platformer
   through an endless generated land, invaders, bricks and pong. Arrow keys on a laptop, a touch
