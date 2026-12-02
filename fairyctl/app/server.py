@@ -11,15 +11,21 @@ import contextlib
 import functools
 import http.server
 import io
+import json
+import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import webbrowser
 import zipfile
+from datetime import date
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).resolve().parent / "static"
 ZIP_NAME = "fairyctl.zip"
+LATEST_NAME = "latest.json"  # what's new since the last push, for the Latest section
 DEFAULT_PORT = 8765
 
 # Windows can map .js to text/plain from the registry, which browsers refuse to run.
@@ -43,10 +49,82 @@ def package_zip() -> bytes:
     return buffer.getvalue()
 
 
-def build(target: Path) -> None:
-    """Write the static site into `target`, creating it if needed."""
+def build(target: Path, since: str = "", previous: Path | None = None) -> None:
+    """Write the static site into `target`, creating it if needed. With `since`, a git
+    ref such as the commit before a push, also latest.json: what has been added since
+    (or, if nothing has, the `previous` build's latest.json, while its items last)."""
     shutil.copytree(STATIC, target, dirs_exist_ok=True)
     (target / ZIP_NAME).write_bytes(package_zip())
+    if since or previous:
+        before = previous_latest = None
+        try:
+            before = ids_at(since) if since else None
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"Can't list what {since} had ({error}), so nothing counts as new")
+        if previous and previous.is_file():
+            previous_latest = json.loads(previous.read_text(encoding="utf-8"))
+        new = latest(ids(), before or ids(), previous_latest, date.today())
+        if new:
+            (target / LATEST_NAME).write_text(json.dumps(new), encoding="utf-8")
+
+
+def ids() -> list[str]:
+    """Every loop and live scene, as the app knows them."""
+    from fairyctl import catalog
+    from fairyctl.scenes import live
+
+    return [*catalog.ITEMS, *(f"live/{name}" for name in live.SCENES)]
+
+
+# Run in a copy of an older fairyctl, which may not have live scenes yet.
+_IDS_SCRIPT = """
+import json
+from fairyctl import catalog
+try:
+    from fairyctl.scenes import live
+    scenes = [f"live/{name}" for name in live.SCENES]
+except ImportError:
+    scenes = []
+print(json.dumps([*catalog.ITEMS, *scenes]))
+"""
+
+
+def ids_at(ref: str) -> list[str]:
+    """The ids that the package had at a git ref, from a copy of it at that ref."""
+    repo = PACKAGE.parent
+    archive = subprocess.run(
+        ["git", "archive", "--format=zip", ref, PACKAGE.name],
+        cwd=repo,
+        capture_output=True,
+        check=True,
+    ).stdout
+    with tempfile.TemporaryDirectory(prefix="fairyctl-old-") as folder:
+        zipfile.ZipFile(io.BytesIO(archive)).extractall(folder)
+        env = {**os.environ, "PYTHONPATH": folder}
+        out = subprocess.run(
+            [sys.executable, "-c", _IDS_SCRIPT],
+            cwd=folder,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    return json.loads(out)
+
+
+def latest(now: list[str], before: list[str], previous: dict | None, today: date) -> dict | None:
+    """What the app's Latest section shows: the ids added since `before`, in the
+    app's order, dated today. If none were, the previous list, without the items
+    since removed. None if there's nothing to show."""
+    old = set(before)
+    added = [i for i in now if i not in old]
+    if added:
+        return {"date": today.isoformat(), "ids": added}
+    if previous:
+        kept = [i for i in previous.get("ids", []) if i in now]
+        if kept:
+            return {"date": previous.get("date", ""), "ids": kept}
+    return None
 
 
 class _Handler(http.server.SimpleHTTPRequestHandler):
@@ -60,10 +138,10 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
         pass  # quiet; the page has its own log
 
 
-def serve(port: int = DEFAULT_PORT, open_browser: bool = True) -> None:
+def serve(port: int = DEFAULT_PORT, open_browser: bool = True, since: str = "") -> None:
     """Build the site into a temporary folder and serve it until Ctrl+C."""
     with tempfile.TemporaryDirectory(prefix="fairyctl-app-") as folder:
-        build(Path(folder))
+        build(Path(folder), since)
         handler = functools.partial(_Handler, directory=folder)
         with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
             url = f"http://localhost:{port}/"

@@ -11,6 +11,7 @@ streams them (fairyctl.streaming decides what to send and when).
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import random
 from datetime import date, datetime, timedelta, timezone
@@ -21,15 +22,42 @@ from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine
 from fairyctl.render import as_shown
-from fairyctl.scenes import live, sky, tides, weather
+from fairyctl.scenes import live, notes, sky, tides, weather
+from fairyctl.scenes.knobs import Settings
 
 LIVE_WEATHER = "weather/live"
+
+# The app's Top section: a first look at the best of everything, live and loops.
+TOP = (
+    "live/nightside",
+    "live/pendulum",
+    "live/schrodinger",
+    "live/mandelbrot",
+    "live/blackhole",
+    "live/aurora",
+    "live/otto",
+    "live/jansen",
+    "live/turing",
+    "live/orbitals",
+    "live/julia",
+    "live/fourier",
+    "live/pond",
+    "live/doppler",
+    "live/teleport",
+    "live/snowfall",
+    "ambient/fire",
+    "quantum/cat",
+    "holiday/dance",
+    "live/earth",
+)
 
 # The frames last drawn for each id, so an upload sends exactly what the page shows.
 _frames: dict[str, catalog.Frames] = {}
 # Live scenes running for the page, by a key the page picks (a card, the detail sheet).
 _live: dict[str, live.Timeline] = {}  # open live scenes by key...
 _step_of: dict[str, int] = {}  # ...and the step each preview has reached, for live_next
+# Each scene's knobs, shared by its card, its detail sheet and its stream.
+_settings: dict[str, Settings] = {}
 _session: streaming.Session | None = None
 _streamed: curtain.Grid | None = None  # the last picture the stream sent
 _play: engine.Play | None = None
@@ -52,16 +80,34 @@ def light_settings() -> str:
             "presets": [hf.PRESET_MIN, hf.PRESET_MAX],
             "weather_query": weather.query(0, 0),
             "weather_url": weather.API_URL,
+            "top": TOP,
         }
     )
 
 
-def items(today: str) -> str:
-    """Every catalog item with its frames, for an ISO date such as '2026-12-01'."""
-    day = date.fromisoformat(today)
+def items() -> str:
+    """Every catalog item without its frames, which item_frames draws when they're
+    needed: drawing them all at once would hold the page up for seconds."""
     return json.dumps(
-        [_describe(item.id, item, item.frames(day)) for item in catalog.ITEMS.values()]
+        [
+            {
+                "id": item.id,
+                "group": item.group,
+                "name": item.name,
+                "speed": item.speed,
+                "brightness": item.brightness,
+                "learn": notes.BACKGROUND.get(item.id, ""),
+            }
+            for item in catalog.ITEMS.values()
+        ]
     )
+
+
+def item_frames(item_id: str, today: str) -> str:
+    """A catalog item's frames as shown colours, for an ISO date such as '2026-12-01'."""
+    frames = catalog.ITEMS[item_id].frames(date.fromisoformat(today))
+    _frames[item_id] = frames
+    return json.dumps([_pixels(grid) for grid in frames])
 
 
 def live_weather(data: str, flag: str = "") -> str:
@@ -129,6 +175,8 @@ def live_scenes() -> str:
                 "name": name,
                 "group": scene.group,
                 "about": scene.about,
+                "learn": notes.BACKGROUND.get(f"live/{name}", ""),
+                "knobs": [dataclasses.asdict(knob) for knob in scene.knobs],
                 "fps": scene.fps,
                 "brightness": scene.brightness,
                 "clock": scene.clock,
@@ -148,6 +196,7 @@ def live_open(key: str, name: str, seed: int, home: str = "", utc_offset: int = 
     _live[key] = live.timeline(
         name,
         seed,
+        settings=_settings_of(name),
         home=place,
         now=lambda: datetime.now(zone),
         weather=lambda: _weather["now"],
@@ -155,6 +204,26 @@ def live_open(key: str, name: str, seed: int, home: str = "", utc_offset: int = 
         iss=lambda: _iss["track"],
         tide=lambda: _tide["levels"],
     )
+
+
+def _settings_of(name: str) -> Settings:
+    return _settings.setdefault(name, Settings())
+
+
+def live_knob(name: str, knob: str, value: float | None = None) -> None:
+    """Turn a scene's knob (None: back to auto). Every preview and stream of the
+    scene follows it from its next step."""
+    found = {k.name: k for k in live.SCENES[name].knobs}
+    if knob not in found:
+        raise ValueError(f"{name} has no knob {knob!r}")
+    _settings_of(name).turn(found[knob], value)
+
+
+def live_knobs(name: str) -> str:
+    """A scene's knobs as they stand: those turned, and the values last used (an
+    untouched knob's moving on its own shows here)."""
+    settings = _settings_of(name)
+    return json.dumps({"chosen": settings.chosen, "used": settings.used})
 
 
 def iss_request(now: float) -> str:

@@ -15,6 +15,7 @@ from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import WHITE, hue
 from fairyctl.scenes import ambient
+from fairyctl.scenes.knobs import Knob, Settings
 
 SIZE = curtain.CURTAIN_COLUMNS
 LOOP = ambient.FRAMES  # a draw function's moments run from 0 to this, then repeat
@@ -38,29 +39,58 @@ GRAPH_DAYS = 3  # days a column of the graph
 SUSCEPTIBLE, INFECTED, RECOVERED, JABBED = hue(210), hue(0), hue(120), hue(280)
 
 
-def epidemic(rng: random.Random) -> Frames:
+EPIDEMIC_KNOBS = (
+    Knob(
+        "vaccinated",
+        "Vaccinated",
+        0,
+        95,
+        5,
+        "%",
+        hint="Herd immunity: past a threshold each case finds too few people to infect "
+        "and it dies out, protecting the unvaccinated too. Here it's about 40%.",
+        auto=f"{VACCINATED[0]:.0%}, then {VACCINATED[1]:.0%}, in turn",
+    ),
+    Knob(
+        "catch",
+        "Contagiousness",
+        1,
+        20,
+        0.5,
+        "% a day",
+        hint="The chance a day of passing it to each neighbour. A more contagious "
+        "disease needs more vaccinated to stop it: at 12% about 60%.",
+    ),
+)
+
+
+def epidemic(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """An epidemic in a town (each pixel a person): the infected (red) pass it to
     their neighbours and now and then to someone far off, then recover (green). Below,
     the shares susceptible (blue), infected and recovered over time. One run nobody is
     vaccinated and it sweeps the town; the next most people are (purple) and it
-    fizzles out: herd immunity."""
+    fizzles out: herd immunity. A turn of the vaccinated share starts a new run."""
+    knobs = knobs or Settings()
     for run in range(10**9):
-        yield from _epidemic_run(rng, VACCINATED[run % len(VACCINATED)])
+        yield from _epidemic_run(rng, VACCINATED[run % len(VACCINATED)], knobs)
 
 
-def _epidemic_run(rng: random.Random, vaccinated: float) -> Frames:
+def _epidemic_run(rng: random.Random, auto: float, knobs: Settings | None = None) -> Frames:
+    knobs = knobs or Settings()
+    vaccinated = knobs("vaccinated", 100 * auto)
     people = [(x, y) for y in range(TOWN_ROWS) for x in range(SIZE)]
     town = set(people)
     state: dict[tuple[int, int], int | str] = {}  # days ill, "R" or "V"; missing: susceptible
     for spot in people:
-        if rng.random() < vaccinated:
+        if rng.random() < vaccinated / 100:
             state[spot] = "V"
     for spot in rng.sample([p for p in people if p not in state], 3):
         state[spot] = 0
     history: list[tuple[float, float, float]] = []
     day = 0
     quiet = 0
-    while quiet < 30:
+    while quiet < 30 and knobs("vaccinated", 100 * auto) == vaccinated:
+        catch = knobs("catch", 100 * CATCH) / 100
         catching = set()
         for (x, y), s in state.items():
             if not isinstance(s, int):
@@ -68,7 +98,7 @@ def _epidemic_run(rng: random.Random, vaccinated: float) -> Frames:
             for dx in (-1, 0, 1):
                 for dy in (-1, 0, 1):
                     n = (x + dx, y + dy)
-                    if n in town and n not in state and rng.random() < CATCH:
+                    if n in town and n not in state and rng.random() < catch:
                         catching.add(n)
             if rng.random() < TRAVEL:
                 catching.add(rng.choice(people))

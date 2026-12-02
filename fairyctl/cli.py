@@ -23,6 +23,7 @@ from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine, keyboard
 from fairyctl.scenes import advent, ambient, holiday, live, sky, tides, tram, weather, weather_live
+from fairyctl.scenes.knobs import Settings
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 from fairyctl.web import FetchError, Refreshing, fetch_json
 
@@ -273,7 +274,7 @@ async def cmd_stream(args: argparse.Namespace) -> None:
         args.scenario, args.flag = None, None
         at, pace, brightness = live.stepped(weather_stream(args)), weather_live.FPS, 100
     else:
-        at, pace, brightness = stream_source(args.item, home_point(args.config))
+        at, pace, brightness = stream_source(args.item, home_point(args.config), args.knob)
     if args.brightness is not None:
         brightness = args.brightness
     if args.preview:
@@ -294,30 +295,51 @@ def list_streams() -> None:
     """Live scenes with what they show, then the loops, which stream round and round."""
     print("Live scenes, endless:")
     for name, scene in live.SCENES.items():
-        print(f"  {'live/' + name:18} {scene.group:8} {scene.about}")
+        knobs = f" [knobs: {', '.join(k.name for k in scene.knobs)}]" if scene.knobs else ""
+        print(f"  {'live/' + name:18} {scene.group:8} {scene.about}{knobs}")
     print()
     print("Loops, streamed round and round (`fairyctl show` uploads them instead):")
     list_loops()
 
 
 def stream_source(
-    item_id: str, home: tuple[float, float] | None = None
+    item_id: str, home: tuple[float, float] | None = None, knobs: list[str] | None = None
 ) -> tuple[live.Timeline, float, int]:
     """(timeline, its steps a second, brightness) for `live/<name>` or a catalog item
-    id (a loop, stepped round and round)."""
+    id (a loop, stepped round and round). `knobs` are "name=value" settings."""
     group, _, name = item_id.partition("/")
     if group == "live" and name in live.SCENES:
         scene = live.SCENES[name]
+        settings = knob_settings(scene, knobs or [])
         feeds = {}
         if scene.feed == "iss":
             feeds["iss"] = Refreshing(fetch_iss, sky.ISS_REFRESH)
         if scene.feed == "tide" and home is not None:
             feeds["tide"] = Refreshing(lambda: fetch_tide(home), tides.TIDE_REFRESH)
-        return live.timeline(name, home=home, **feeds), scene.fps, scene.brightness
+        timeline = live.timeline(name, home=home, settings=settings, **feeds)
+        return timeline, scene.fps, scene.brightness
     item = catalog.ITEMS.get(item_id)
     if item is None:
         raise ValueError(f"no item {item_id!r}; run `fairyctl stream` to list them")
+    if knobs:
+        raise ValueError("only live scenes have knobs")
     return live.stepped(itertools.cycle(item.frames())), STREAM_FPS, item.brightness
+
+
+def knob_settings(scene: live.LiveScene, turned: list[str]) -> Settings:
+    """Settings from "name=value" strings, checked against the scene's knobs."""
+    knobs = {k.name: k for k in scene.knobs}
+    settings = Settings()
+    for text in turned:
+        name, _, value = text.partition("=")
+        if name not in knobs:
+            have = ", ".join(knobs) or "none"
+            raise ValueError(f"no knob {name!r} here (knobs: {have})")
+        try:
+            settings.turn(knobs[name], float(value))
+        except ValueError:
+            raise ValueError(f"{name} needs a number, as in {name}=1.5") from None
+    return settings
 
 
 def fetch_iss() -> sky.Track:
@@ -528,10 +550,10 @@ async def cmd_app(args: argparse.Namespace) -> None:
     from fairyctl.app import server
 
     if args.build:
-        server.build(args.build)
+        server.build(args.build, args.since, args.previous_latest)
         print(f"Wrote the web app to {args.build}")
     else:
-        server.serve(args.port, open_browser=not args.no_browser)
+        server.serve(args.port, open_browser=not args.no_browser, since=args.since)
 
 
 async def cmd_listen(args: argparse.Namespace) -> None:
@@ -712,6 +734,14 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
     )
     p.add_argument("--seconds", type=float, help="stop after this long (default: until Ctrl+C)")
     p.add_argument(
+        "-k",
+        "--knob",
+        action="append",
+        metavar="NAME=VALUE",
+        help="turn one of a live scene's knobs, e.g. temperature=2.27 (repeatable; "
+        "`fairyctl stream` lists them)",
+    )
+    p.add_argument(
         "-b", "--brightness", type=percent, help="percent (default: per item, mostly 100)"
     )
     p.add_argument("-p", "--preview", action="store_true", help="play it in the terminal instead")
@@ -784,6 +814,18 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=8765, help="localhost port (default: 8765)")
     p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
     p.add_argument("--build", type=Path, metavar="DIR", help="write the static site to DIR instead")
+    p.add_argument(
+        "--since",
+        default="",
+        metavar="REF",
+        help="show what was added since this git ref in a Latest section (e.g. origin/main)",
+    )
+    p.add_argument(
+        "--previous-latest",
+        type=Path,
+        metavar="FILE",
+        help="the last build's latest.json, kept if nothing was added since REF",
+    )
 
     p = add("demo", cmd_demo, "cycle through some colours")
     p.add_argument("-i", "--interval", type=float, default=0.7, help="seconds between steps")

@@ -19,6 +19,7 @@ from collections.abc import Iterator
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
+from fairyctl.scenes.knobs import Knob, Settings
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -96,15 +97,45 @@ def _bobs(s: State) -> tuple[tuple[float, float], tuple[float, float]]:
     return first, second
 
 
-def pendulum(rng: random.Random) -> Frames:
+PENDULUM_KNOBS = (
+    Knob(
+        "swing",
+        "Starting swing",
+        5,
+        180,
+        1,
+        "°",
+        hint="Small swings stay regular and the three stay together. Chaos needs energy: "
+        "try 20°, then 120°.",
+        auto="a high swing, new each time",
+    ),
+    Knob(
+        "gap",
+        "Gap between them",
+        -9,
+        -1,
+        1,
+        " rad",
+        hint="Make it a million times smaller and they still part, only a few seconds "
+        "later: the gap grows exponentially.",
+        log=True,
+    ),
+)
+
+
+def pendulum(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """Three double pendulums started a thousandth of a radian apart. Where all three
     are, the light is white; within seconds they part into red, green and blue and
     go their own ways. Once they have been far apart for a while, they start again
-    from a new, high swing."""
+    from a new, high swing. Turning a knob starts them again from the new swing
+    or gap."""
+    knobs = knobs or Settings()
     while True:
         a1, a2 = rng.uniform(0.6, 1) * math.pi, rng.uniform(0.6, 1) * math.pi
-        a1 *= rng.choice((-1, 1))
-        states = [(a1 + n * NUDGE, a2, 0.0, 0.0) for n in range(3)]
+        auto = math.degrees(a1)
+        swing, gap = knobs("swing", auto), knobs("gap", math.log10(NUDGE))
+        a1, a2 = math.radians(swing) * rng.choice((-1, 1)), a2 * math.radians(swing) / a1
+        states = [(a1 + n * 10**gap, a2, 0.0, 0.0) for n in range(3)]
         tails: list[deque[tuple[int, int]]] = [deque(maxlen=PENDULUM_TAIL) for _ in states]
         apart = 0
         while apart < DIVERGED_FRAMES:
@@ -129,6 +160,8 @@ def pendulum(rng: random.Random) -> Frames:
                 states = [pendulum_step(s) for s in states]
             far = max(abs(_bobs(s)[1][0] - _bobs(states[0])[1][0]) for s in states) > 3
             apart = apart + 1 if far or apart else 0
+            if knobs("swing", auto) != swing or knobs("gap", math.log10(NUDGE)) != gap:
+                break  # turned, or back to auto: start again from there
 
 
 # Ising model (a phase transition) ---------------------------------------------------
@@ -163,16 +196,31 @@ def ising_temperature(frame: int) -> float:
     return CRITICAL + shaped * (high - CRITICAL if shaped > 0 else CRITICAL - low)
 
 
-def ising(rng: random.Random) -> Frames:
+ISING_KNOBS = (
+    Knob(
+        "temperature",
+        "Temperature",
+        1.0,
+        4.0,
+        0.01,
+        hint="Below 2.27 (Onsager's exact value) the magnet orders into big domains; "
+        "above it, heat wins. Hold it right at 2.27 for domains of every size.",
+        auto=f"sweeps between {ISING_RANGE[0]} and {ISING_RANGE[1]}",
+    ),
+)
+
+
+def ising(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """The Ising model of a magnet: each pixel a spin, orange up or blue down,
     lining up with its neighbours against the jostling of heat. The temperature
     sweeps slowly up and down through the critical point: cold, the spins order into
     big domains; near T = 2.27, domains of every size; hot, noise."""
+    knobs = knobs or Settings()
     spins = [[rng.choice((-1, 1)) for _ in range(SIZE)] for _ in range(SIZE)]
     frame = rng.randrange(ISING_PERIOD)
     while True:
         yield [[SPIN_UP if s > 0 else SPIN_DOWN for s in row] for row in spins]
-        ising_sweep(spins, ising_temperature(frame), rng)
+        ising_sweep(spins, knobs("temperature", ising_temperature(frame)), rng)
         frame += 1
 
 
@@ -229,11 +277,36 @@ def _seed(u: list[float], v: list[float], rng: random.Random) -> None:
                 u[i], v[i] = 0.5, 0.25 + rng.uniform(-0.02, 0.02)
 
 
-def turing(rng: random.Random) -> Frames:
+TURING_KNOBS = (
+    Knob(
+        "feed",
+        "Feed rate",
+        0.01,
+        0.08,
+        0.0005,
+        hint="How fast the first chemical is fed in. Small changes make a different "
+        "animal: spots near 0.037, worms near 0.046, a maze near 0.029.",
+        auto="each pattern's own, in turn",
+    ),
+    Knob(
+        "kill",
+        "Kill rate",
+        0.045,
+        0.07,
+        0.0005,
+        hint="How fast the second is removed. Too high and the pattern dies out; too low "
+        "and it fills everything.",
+        auto="each pattern's own, in turn",
+    ),
+)
+
+
+def turing(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """Two chemicals react and spread (Gray-Scott): from a small seed grow spots that
     divide, worms, coral or a maze, depending on how fast one is fed in and the other
     removed. Turing showed in 1952 that this is enough to make animal markings. Once
     a pattern has settled, the rates change and it grows into the next one."""
+    knobs = knobs or Settings()
     n = TURING_N
     u, v = [1.0] * (n * n), [0.0] * (n * n)
     names = list(REGIMES)
@@ -254,8 +327,9 @@ def turing(rng: random.Random) -> Frames:
                 break
             yield _turing_frame(levels, edge, core)
             previous = classes
+            rates = knobs("feed", feed), knobs("kill", kill)
             for _ in range(TURING_STEPS):
-                turing_step(u, v, feed, kill)
+                turing_step(u, v, *rates)
 
 
 def _cycle(items: list[str]) -> Iterator[str]:
@@ -349,12 +423,39 @@ def brownian_step(bodies: list[_Body], dt: float = 1 / BROWNIAN_SUBSTEPS) -> Non
             _collide(a, b)
 
 
-def brownian(rng: random.Random) -> Frames:
+BROWNIAN_KNOBS = (
+    Knob(
+        "temperature",
+        "Temperature",
+        0.25,
+        4,
+        0.05,
+        "×",
+        hint="Heat speeds the molecules up (their energy grows with it), so the grain "
+        "is kicked harder and wanders further.",
+    ),
+    Knob(
+        "mass",
+        "Grain's mass",
+        2,
+        200,
+        1,
+        " molecules",
+        hint="A heavier grain barely trembles; one as light as a few molecules darts "
+        "about like one of them.",
+    ),
+)
+
+
+def brownian(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """Brownian motion: a heavy grain (orange) in a gas of light molecules (blue)
     bouncing elastically off each other and the walls. Each molecule barely nudges
     the grain, but their pushes never quite cancel, so it wanders in a random walk,
     its path traced behind it. Explained by Einstein in 1905; Perrin's measurements
-    of it convinced the last doubters that atoms are real."""
+    of it convinced the last doubters that atoms are real. A turn of the temperature
+    speeds up or slows down every molecule at once."""
+    knobs = knobs or Settings()
+    heat = 1.0  # the temperature the molecules' speeds are at now
     grain = _Body(SIZE / 2, SIZE / 2, 0.0, 0.0, GRAIN_RADIUS, GRAIN_MASS)
     bodies = [grain]
     while len(bodies) < MOLECULES + 1:
@@ -376,5 +477,12 @@ def brownian(rng: random.Random) -> Frames:
         gx, gy = round(grain.x - 1), round(grain.y - 1)
         canvas.fill(gx, gy, 2, 2, GRAIN)
         yield canvas.grid()
+        grain.m = knobs("mass", GRAIN_MASS)
+        wanted = knobs("temperature", 1.0)
+        if wanted != heat:  # kinetic energy goes with temperature: speed with its root
+            scale = math.sqrt(wanted / heat)
+            for b in bodies:
+                b.vx, b.vy = b.vx * scale, b.vy * scale
+            heat = wanted
         for _ in range(BROWNIAN_SUBSTEPS):
             brownian_step(bodies)

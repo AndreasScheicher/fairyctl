@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterator
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
+from fairyctl.scenes.knobs import Knob, Settings
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -208,20 +209,42 @@ CHAOS_HOLD = 40
 CHAOS_WARM_UP = 10  # the first jumps aren't on the shape yet: don't draw them
 
 
-def chaos_game(rng: random.Random) -> Frames:
+CHAOS_KNOBS = (
+    Knob(
+        "jump",
+        "Share of the way to jump",
+        0.3,
+        0.9,
+        0.01,
+        hint="Each shape has its own share (a half for the triangle): the copies of the "
+        "whole then just touch. Shorter and they fall apart into dust; longer and they "
+        "overlap into a blur.",
+        auto="each shape's own",
+    ),
+)
+
+
+def chaos_game(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """The chaos game: a white point jumps towards a corner picked at random, and
     leaves a dot in that corner's colour where it lands. Slowly at first, then
-    faster, a fractal appears out of the noise, every part a copy of the whole."""
+    faster, a fractal appears out of the noise, every part a copy of the whole. A
+    turn of the jump clears the picture and starts the shape again."""
+    knobs = knobs or Settings()
     order = list(range(len(GAMES)))
     rng.shuffle(order)
     while True:
         for index in order:
-            _, corners, share = GAMES[index]
+            _, corners, auto = GAMES[index]
+            share = knobs("jump", auto)
             colours = [hue(360 * k / len(corners)) for k in range(len(corners))]
             grid = [[OFF] * SIZE for _ in range(SIZE)]
             z = complex(rng.uniform(0, 19), rng.uniform(0, 19))
             jumped = 0
             for frame in range(CHAOS_FRAMES):
+                if knobs("jump", auto) != share:  # turned, or back to auto
+                    share = knobs("jump", auto)
+                    grid = [[OFF] * SIZE for _ in range(SIZE)]
+                    jumped = 0
                 for _ in range(1 + frame // 60):  # faster and faster
                     k = rng.randrange(len(corners))
                     z += (corners[k] - z) * share

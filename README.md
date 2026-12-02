@@ -6,10 +6,25 @@ Control and automate Hello Fairy Bluetooth LED lights from Python, the command l
 or a phone. Built around a 20×20 curtain light: pictures, animations, live data and
 real physics simulations, on 400 pixels.
 
-**[Open the web app](https://andreasscheicher.github.io/fairyctl/)** to see everything
-moving, and send it to a light from Chrome or Edge.
-
 ![The web app's live scenes](docs/app.png)
+
+## Try it on your light in a minute
+
+No install: the web app runs in the browser and talks to the light over Bluetooth.
+
+1. Switch the light on, and **close the Hello Fairy app** on your phone (or turn the
+   phone's Bluetooth off). The light can only talk to one device at a time.
+2. Open **[the web app](https://andreasscheicher.github.io/fairyctl/)** in Chrome or
+   Edge, on Android, Windows, macOS or Linux. iPhones can't use Web Bluetooth, but
+   the previews work there.
+3. Press **Connect** and pick your light (its name starts with "Hello Fairy"). Not
+   listed? Try **All devices**.
+4. Tap any scene and press **Stream to light** (live scenes) or **Send to light**
+   (loops). Starting another one stops the first.
+
+Everything is tested on a 20×20 curtain. Other Hello Fairy lights should take power,
+colour and the presets in the **Colour** section. For the command line and Python,
+see [Install](#install).
 
 ## What it can do
 
@@ -180,17 +195,29 @@ Start-Process fairyctl -ArgumentList cycle -WindowStyle Hidden -RedirectStandard
 
 ## In the browser, on a phone or laptop
 
-The [web app](https://andreasscheicher.github.io/fairyctl/) has five sections:
+The [web app](https://andreasscheicher.github.io/fairyctl/) has these sections:
 
+- **Latest**: what the last update added, when it added any scenes. The page opens
+  here, or on Top if there's nothing new.
+- **Top**: a first look at the best live scenes and loops.
+- **Live**: every live scene, running in the page. **Stream to light** sends it frame
+  by frame, at the pace the light keeps up with, until you press **Stop** or start
+  something else; the page has to stay open and in front meanwhile. Each scene
+  comes with a few lines on the science or history behind it, and ten have
+  **knobs** to turn while they run: the Ising model's temperature, how hard the
+  Lorenz system is driven, how many in the town are vaccinated, the boids' three
+  rules ([docs/scenes.md](docs/scenes.md#knobs) lists them).
+- **Games**: the games, playable in the page or on the light (below).
+- **Draw**: a pixel editor for your own pictures and loops (below).
 - **Loops**: every loop with a moving preview. Pick one, set brightness and speed, and
   send it; the light plays it on its own from then on. The Weather group fetches the
   live weather for your location or coordinates you type.
-- **Live**: every live scene, running in the page. **Stream to light** sends it frame
-  by frame, at the pace the light keeps up with, until you press **Stop**; the page
-  has to stay open and in front meanwhile.
-- **Games**: the games, playable in the page or on the light (below).
-- **Draw**: a pixel editor for your own pictures and loops (below).
 - **Colour**: one colour or one of the built-in presets.
+
+Latest comes from the Pages build: `fairyctl app --build DIR --since REF` compares
+the scenes with those at a git ref (the commit before the push), and keeps the
+previous list (`--previous-latest`) while a push adds nothing. `fairyctl app --since
+origin/main` previews it locally with what you haven't pushed yet.
 
 The page runs fairyctl's own Python in the browser ([Pyodide](https://pyodide.org))
 and talks to the light directly over

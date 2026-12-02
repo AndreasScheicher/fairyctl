@@ -21,20 +21,24 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const CARD_FPS = 8; // live previews in the gallery run at most this fast
-const VIEWS = ["Loops", "Live", "Games", "Draw", "Colour"];
+const VIEWS = ["Latest", "Top", "Live", "Games", "Draw", "Loops", "Colour"];
 const VIEW_NOTES = {
+  Latest: "New since the last update.",
+  Top: "A first look at the best of it, live scenes and loops. Tap one to see it big, read the science behind it and send it to your light.",
   Loops: "Loops are uploaded once, up to 8 frames, and the light plays them on its own. You can close the page afterwards.",
-  Live: "Live scenes are drawn here and streamed to the light frame by frame. They never repeat, but this page has to stay open and in front.",
+  Live: "Live scenes are real simulations and live data, drawn here and streamed to the light frame by frame, as fast as it can take them. They never repeat, but this page has to stay open and in front. When you stop, the light keeps the last frame. Scenes marked knobs let you turn their settings while they run.",
   Games: "Games played here and streamed live to the light: arrows on a keyboard, the touch pad on a phone, or a gamepad. Keep this page open and in front.",
   Draw: "Draw your own pictures and loops of up to 8 frames.",
   Colour: "One colour for the whole light, or one of its built-in presets.",
 };
+const GALLERIES = ["Latest", "Top", "Live", "Loops"]; // the views that show cards
 
 let bridge = null;
 let settings = null;
 let items = []; // loops: the catalog, the live weather and your drawings
 let liveItems = []; // live scenes
-let view = "Loops";
+let latest = { date: "", ids: [] }; // what's new since the last push (latest.json)
+let view = "Top";
 const groupTab = { Loops: "All", Live: "All" };
 let selected = null;
 let busy = false;
@@ -212,7 +216,7 @@ function setStatus(state, text) {
 
 function updateStatus() {
   if (streaming.item) {
-    setStatus("busy", `Streaming ${streaming.item.name}`);
+    setStatus("live", `Streaming ${streaming.item.name}`);
     return;
   }
   if (busy) return;
@@ -226,35 +230,46 @@ function updateStatus() {
 function setBusy(value) {
   busy = value;
   const usable = Boolean(navigator.bluetooth) && bridge !== null;
+  // While a stream runs, everything stays usable: starting something else stops it.
   document
     .querySelectorAll(".needs-light, .power .button, #connect, #search-all")
-    .forEach((el) => (el.disabled = !usable || busy));
+    .forEach((el) => (el.disabled = !usable || (busy && !streaming.item)));
   $("stop-stream").hidden = !streaming.item;
   updateStatus();
 }
 
+let running = Promise.resolve(); // the action that has the light now
+
 // Run an action that talks to the light: connect if needed, one at a time, errors shown.
+// A stream (a live scene or a game) gives way: it stops, then the new action runs.
 async function withLight(action, connect = () => light.ensure()) {
-  if (busy) return;
-  setBusy(true);
-  try {
-    await connect();
-    await action();
-  } catch (error) {
-    if (error && error.name === "NotFoundError") {
-      // chooser cancelled, often because the light wasn't in it
-      if (!light.device) toast("Light not listed? Try “All devices”.");
-      return;
-    }
-    let message = errorText(error);
-    if (/GATT|length|size|mtu/i.test(message)) {
-      message += ". The connection may be too small for picture packets (they need an MTU of 245).";
-    }
-    log(`error: ${message}`);
-    toast(message, true);
-  } finally {
-    setBusy(false);
+  if (streaming.item) {
+    streaming.stop = true;
+    await running;
   }
+  if (busy) return; // an upload or a connection still going: let it finish
+  setBusy(true);
+  running = (async () => {
+    try {
+      await connect();
+      await action();
+    } catch (error) {
+      if (error && error.name === "NotFoundError") {
+        // chooser cancelled, often because the light wasn't in it
+        if (!light.device) toast("Light not listed? Try “All devices”.");
+        return;
+      }
+      let message = errorText(error);
+      if (/GATT|length|size|mtu/i.test(message)) {
+        message += ". The connection may be too small for picture packets (they need an MTU of 245).";
+      }
+      log(`error: ${message}`);
+      toast(message, true);
+    } finally {
+      setBusy(false);
+    }
+  })();
+  await running;
 }
 
 // Previews -----------------------------------------------------------------------
@@ -413,7 +428,7 @@ function tickLive(now) {
 function tick(now) {
   tickLive(now);
   for (const p of players) {
-    if (!p.visible) continue;
+    if (!p.visible || !p.item.pixels) continue; // a loop not drawn yet: see loadLoops
     if (p.item.pixels.length > 1 && now - p.last >= frameInterval(p.speedOf())) {
       p.frame = (p.frame + 1) % p.item.pixels.length;
       p.last = now;
@@ -432,14 +447,70 @@ const watcher = new IntersectionObserver((entries) => {
     const p = entry.target.player;
     if (p) p.visible = entry.isIntersecting;
   }
+  loadLoops();
 });
+
+// Loops are drawn when first needed, as drawing all of them would hold the page up for
+// seconds: the ones on screen straight away, the rest one at a time while it's idle.
+const whenIdle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+let loading = 0;
+
+function framesOf(item) {
+  if (item.pixels) return item;
+  try {
+    item.frames = JSON.parse(bridge.item_frames(item.id, today()));
+  } catch (error) {
+    log(`could not draw ${item.id}: ${errorText(error)}`);
+    item.frames = [toHex(BLANK).replaceAll(" ", "")];
+  }
+  decode(item);
+  const el = cards.get(item.id);
+  if (el) el.querySelector(".card-meta span").textContent = kindOf(item);
+  return item;
+}
+
+function loadLoops() {
+  if (loading || !bridge) return;
+  const onScreen = [...players].find((p) => p.visible && !p.item.pixels);
+  const next = onScreen ? onScreen.item : items.find((i) => !i.pixels);
+  if (!next) return;
+  const draw = () => {
+    loading = 0;
+    framesOf(next);
+    loadLoops();
+  };
+  loading = onScreen ? setTimeout(draw, 0) : whenIdle(draw, { timeout: 3000 });
+}
+
+function kindOf(item) {
+  if (item.live) return "live";
+  if (!item.pixels) return "loop";
+  return item.pixels.length === 1 ? "picture" : `${item.pixels.length} frames`;
+}
 
 // Gallery ------------------------------------------------------------------------
 
 const cards = new Map(); // item id -> card element
 
 function viewItems() {
+  if (view === "Latest") return pick(latest.ids);
+  if (view === "Top") return pick(settings.top);
   return view === "Live" ? liveItems : items;
+}
+
+function pick(ids) {
+  const all = new Map([...liveItems, ...items].map((item) => [item.id, item]));
+  return ids.map((id) => all.get(id)).filter(Boolean);
+}
+
+function viewNames() {
+  return VIEWS.filter((name) => name !== "Latest" || pick(latest.ids).length);
+}
+
+function viewNote(name) {
+  if (name !== "Latest" || !latest.date) return VIEW_NOTES[name];
+  const day = new Date(`${latest.date}T12:00`).toLocaleDateString([], { day: "numeric", month: "long" });
+  return `New in the update of ${day}.`;
 }
 
 function groups(list = viewItems()) {
@@ -468,35 +539,38 @@ function renderTabs() {
   const views = $("views");
   views.setAttribute("role", "tablist");
   views.replaceChildren(
-    ...VIEWS.map((name) => {
+    ...viewNames().map((name) => {
       const button = tabButton(name, name === view, () => showView(name));
       button.className = `view-tab view-${name.toLowerCase()}`;
       return button;
     }),
   );
-  $("view-note").textContent = VIEW_NOTES[view];
+  $("view-note").textContent = viewNote(view);
   const nav = $("tabs");
   nav.hidden = !(view in groupTab);
   if (nav.hidden) return;
   nav.setAttribute("role", "tablist");
   const list = viewItems();
   const tabs = [["All", list.length], ...groups(list).map((g) => [g, list.filter((i) => i.group === g).length])];
+  const turnable = list.filter((i) => i.knobs && i.knobs.length).length;
+  if (view === "Live" && turnable) tabs.splice(1, 0, [KNOBS_TAB, turnable]);
   nav.replaceChildren(...tabs.map(([name, count]) => tabButton(name, name === groupTab[view], () => showTab(name), count)));
 }
 
 function showView(name) {
   view = name;
-  save("view", name);
   renderTabs();
   $("colour").hidden = name !== "Colour";
   $("draw").hidden = name !== "Draw";
   $("games").hidden = name !== "Games";
   if (name !== "Games") stopGame();
   else if (!game.running) showGame(load("game", null));
-  $("gallery").hidden = !(name in groupTab);
-  $("weather-live").hidden = !(name === "Loops" && groupTab.Loops === "Weather");
+  $("gallery").hidden = !GALLERIES.includes(name);
+  const weatherTab = name === "Loops" && groupTab.Loops === "Weather";
+  $("weather-live").hidden = !weatherTab;
+  if (weatherTab && !weatherFetched && load("place", null)) fetchWeather(); // the saved place's
   if (name === "Draw") showEditor();
-  else if (name in groupTab) renderGallery();
+  else if (GALLERIES.includes(name)) renderGallery();
 }
 
 function showTab(name) {
@@ -527,7 +601,7 @@ function card(item) {
   el.addEventListener("click", () => openDetail(item));
   if (item.live) {
     el.classList.add("streamed");
-    kind.textContent = "live";
+    kind.textContent = item.knobs.length ? "live · knobs" : "live";
     el.title = item.about;
     el.player = livePlayer(canvas, item, `card:${item.id}`, () => Math.min(item.fps, CARD_FPS));
     el.player.visible = false;
@@ -537,12 +611,15 @@ function card(item) {
     cards.set(item.id, el);
     return el;
   }
-  const frames = item.pixels.length;
-  kind.textContent = frames === 1 ? "picture" : `${frames} frames`;
+  kind.textContent = kindOf(item);
   el.player = player(canvas, item, () => item.speed);
   el.player.visible = false; // animates once the observer sees it; until then, frame one
-  canvas.getContext("2d").drawImage(frameImage(item, 0, canvas.width), 0, 0);
-  el.player.drawn = 0;
+  if (item.pixels) {
+    canvas.getContext("2d").drawImage(frameImage(item, 0, canvas.width), 0, 0);
+    el.player.drawn = 0;
+  } else {
+    drawFrame(canvas.getContext("2d"), BLANK, canvas.width); // until loadLoops draws it
+  }
   players.add(el.player);
   watcher.observe(el);
   cards.set(item.id, el);
@@ -550,9 +627,10 @@ function card(item) {
 }
 
 function renderGallery() {
-  const tab = groupTab[view];
+  const tab = groupTab[view] || "All";
   const list = viewItems();
-  const shown = tab === "All" ? list : list.filter((i) => i.group === tab);
+  const shown =
+    tab === "All" ? list : tab === KNOBS_TAB ? list.filter((i) => i.knobs && i.knobs.length) : list.filter((i) => i.group === tab);
   $("gallery").replaceChildren(...shown.map(card));
 }
 
@@ -587,6 +665,7 @@ const big = { player: null };
 
 function openDetail(item) {
   stopBigPlayer();
+  if (!item.live) framesOf(item);
   selected = item;
   const still = !item.live && item.pixels.length === 1;
   const speed = $("speed");
@@ -601,6 +680,8 @@ function openDetail(item) {
   $("send").textContent = item.live ? "Stream to light" : "Send to light";
   $("progress").hidden = true;
   $("send-note").textContent = "";
+  $("detail-learn").textContent = item.learn || "";
+  showKnobs(item);
   $("detail-actions").replaceChildren(...detailActions(item));
   updateDetail();
 
@@ -634,13 +715,13 @@ function updateDetail() {
   $("send").hidden = mine;
   $("stop").hidden = !mine;
   $("bri").disabled = mine; // brightness is set when the stream starts
+  $("switch-note").textContent =
+    streaming.item && !mine ? `This stops ${streaming.item.name}, which is streaming now.` : "";
   if (item.live) {
     const speed = liveSpeed($("speed").value);
     $("speed-out").textContent = `${Number(speed.toFixed(speed < 1 ? 2 : 1))}×`;
     if (mine) streaming.speed = speed;
-    $("detail-meta").textContent =
-      `${item.about}. Drawn here and streamed live: it never repeats, and this page has to ` +
-      "stay open and in front. When you stop, the light keeps the last frame.";
+    $("detail-meta").textContent = `${item.about}.`;
     return;
   }
   $("speed-out").textContent = `${$("speed").value}%`;
@@ -658,8 +739,82 @@ function uploadSteps() {
   );
 }
 
+// Knobs: a live scene's settings, turned while it runs. Python keeps them per scene, so
+// the card, this sheet and a stream all follow; the page shows the values as they go.
+
+const KNOBS_TAB = "Knobs";
+const knobView = { item: null, timer: 0, rows: new Map() };
+
+function knobText(knob, value) {
+  if (value === undefined) return "";
+  if (knob.log) return `${Number((10 ** value).toPrecision(1))}${knob.unit}`;
+  const decimals = (String(knob.step).split(".")[1] || "").length;
+  return `${Number(value).toFixed(decimals)}${knob.unit}`;
+}
+
+function showKnobs(item) {
+  clearInterval(knobView.timer);
+  const knobs = (item.live && item.knobs) || [];
+  Object.assign(knobView, { item, rows: new Map() });
+  const box = $("knobs");
+  box.hidden = !knobs.length;
+  if (!knobs.length) {
+    box.replaceChildren();
+    return;
+  }
+  const head = document.createElement("div");
+  head.className = "knobs-head";
+  const title = document.createElement("h3");
+  title.textContent = "Knobs";
+  const reset = actionButton("Reset", () => {
+    for (const knob of knobs) bridge.live_knob(item.name, knob.name, null);
+    updateKnobs();
+  });
+  reset.classList.add("subtle");
+  head.append(title, reset);
+  knobView.reset = reset;
+  box.replaceChildren(head);
+  for (const knob of knobs) {
+    const row = document.createElement("div");
+    row.className = "knob";
+    const label = document.createElement("label");
+    label.className = "slider";
+    const out = document.createElement("output");
+    const input = document.createElement("input");
+    Object.assign(input, { type: "range", min: knob.low, max: knob.high, step: knob.step });
+    input.addEventListener("input", () => {
+      bridge.live_knob(item.name, knob.name, Number(input.value));
+      updateKnobs();
+    });
+    label.append(knob.label, out, input);
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = knob.auto ? `${knob.hint} Auto: ${knob.auto}.` : knob.hint;
+    row.append(label, hint);
+    box.append(row);
+    knobView.rows.set(knob.name, { input, out });
+  }
+  updateKnobs();
+  knobView.timer = setInterval(updateKnobs, 250); // an untouched knob may move on its own
+}
+
+function updateKnobs() {
+  const { item } = knobView;
+  if (!item || !knobView.rows.size || $("detail").hidden) return;
+  const { chosen, used } = JSON.parse(bridge.live_knobs(item.name));
+  for (const knob of item.knobs) {
+    const { input, out } = knobView.rows.get(knob.name);
+    const turned = knob.name in chosen;
+    const value = turned ? chosen[knob.name] : used[knob.name];
+    if (!turned && value !== undefined) input.value = value; // a turned one stays put
+    out.textContent = knobText(knob, value) + (!turned && knob.auto ? " · auto" : "");
+  }
+  knobView.reset.disabled = !Object.keys(chosen).length;
+}
+
 function closeDetail() {
   $("detail").hidden = true;
+  clearInterval(knobView.timer);
   stopBigPlayer();
 }
 
@@ -1745,20 +1900,25 @@ async function boot() {
   wire();
   wireEditor();
   wireGames();
+  // Fetched while Python loads. latest.json only exists on the published site.
+  const archive = fetch("fairyctl.zip").then((response) => {
+    if (!response.ok) throw new Error(`fairyctl.zip: HTTP ${response.status}`);
+    return response.arrayBuffer();
+  });
+  archive.catch(() => {}); // reported below, once Python is there to wait for it
+  const news = fetch("latest.json")
+    .then((response) => (response.ok ? response.json() : null))
+    .catch(() => null);
   try {
     const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
     text.textContent = "Loading fairyctl…";
-    const archive = await fetch("fairyctl.zip");
-    if (!archive.ok) throw new Error(`fairyctl.zip: HTTP ${archive.status}`);
-    pyodide.unpackArchive(await archive.arrayBuffer(), "zip", { extractDir: "/fairyctl-src" });
+    pyodide.unpackArchive(await archive, "zip", { extractDir: "/fairyctl-src" });
     pyodide.runPython("import sys; sys.path.insert(0, '/fairyctl-src')");
     bridge = pyodide.pyimport("fairyctl.app.bridge");
     settings = JSON.parse(bridge.light_settings());
-
-    text.textContent = "Drawing every scene…";
-    await sleep(20); // let the text paint before the busy work
-    items = JSON.parse(bridge.items(today())).map(decode);
+    items = JSON.parse(bridge.items()); // their frames are drawn when needed: loadLoops
     liveItems = JSON.parse(bridge.live_scenes()).map((scene) => ({ ...scene, live: true }));
+    latest = (await news) || latest;
     gameList = JSON.parse(bridge.game_list());
     loadMine();
     restoreDraft();
@@ -1784,12 +1944,11 @@ async function boot() {
   for (const [name, list] of [["Loops", items], ["Live", liveItems]]) {
     if (groups(list).includes(savedTabs[name])) groupTab[name] = savedTabs[name];
   }
-  const savedView = load("view", "Loops");
   setBusy(false);
   $("boot").hidden = true;
-  showView(VIEWS.includes(savedView) ? savedView : "Loops");
+  showView(viewNames()[0]); // Latest if there's anything new, else Top
   requestAnimationFrame(tick);
-  if (place && view === "Loops" && groupTab.Loops === "Weather") fetchWeather();
+  loadLoops();
   openSharedLink();
 }
 

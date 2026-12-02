@@ -33,11 +33,13 @@ def _turn(step: int) -> float:
 SIGMA, RHO, BETA = 10.0, 28.0, 8 / 3
 
 
-def _lorenz_step(p: tuple[float, float, float], dt: float) -> tuple[float, float, float]:
+def _lorenz_step(
+    p: tuple[float, float, float], dt: float, rho: float = RHO
+) -> tuple[float, float, float]:
     """One Runge-Kutta step of the Lorenz equations."""
 
     def slope(x: float, y: float, z: float) -> tuple[float, float, float]:
-        return SIGMA * (y - x), x * (RHO - z) - y, x * y - BETA * z
+        return SIGMA * (y - x), x * (rho - z) - y, x * y - BETA * z
 
     def plus(a, b, h):
         return tuple(ai + h * bi for ai, bi in zip(a, b, strict=True))

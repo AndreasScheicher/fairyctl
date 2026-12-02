@@ -9,7 +9,7 @@ from fairyctl import catalog, games, streaming
 from fairyctl.app import bridge, server
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.scenes import advent, ambient, holiday, live, tides
+from fairyctl.scenes import advent, ambient, holiday, live, notes, tides
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 
 DAY = "2026-12-06"  # the second Advent Sunday's eve
@@ -34,29 +34,50 @@ def test_upload_is_a_picture_for_one_frame_and_an_animation_for_more():
     assert catalog.upload(animation, 80, 30) == curtain.frames_upload(animation, 80, 30)
 
 
-def test_items_send_every_frame_as_400_shown_colours():
-    items = json.loads(bridge.items(DAY))
-    assert len(items) == len(catalog.ITEMS)
-    for item in items:
-        assert 1 <= len(item["frames"]) <= curtain.ANIMATION_SLOTS
-        assert all(len(frame) == 400 * 6 for frame in item["frames"])
+def test_items_are_listed_without_drawing_them():
+    items = json.loads(bridge.items())
+    assert [item["id"] for item in items] == list(catalog.ITEMS)
+    assert all("frames" not in item for item in items)
 
 
-def test_items_follow_the_given_date():
-    wreath = next(i for i in json.loads(bridge.items(DAY)) if i["id"] == "advent/wreath")
+def test_item_frames_are_400_shown_colours_each():
+    for item_id in catalog.ITEMS:
+        frames = json.loads(bridge.item_frames(item_id, DAY))
+        assert 1 <= len(frames) <= curtain.ANIMATION_SLOTS
+        assert all(len(frame) == 400 * 6 for frame in frames)
+
+
+def test_item_frames_follow_the_given_date():
+    wreath = json.loads(bridge.item_frames("advent/wreath", DAY))
     expected = advent.wreath(advent.date.fromisoformat(DAY))
-    assert wreath["frames"][0] == bridge._pixels(expected[0])
+    assert wreath[0] == bridge._pixels(expected[0])
 
 
 def test_upload_returns_the_packets_as_hex_with_pauses():
-    bridge.items(DAY)
+    bridge.item_frames("ambient/fire", DAY)
     steps = json.loads(bridge.upload("ambient/fire", 70, 60))
     expected = curtain.frames_upload(ambient.frames("fire"), 70, 60)
     assert steps == [[packet.hex(), pause] for packet, pause in expected]
 
 
+def test_top_lists_real_scenes_and_loops_once():
+    known = server.ids()
+    assert all(item_id in known for item_id in bridge.TOP)
+    assert len(set(bridge.TOP)) == len(bridge.TOP)
+    assert json.loads(bridge.light_settings())["top"] == list(bridge.TOP)
+
+
+def test_every_live_scene_and_science_loop_has_its_background():
+    science = [i for i in catalog.ITEMS if i.split("/")[0] in ("physics", "quantum")]
+    for item_id in [*science, *(f"live/{name}" for name in live.SCENES)]:
+        assert notes.BACKGROUND.get(item_id), f"{item_id} has no background in notes.py"
+    assert set(notes.BACKGROUND) <= set(server.ids())  # none for scenes since removed
+    scenes = json.loads(bridge.live_scenes())
+    assert all(scene["learn"] == notes.BACKGROUND[scene["id"]] for scene in scenes)
+
+
 def test_upload_of_a_picture_uses_the_effect():
-    bridge.items(DAY)
+    bridge.item_frames("test/rainbow", DAY)
     steps = json.loads(bridge.upload("test/rainbow", 100, 50, "blink"))
     mode = curtain.diy_mode(curtain.DIY_ACTION_SHOW, curtain.Effect.BLINK, 100, 50)
     assert steps[-1][0] == mode.hex()
@@ -162,6 +183,39 @@ def test_build_writes_the_page_and_the_package(tmp_path):
     assert "fairyctl/app/bridge.py" in names
     assert "fairyctl/scenes/ambient.py" in names
     assert not any("__pycache__" in name for name in names)
+    assert not (tmp_path / server.LATEST_NAME).exists()  # only with --since
+
+
+def test_latest_is_what_was_added_in_the_apps_order():
+    today = server.date(2026, 12, 2)
+    new = server.latest(["a/1", "live/x", "a/2"], ["a/1"], None, today)
+    assert new == {"date": "2026-12-02", "ids": ["live/x", "a/2"]}
+
+
+def test_latest_keeps_the_previous_list_when_nothing_was_added():
+    today = server.date(2026, 12, 2)
+    previous = {"date": "2026-11-20", "ids": ["live/x", "live/gone"]}
+    kept = server.latest(["a/1", "live/x"], ["a/1", "live/x"], previous, today)
+    assert kept == {"date": "2026-11-20", "ids": ["live/x"]}
+    assert server.latest(["a/1"], ["a/1"], previous, today) is None
+    assert server.latest(["a/1"], ["a/1"], None, today) is None
+
+
+def test_ids_at_a_git_ref_lists_that_versions_scenes():
+    if subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True).returncode:
+        pytest.skip("not in a git checkout")
+    old = server.ids_at("HEAD")
+    assert "live/pendulum" in old and "ambient/fire" in old
+
+
+def test_build_since_a_ref_writes_latest_or_keeps_the_previous(tmp_path):
+    if subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True).returncode:
+        pytest.skip("not in a git checkout")
+    previous = tmp_path / "previous.json"
+    previous.write_text(json.dumps({"date": "2026-11-20", "ids": ["live/pendulum"]}))
+    site = tmp_path / "site"
+    server.build(site, since="no-such-ref", previous=previous)  # can't tell: keep it
+    assert json.loads((site / server.LATEST_NAME).read_text())["ids"] == ["live/pendulum"]
 
 
 def test_game_list_has_every_game_with_its_controls():

@@ -13,6 +13,7 @@ from collections.abc import Iterator
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE, hue
+from fairyctl.scenes.knobs import Knob, Settings
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -87,23 +88,44 @@ PRODUCTS = hue(0)  # what's left of a split nucleus
 PAUSE = 30  # frames between runs
 
 
-def chain_reaction(rng: random.Random) -> Frames:
+CHAIN_KNOBS = (
+    Knob(
+        "density",
+        "Uranium nuclei",
+        2,
+        50,
+        1,
+        "% of pixels",
+        hint="Packed sparsely, most neutrons escape; past a critical density each split "
+        "leads to more than one more, and it runs away. Here that's about 8 to 10%.",
+        auto=f"{DENSITIES[0]:.0%}, then {DENSITIES[1]:.0%}, in turn",
+    ),
+)
+
+
+def chain_reaction(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """A fission chain reaction: a neutron (white) splits a uranium nucleus (green)
     in a flash, setting free two or three more neutrons that may split others; what's
     left of each split nucleus stays red. With few nuclei most neutrons escape and it
-    fizzles out; packed closer, every split leads to more and it runs away."""
+    fizzles out; packed closer, every split leads to more and it runs away. A turn of
+    the density starts a new run."""
+    knobs = knobs or Settings()
     run = 0
     while True:
-        yield from _chain_run(rng, DENSITIES[run % len(DENSITIES)])
+        yield from _chain_run(rng, DENSITIES[run % len(DENSITIES)], knobs)
         run += 1
 
 
-def _chain_run(rng: random.Random, density: float) -> Frames:
-    nuclei = {(x, y) for y in range(SIZE) for x in range(SIZE) if rng.random() < density}
+def _chain_run(rng: random.Random, auto: float, knobs: Settings | None = None) -> Frames:
+    """One run with a share `auto` of the pixels holding a nucleus (unless the density
+    knob, in percent, is turned), until it's over or the density is turned."""
+    knobs = knobs or Settings()
+    density = knobs("density", 100 * auto)
+    nuclei = {(x, y) for y in range(SIZE) for x in range(SIZE) if rng.random() < density / 100}
     split: dict[tuple[int, int], int] = {}  # frames since each split
     neutrons = [[-0.5, (SIZE - 1) / 2, NEUTRON_SPEED, 0.0]]
     quiet = 0
-    while quiet < PAUSE:
+    while quiet < PAUSE and knobs("density", 100 * auto) == density:
         moved = []
         for x, y, vx, vy in neutrons:
             x, y = x + vx, y + vy

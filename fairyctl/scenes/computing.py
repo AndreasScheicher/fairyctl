@@ -16,6 +16,7 @@ from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
 from fairyctl.scenes import ambient
+from fairyctl.scenes.knobs import Knob, Settings
 
 SIZE = curtain.CURTAIN_COLUMNS
 LOOP = ambient.FRAMES  # a draw function's moments run from 0 to this, then repeat
@@ -310,16 +311,51 @@ def _wrapped(d: float) -> float:
     return (d + SIZE / 2) % SIZE - SIZE / 2
 
 
-def boids(rng: random.Random) -> Frames:
+BOIDS_KNOBS = (
+    Knob(
+        "apart",
+        "Keep apart",
+        0,
+        3,
+        0.1,
+        "×",
+        hint="Without it the flock collapses into tight clumps.",
+    ),
+    Knob(
+        "align",
+        "Match heading",
+        0,
+        3,
+        0.1,
+        "×",
+        hint="Turn it off and there's no flock at all, just a crowd milling about. "
+        "Turned up, they fly as one, all the same colour.",
+    ),
+    Knob(
+        "gather",
+        "Stay close",
+        0,
+        3,
+        0.1,
+        "×",
+        hint="Without it, groups drift apart and never meet again.",
+    ),
+)
+
+
+def boids(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """Flocking boids: birds coloured by the way they fly, each following three
     rules (keep apart, match heading, stay close) with no leader, and a hawk (red,
-    white head) that chases the nearest and scatters the flock."""
+    white head) that chases the nearest and scatters the flock. The knobs weigh the
+    three rules."""
+    knobs = knobs or Settings()
     birds = [
         [rng.uniform(0, SIZE), rng.uniform(0, SIZE), rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3)]
         for _ in range(BIRDS)
     ]
     hawk = [0.0, 0.0, 0.2, 0.1]
     while True:
+        apart, align, gather = (knobs(name, 1.0) for name in ("apart", "align", "gather"))
         moved = []
         for bird in birds:
             x, y, vx, vy = bird
@@ -333,13 +369,15 @@ def boids(rng: random.Random) -> Frames:
                 if gap < SIGHT:
                     near.append((dx, dy, other))
                     if gap < PERSONAL:
-                        ax -= dx / (gap + 0.1) * 0.05  # keep apart
-                        ay -= dy / (gap + 0.1) * 0.05
+                        ax -= dx / (gap + 0.1) * 0.05 * apart  # keep apart
+                        ay -= dy / (gap + 0.1) * 0.05 * apart
             if near:
-                ax += (sum(o[2] for _, _, o in near) / len(near) - vx) * 0.08  # match heading
-                ay += (sum(o[3] for _, _, o in near) / len(near) - vy) * 0.08
-                ax += sum(dx for dx, _, _ in near) / len(near) * 0.004  # head for the middle
-                ay += sum(dy for _, dy, _ in near) / len(near) * 0.004
+                turn = 0.08 * align  # match heading
+                ax += (sum(o[2] for _, _, o in near) / len(near) - vx) * turn
+                ay += (sum(o[3] for _, _, o in near) / len(near) - vy) * turn
+                pull = 0.004 * gather  # head for the middle
+                ax += sum(dx for dx, _, _ in near) / len(near) * pull
+                ay += sum(dy for _, dy, _ in near) / len(near) * pull
             hx, hy = _wrapped(hawk[0] - x), _wrapped(hawk[1] - y)
             if math.hypot(hx, hy) < FLEE:
                 ax -= hx * 0.02

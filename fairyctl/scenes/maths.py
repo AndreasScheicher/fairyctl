@@ -18,6 +18,7 @@ from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE, hue
 from fairyctl.scenes import ambient
+from fairyctl.scenes.knobs import Knob, Settings
 
 SIZE = curtain.CURTAIN_COLUMNS
 LOOP = ambient.FRAMES  # a draw function's moments run from 0 to this, then repeat
@@ -100,18 +101,41 @@ BALLS = 300  # balls before it starts again
 DROP_EVERY = 2  # frames between balls
 
 
-def galton(rng: random.Random) -> Frames:
+GALTON_KNOBS = (
+    Knob(
+        "right",
+        "Chance of bouncing right",
+        10,
+        90,
+        5,
+        "%",
+        hint="Lopsided pegs shift the pile and squeeze it, but it keeps its bell shape: "
+        "the sum of many small chances is always nearly a bell curve.",
+    ),
+)
+
+
+def galton(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """A Galton board: balls (white) bounce left or right at random off each row of
     pegs (blue) and pile up in bins (yellow) in the shape of a bell curve. The white
-    dots are where the binomial distribution says the piles should reach."""
+    dots are where the binomial distribution says the piles should reach. A turn of
+    the odds empties the board and starts again."""
+    knobs = knobs or Settings()
     pegs = [(START - (row - 1) + 2 * i, row) for row in range(1, PEG_ROWS + 1) for i in range(row)]
     while True:
+        right = knobs("right", 50.0)
+        p = right / 100
         bins = [0] * SIZE
         balls: list[list[int]] = []  # x, y and the bounces still to come as a bit mask
         dropped = 0
+        full = False  # a bin is up to the pegs (lopsided odds): no more balls
         for frame in itertools.count():
-            if frame % DROP_EVERY == 0 and dropped < BALLS:
-                balls.append([START, 0, rng.getrandbits(PEG_ROWS)])
+            if knobs("right", 50.0) != right:  # turned, or back to auto
+                break
+            full = full or max(bins) // PER_PIXEL >= SIZE - BIN_TOP
+            if frame % DROP_EVERY == 0 and dropped < BALLS and not full:
+                bounces = sum(1 << row for row in range(PEG_ROWS) if rng.random() < p)
+                balls.append([START, 0, bounces])
                 dropped += 1
             falling = []
             for x, y, bounces in balls:
@@ -130,16 +154,17 @@ def galton(rng: random.Random) -> Frames:
                 height = bins[x] // PER_PIXEL
                 canvas.fill(x - 1, SIZE - height, 2, height, hue(45))
                 lands = (x - START + PEG_ROWS) // 2
-                expected = dropped * comb(PEG_ROWS, lands) / 2**PEG_ROWS / PER_PIXEL
+                chance = comb(PEG_ROWS, lands) * p**lands * (1 - p) ** (PEG_ROWS - lands)
+                expected = dropped * chance / PER_PIXEL
                 if expected >= 0.5:
                     canvas.set(x, max(SIZE - round(expected), BIN_TOP), WHITE)
             for x, y, _ in balls:
                 canvas.set(x, y, WHITE)
             yield canvas.grid()
-            if dropped == BALLS and not balls:
+            if (dropped == BALLS or full) and not balls:
+                for _ in range(40):
+                    yield canvas.grid()
                 break
-        for _ in range(40):
-            yield canvas.grid()
 
 
 # Monte Carlo pi --------------------------------------------------------------------

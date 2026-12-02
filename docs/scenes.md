@@ -128,6 +128,31 @@ heartbeat` show test pictures and animations.
 2 twice as fast; the frame rate follows the light), `--seconds` a time limit,
 `-b` the brightness and `--preview` plays it in the terminal.
 
+### Knobs
+
+Some scenes have knobs: their settings, which you can turn while they run, in the
+web app's detail sheet (the Live section's Knobs tab lists them) or with
+`--knob name=value` on the command line. A knob left alone is on auto: the scene
+uses its own value, which may change as it goes.
+
+| Scene       | Knobs | What to try |
+|-------------|-------|-------------|
+| `ising`     | `temperature` (auto: a sweep) | Hold it at 2.27, the critical point, for domains of every size |
+| `pendulum`  | `swing` in degrees, `gap` (a power of ten, in radians) | A 20° swing stays regular; a million times smaller gap only buys a few seconds |
+| `lorenz`    | `rho` | Below 24.06 the chaos dies away into a steady roll (turn the speed up) |
+| `turing`    | `feed`, `kill` (auto: each pattern's own) | Small changes grow a different animal |
+| `brownian`  | `temperature` (×), `mass` (in molecules) | A grain as light as a few molecules darts about like one |
+| `fission`   | `density` (% of pixels) | It tips from fizzling to running away at about 8 to 10% |
+| `chaosgame` | `jump` (auto: each shape's own) | Off the right share, the fractal falls into dust or blurs |
+| `galton`    | `right` (% chance) | Lopsided pegs still give a bell curve |
+| `boids`     | `apart`, `align`, `gather` (×) | Without matching heading there's no flock at all |
+| `epidemic`  | `vaccinated` (%, auto: 0 then 70), `catch` (% a day) | Herd immunity sets in at about 40%; more contagious, about 60% |
+
+```sh
+fairyctl stream live/ising --knob temperature=2.27 --preview
+fairyctl stream live/boids -k align=0 -k gather=2
+```
+
 ### Earth
 
 | Name       | What you see |

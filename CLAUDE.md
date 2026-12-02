@@ -169,12 +169,27 @@ good docs, and avoid over-engineering.
   folder's `drawings/`. `scripts/add_drawing.py` turns a suggestion issue into a file.
 - `fairyctl/app/`: the browser dashboard (`fairyctl app`). The page runs the package
   in Pyodide via `bridge.py` (JSON in and out, must never import bleak) and writes
-  packets with Web Bluetooth from `static/app.js`. Its sections are Loops (upload),
-  Live (stream: Python draws each frame and its `Session` picks the packets; the page
+  packets with Web Bluetooth from `static/app.js`. Its sections, in order: Latest
+  (ids added since the last push, from `latest.json`), Top (`bridge.TOP`), Live
+  (stream: Python draws each frame and its `Session` picks the packets; the page
   only paces and writes), Games (the same, with buttons from the keyboard, a touch
-  pad shown on touch screens while playing, or a gamepad), Draw and Colour. `server.py` builds the static
-  site (static files plus `fairyctl.zip`) and serves it on localhost;
+  pad shown on touch screens while playing, or a gamepad), Draw, Loops (upload) and
+  Colour. Loops' frames are drawn lazily (`item_frames`: on screen first, the rest
+  when idle), as drawing them all held the page up for seconds. Starting anything on
+  the light stops a running stream first. `server.py` builds the static
+  site (static files plus `fairyctl.zip`, and with `--since REF` `latest.json`, from
+  `ids_at(REF)` run on a `git archive` copy) and serves it on localhost;
   `.github/workflows/pages.yml` publishes it to GitHub Pages for phones.
+- `fairyctl/scenes/notes.py`: `BACKGROUND`, a few sentences of science or history
+  per live scene and physics/quantum loop, shown in the app. A test requires one for
+  every live scene, so add one with each new scene.
+- `fairyctl/scenes/knobs.py`: `Knob` (a scene's setting: range, hint, what auto does)
+  and `Settings`, which a scene with knobs (`LiveScene.knobs`) takes after its rng
+  and calls at every step: `knobs("temperature", own_value)` gives the viewer's value
+  or the scene's own, so a turn takes effect at once. Knobs that set up a run restart
+  it when turned or reset (compare with the scene's own value, not the last used).
+  The app keeps one Settings per scene (`bridge.live_knob`, polled via `live_knobs`);
+  the CLI takes `--knob name=value`. Measure what a hint claims before writing it.
 - `docs/protocol.md`: protocol notes with a confirmed/unconfirmed status for each part.
   Update it when hardware testing confirms or disproves something.
 

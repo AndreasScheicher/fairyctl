@@ -51,6 +51,7 @@ from fairyctl.scenes import (
     wavefunction,
     weather_live,
 )
+from fairyctl.scenes.knobs import Knob, Settings
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -122,15 +123,31 @@ LORENZ_TAIL = 240  # positions remembered for the tail
 LORENZ_BANDS = 8  # tail colours; a band at a time changes, which keeps the stream small
 
 
-def lorenz(rng: random.Random) -> Frames:
+LORENZ_KNOBS = (
+    Knob(
+        "rho",
+        "ρ, how hard the air is heated",
+        10,
+        32,
+        0.1,
+        hint="Lorenz used 28. Below 24.74 the chaos can die away, and below 24.06 it "
+        "always does: the point spirals into one of two steady rolls of air. That "
+        "takes a minute; turn the speed up.",
+    ),
+)
+
+
+def lorenz(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """One point following the Lorenz equations, live: a white head with a tail
     that cools from yellow through red to blue, seen along the y axis so both wings
     of the butterfly show side by side. The path is chaotic, so it never repeats."""
+    knobs = knobs or Settings()
     p = (rng.uniform(-1, 1), rng.uniform(-1, 1), 20.0)
     tail: deque[tuple[float, float, float]] = deque(maxlen=LORENZ_TAIL)
     while True:
+        rho = knobs("rho", physics.RHO)
         for _ in range(LORENZ_STEPS):
-            p = physics._lorenz_step(p, 0.01)
+            p = physics._lorenz_step(p, 0.01, rho)
             tail.append(p)
         canvas = render.Canvas()
         drawn = set()
@@ -697,6 +714,7 @@ class LiveScene:
     brightness: int = 100
     clock: bool = False
     feed: str = ""  # data from the web it needs: "weather", "iss" or "tide" (see `frames`)
+    knobs: tuple[Knob, ...] = ()  # its frames then take a Settings after the rng
 
 
 # Timelines: a stream asks for the picture at a moment, not for the next frame, so it
@@ -858,17 +876,35 @@ SCENES: dict[str, LiveScene] = {
         "Our galaxy from above: its bar, arms and the Sun going round",
     ),
     "pendulum": LiveScene(
-        simulations.pendulum, 20, "Physics", "Three double pendulums a hair apart: chaos"
+        simulations.pendulum,
+        20,
+        "Physics",
+        "Three double pendulums a hair apart: chaos",
+        knobs=simulations.PENDULUM_KNOBS,
     ),
-    "lorenz": LiveScene(lorenz, 20, "Physics", "A point tracing the Lorenz attractor"),
+    "lorenz": LiveScene(
+        lorenz, 20, "Physics", "A point tracing the Lorenz attractor", knobs=LORENZ_KNOBS
+    ),
     "ising": LiveScene(
-        simulations.ising, 10, "Physics", "A magnet swept through its critical point"
+        simulations.ising,
+        10,
+        "Physics",
+        "A magnet swept through its critical point",
+        knobs=simulations.ISING_KNOBS,
     ),
     "turing": LiveScene(
-        simulations.turing, 10, "Physics", "Reaction-diffusion growing spots, worms and mazes"
+        simulations.turing,
+        10,
+        "Physics",
+        "Reaction-diffusion growing spots, worms and mazes",
+        knobs=simulations.TURING_KNOBS,
     ),
     "brownian": LiveScene(
-        simulations.brownian, 15, "Physics", "A grain jostled by molecules into a random walk"
+        simulations.brownian,
+        15,
+        "Physics",
+        "A grain jostled by molecules into a random walk",
+        knobs=simulations.BROWNIAN_KNOBS,
     ),
     "pond": LiveScene(pond, 10, "Physics", "Raindrops on a pond, by the wave equation"),
     "flames": LiveScene(flames, 10, "Physics", "A heat simulation of flames in the wind"),
@@ -920,6 +956,7 @@ SCENES: dict[str, LiveScene] = {
         10,
         "Physics",
         "A fission chain reaction fizzling, then running away",
+        knobs=nuclear.CHAIN_KNOBS,
     ),
     "schrodinger": LiveScene(
         wavefunction.frames, 10, "Quantum", "A wavefunction in a random landscape, measured"
@@ -981,7 +1018,11 @@ SCENES: dict[str, LiveScene] = {
         fractals.newton, 10, "Maths", "Newton's method on a cubic: whose root wins where"
     ),
     "chaosgame": LiveScene(
-        fractals.chaos_game, 15, "Maths", "Random jumps that draw a Sierpinski triangle and more"
+        fractals.chaos_game,
+        15,
+        "Maths",
+        "Random jumps that draw a Sierpinski triangle and more",
+        knobs=fractals.CHAOS_KNOBS,
     ),
     "mandelbrot": LiveScene(
         Continuous(extras.mandelbrot), 12, "Maths", "A slow dive into the Mandelbrot set"
@@ -1072,7 +1113,13 @@ SCENES: dict[str, LiveScene] = {
         "Maths",
         "A square wave built from sine waves, one at a time",
     ),
-    "galton": LiveScene(maths.galton, 12, "Maths", "Balls bouncing through pegs into a bell curve"),
+    "galton": LiveScene(
+        maths.galton,
+        12,
+        "Maths",
+        "Balls bouncing through pegs into a bell curve",
+        knobs=maths.GALTON_KNOBS,
+    ),
     "montecarlo": LiveScene(
         maths.monte_carlo, 10, "Maths", "Pi from random darts in a quarter circle"
     ),
@@ -1097,7 +1144,11 @@ SCENES: dict[str, LiveScene] = {
         computing.busy_beaver, 8, "Computing", "Busy beaver Turing machines running until they halt"
     ),
     "boids": LiveScene(
-        computing.boids, 15, "Computing", "A flock from three simple rules, and a hawk"
+        computing.boids,
+        15,
+        "Computing",
+        "A flock from three simple rules, and a hawk",
+        knobs=computing.BOIDS_KNOBS,
     ),
     "hanoi": LiveScene(
         smooth(computing.hanoi, 1512), 12, "Computing", "The Towers of Hanoi solved by recursion"
@@ -1109,7 +1160,11 @@ SCENES: dict[str, LiveScene] = {
         "Pythagoras' theorem proved by sliding four triangles",
     ),
     "epidemic": LiveScene(
-        biology.epidemic, 8, "Life", "An epidemic sweeping a town, then herd immunity"
+        biology.epidemic,
+        8,
+        "Life",
+        "An epidemic sweeping a town, then herd immunity",
+        knobs=biology.EPIDEMIC_KNOBS,
     ),
     "predators": LiveScene(
         smooth(biology.lotka_volterra, 240),
@@ -1230,12 +1285,16 @@ def frames(
     flag: str | None = None,
     iss: Callable[[], sky.Track | None] = lambda: None,
     tide: Callable[[], tides.Tide | None] = lambda: None,
+    settings: Settings | None = None,
 ) -> Frames:
     """A scene's frames: random ones from `seed`, clock ones lit for `home` at `now`.
     The feeds return their latest data at each frame, or None while it isn't known:
     `weather` (shown with `flag`), `iss`, the space station's track, and `tide`,
-    the sea levels nearest home."""
+    the sea levels nearest home. A scene with knobs reads them from `settings`,
+    which may be turned while it runs."""
     scene = SCENES[name]
+    if scene.knobs:
+        return scene.frames(random.Random(seed), settings or Settings())
     if scene.feed == "weather":
         return scene.frames(weather, random.Random(seed), flag)
     if scene.feed == "iss":

@@ -24,13 +24,23 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the commit before this push, to see what's new since
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
+      - id: pages
+        uses: actions/configure-pages@v5
+      # The Latest section: what this push added, or, if it added nothing, what the
+      # site showed there before (its latest.json, if it has one).
       - name: Build
+        env:
+          BEFORE: ${{ github.event.before }}
+          SITE: ${{ steps.pages.outputs.base_url }}
         run: |
           pip install -e .
-          fairyctl app --build _site
+          curl -sfL "$SITE/latest.json" -o previous-latest.json || rm -f previous-latest.json
+          fairyctl app --build _site --since "$BEFORE" --previous-latest previous-latest.json
       - uses: actions/upload-pages-artifact@v3
       - id: deployment
         uses: actions/deploy-pages@v4
