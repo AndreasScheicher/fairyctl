@@ -38,11 +38,35 @@ def _rows(pixels: list[RGB]) -> curtain.Grid:
     return [pixels[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
 
 
+ESCAPE = 256.0  # |z|^2 beyond which an orbit has escaped: far, so the count is smooth
+
+
+def escape_time(z: complex, c: complex, steps: int) -> float | None:
+    """How many steps of z -> z^2 + c it takes z to escape, smoothed to a fraction
+    so that it changes continuously from one point to the next (the "normalized
+    iteration count"); None if it hasn't escaped after `steps`."""
+    for n in range(steps):
+        z = z * z + c
+        size = z.real * z.real + z.imag * z.imag
+        if size > ESCAPE:
+            return n + 1 - math.log2(math.log(size) / 2 / math.log(2))
+    return None
+
+
+def cycle(start: float, per_step: float, steps: float, shade: float) -> RGB:
+    """The hue `steps` escape steps round a colour wheel from `start` degrees, at
+    `per_step` degrees a step, rounded to `shade` degrees: fine enough to look smooth,
+    coarse enough that a slow glide recolours few pixels a frame."""
+    return hue(round((start + per_step * steps) / shade) * shade)
+
+
 # Julia morph ---------------------------------------------------------------------------
 
 JULIA_WIDTH = 3.2
 JULIA_STEPS = 60  # iterations before a point counts as inside
-JULIA_BANDS = (hue(230), hue(275), hue(320), hue(20), hue(50), hue(180))  # cycled
+JULIA_HUE = 230  # degrees: blue for the points that escape soonest, then round
+JULIA_TURN = 30  # degrees round the colour wheel per escape step
+JULIA_SHADE = 10  # degrees between shades
 JULIA_FAR = 2  # points escaping this fast stay dark, so the set stands out
 # Famous values of c, each with a Julia set of its own character.
 JULIA_STOPS = (
@@ -60,17 +84,14 @@ JULIA_PAUSE = 50  # frames at each
 
 def julia_frame(c: complex, width: float = JULIA_WIDTH) -> curtain.Grid:
     """The filled Julia set of z^2 + c: dark where the orbit stays bounded, and
-    outside it bands of colour by how many steps it takes to escape, closer and
-    closer to the set; the far field, escaping at once, stays dark too."""
+    outside it colours running round the wheel by how many steps it takes to
+    escape, closer and closer to the set; the far field, escaping at once, stays
+    dark too."""
     pixels = []
     for z in _plane(width):
-        for n in range(JULIA_STEPS):
-            z = z * z + c
-            if z.real * z.real + z.imag * z.imag > 4:
-                pixels.append(OFF if n < JULIA_FAR else JULIA_BANDS[n % len(JULIA_BANDS)])
-                break
-        else:
-            pixels.append(OFF)
+        n = escape_time(z, c, JULIA_STEPS)
+        far = n is None or n < JULIA_FAR
+        pixels.append(OFF if far else cycle(JULIA_HUE, JULIA_TURN, n, JULIA_SHADE))
     return _rows(pixels)
 
 

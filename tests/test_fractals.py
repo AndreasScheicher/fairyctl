@@ -56,3 +56,22 @@ def test_chaos_game_draws_a_sierpinski_triangle_with_a_hole():
     lit = sum(p != OFF for row in final for p in row)
     assert 60 < lit < 400 - 60  # a fractal: neither empty nor full
     assert final == frames[-2]  # held to admire
+
+
+def test_escape_time_is_smooth_and_none_inside():
+    assert f.escape_time(0j, 0j, 50) is None  # z stays at 0
+    near = [f.escape_time(0j, complex(0.3 + k * 1e-4, 0), 200) for k in range(5)]
+    assert all(n is not None for n in near)
+    steps = [b - a for a, b in zip(near, near[1:], strict=False)]
+    assert all(0 < -s < 1 for s in steps)  # moving out, it falls a little at a time
+
+
+def test_cycle_goes_round_the_wheel_in_shades():
+    assert f.cycle(230, 30, 0, 10) == f.hue(230)
+    assert f.cycle(230, 30, 5, 10) == f.hue(20)  # 380 degrees
+    assert f.cycle(0, 12, 1.2, 6) == f.hue(12)  # 14.4 rounds to the 12-degree shade
+
+
+def test_julia_shows_many_shades():
+    grid = f.julia_frame(complex(-0.123, 0.745))  # the rabbit
+    assert len({p for row in grid for p in row}) > 10

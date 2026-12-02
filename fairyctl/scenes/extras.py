@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, YELLOW, hue
+from fairyctl.scenes import fractals
 
 SIZE = curtain.CURTAIN_COLUMNS
 Frames = Iterator[curtain.Grid]
@@ -398,29 +399,24 @@ MANDELBROT_TARGETS = (  # well-known spots that stay interesting all the way dow
 )
 MANDELBROT_ZOOM = 1.03  # per frame
 MANDELBROT_DEEPEST = 1e-6  # width at which it starts again
-MANDELBROT_BANDS = 6  # colours the escape times cycle through
-MANDELBROT_STEPS = 3  # escape times sharing a colour
+MANDELBROT_TURN = 12  # degrees round the colour wheel per escape step
+MANDELBROT_SHADE = 6  # degrees between shades
 
 
 def mandelbrot_frame(width: float, centre: complex = MANDELBROT_TARGETS[0]) -> curtain.Grid:
     """The Mandelbrot set `width` across round `centre`: black inside, and outside
-    coloured by how many steps z -> z^2 + c takes to escape, in bands."""
+    coloured round the wheel by how many steps z -> z^2 + c takes to escape."""
     steps = int(60 + 40 * math.log10(4 / width))
     grid = []
     for py in range(SIZE):
         row = []
         for px in range(SIZE):
             c = centre + complex(px - 9.5, py - 9.5) * width / SIZE
-            z = 0j
-            for n in range(steps):
-                z = z * z + c
-                if z.real * z.real + z.imag * z.imag > 4:
-                    row.append(
-                        hue(n // MANDELBROT_STEPS % MANDELBROT_BANDS * 360 / MANDELBROT_BANDS)
-                    )
-                    break
-            else:
+            n = fractals.escape_time(0j, c, steps)
+            if n is None:
                 row.append(OFF)
+            else:
+                row.append(fractals.cycle(0, MANDELBROT_TURN, n, MANDELBROT_SHADE))
         grid.append(row)
     return grid
 
