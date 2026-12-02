@@ -107,6 +107,14 @@ good docs, and avoid over-engineering.
   two-stroke, Wankel, inline four, radial, jet, Stirling), each a `smooth` draw of its
   cycle. Pistons use the crank-slider formula; the gas is coloured by temperature
   from a simple ideal-gas `Cycle`.
+- `fairyctl/scenes/mechanisms.py`: planetary gears, an escapement, a Geneva drive,
+  Peaucellier's and Jansen's linkages (joints where two circles meet: `circles_meet`)
+  and an AC generator, each a `smooth` loop.
+- `fairyctl/scenes/classical.py`: pendulum wave, standing waves, Doppler, Kepler and
+  total internal reflection as loops; Chladni sand and an ideal gas as simulations.
+  `fairyctl/scenes/nuclear.py`: radioactive decay and a fission chain reaction.
+- `fairyctl/scenes/orbitals.py`: hydrogen's orbitals (exact wavefunctions) built up
+  from random measurements.
 - `fairyctl/scenes/daylight.py`: today's arc of the Sun at home and day lengths
   through the year. `fairyctl/scenes/tides.py`: the tide nearest home (Open-Meteo's
   marine API, feed `tide`, fetched like `iss`).

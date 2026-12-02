@@ -26,6 +26,7 @@ from fairyctl.scenes import (
     ambient,
     automata,
     chaos,
+    classical,
     daylight,
     daynight,
     earth_map,
@@ -34,6 +35,9 @@ from fairyctl.scenes import (
     extras,
     fractals,
     growth,
+    mechanisms,
+    nuclear,
+    orbitals,
     physics,
     quantum,
     simulations,
@@ -843,6 +847,48 @@ SCENES: dict[str, LiveScene] = {
     "ripples": LiveScene(
         smooth(physics.ripples, 48), 12, "Physics", "Two-source interference on water"
     ),
+    "pendulumwave": LiveScene(
+        smooth(classical.pendulum_wave, 480),
+        12,
+        "Physics",
+        "Twenty pendulums drifting into waves and back in line",
+    ),
+    "standing": LiveScene(
+        smooth(classical.standing, 576),
+        12,
+        "Physics",
+        "A string's standing waves, modes 1 to 4, with nodes",
+    ),
+    "chladni": LiveScene(
+        classical.chladni, 10, "Physics", "Sand on a vibrating plate finding the still lines"
+    ),
+    "doppler": LiveScene(
+        smooth(classical.doppler, 360),
+        12,
+        "Physics",
+        "The Doppler effect, the sound barrier and a Mach cone",
+    ),
+    "kepler": LiveScene(
+        smooth(classical.kepler, 192), 12, "Physics", "A planet sweeping equal areas in equal times"
+    ),
+    "gas": LiveScene(
+        classical.gas, 15, "Physics", "Molecules colliding into the Maxwell-Boltzmann curve"
+    ),
+    "optics": LiveScene(
+        smooth(classical.optics, 120),
+        12,
+        "Physics",
+        "Light bending out of glass, then totally reflected",
+    ),
+    "decay": LiveScene(
+        nuclear.decay, 10, "Physics", "Atoms decaying at random, halving every half-life"
+    ),
+    "fission": LiveScene(
+        nuclear.chain_reaction,
+        10,
+        "Physics",
+        "A fission chain reaction fizzling, then running away",
+    ),
     "schrodinger": LiveScene(
         wavefunction.frames, 10, "Quantum", "A wavefunction in a random landscape, measured"
     ),
@@ -867,6 +913,9 @@ SCENES: dict[str, LiveScene] = {
         10,
         "Quantum",
         "Teleporting a qubit with an entangled pair and two bits",
+    ),
+    "orbitals": LiveScene(
+        orbitals.orbitals, 10, "Quantum", "Hydrogen's orbitals built up one measurement at a time"
     ),
     "cat": LiveScene(
         smooth(quantum.cat, 64), 12, "Quantum", "A Schrodinger cat state turning in phase space"
@@ -984,6 +1033,39 @@ SCENES: dict[str, LiveScene] = {
         12,
         "Machines",
         "A Stirling engine running on a flame from outside",
+    ),
+    "gears": LiveScene(
+        smooth(mechanisms.gears, 96),
+        12,
+        "Machines",
+        "Planetary gears: sun, planets, carrier and ring",
+    ),
+    "escapement": LiveScene(
+        smooth(mechanisms.escapement, 36),
+        12,
+        "Machines",
+        "A pendulum clock's escapement ticking a tooth at a time",
+    ),
+    "geneva": LiveScene(
+        smooth(mechanisms.geneva, 192),
+        12,
+        "Machines",
+        "A Geneva drive turning steady motion into steps",
+    ),
+    "peaucellier": LiveScene(
+        smooth(mechanisms.peaucellier, 96),
+        12,
+        "Machines",
+        "Peaucellier's linkage drawing a perfect straight line",
+    ),
+    "jansen": LiveScene(
+        smooth(mechanisms.jansen, 72), 12, "Machines", "A leg of Theo Jansen's Strandbeest walking"
+    ),
+    "generator": LiveScene(
+        smooth(mechanisms.generator, 72),
+        12,
+        "Machines",
+        "A coil turning between magnets makes alternating current",
     ),
     "life": LiveScene(life, 6, "Ambient", "The Game of Life on a wrapping board"),
     "aurora": LiveScene(aurora, 10, "Ambient", "Northern lights with substorms over a hill"),

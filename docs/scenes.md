@@ -142,6 +142,15 @@ heartbeat` show test pictures and animations.
 | `blackhole` | The black hole loop, drawn at 64 steps per orbit so the hot spot glides |
 | `vortex`    | The vortex street, drawn at 48 steps per loop |
 | `ripples`   | Two-source interference, drawn at 48 steps per loop |
+| `pendulumwave` | Twenty pendulums seen from above, one a row, tuned so that while the top one swings 15 times each one below swings once more. They drift out of step into travelling waves, snakes and seeming chaos, and all line up again |
+| `standing`  | A string's standing waves, modes 1 to 4 in turn: n half waves vibrating n times as fast, inside their envelope (blue), with the nodes that never move in white |
+| `chladni`   | Chladni figures: sand on a square plate shaken at one of its resonances. Each grain jiggles as much as the plate moves under it, so the sand finds the lines that stand still by itself, and wanders off to new ones when the note changes |
+| `doppler`   | A source moving at half the speed of sound, then at it, then faster. The wavefronts crowd together ahead of it and spread out behind (a higher and a lower pitch); at the speed of sound they pile into a wall, and faster they trail behind in a Mach cone |
+| `kepler`    | Kepler's second law: a planet on an eccentric orbit (worked out with Kepler's equation) fills in a sector every eighth of its year. All eight have the same area: long and thin far from the Sun, short and wide near it, where it hurries. The next year it clears them again |
+| `gas`       | An ideal gas: molecules that all start at the same speed collide elastically, and the speeds spread out into the Maxwell–Boltzmann distribution. Colour shows speed; below, the histogram of speeds against the theory's curve (white) |
+| `optics`    | Total internal reflection: a ray aimed through the round side of a half-disc of glass at the middle of its flat side, from ever further round. It bends away from the normal on its way out and a little reflects (dotted); past the critical angle of 42° none gets out, as in an optical fibre |
+| `decay`     | Radioactive decay: atoms decay at random, each flashing white and vanishing. Nobody can say when one will go, yet the count halves every half-life: the graph below (yellow) follows the exponential curve (white), a half-life every four columns |
+| `fission`   | A fission chain reaction: a neutron (white) splits a uranium nucleus (green) in a flash and sets free two or three more, which may split others; what's left of each split stays red. With the nuclei sparse most neutrons escape and it fizzles out; packed closer, it runs away |
 
 ### Quantum
 
@@ -154,6 +163,7 @@ heartbeat` show test pictures and animations.
 | `qwalk`       | A quantum walk (purple) racing outwards against a classical random walk (orange): distance in proportion to the steps against their square root. The coin starts even, or sends the walker mostly one way |
 | `secret`      | Bernstein–Vazirani: four qubits as Bloch dials turning through Hadamards and one query to an oracle, which reveals its hidden four bits at once, where a classical computer needs four queries |
 | `teleport`    | Quantum teleportation on a three-qubit state vector. Alice's message qubit (left) holds a random state; her second qubit and Bob's (right) are entangled into a Bell pair, and their dials shrink to nothing, as an entangled qubit has no direction of its own. She entangles the message with her half, measures both, and sends Bob the two bits (orange) the ordinary way. His corrections turn his qubit to exactly where the message pointed |
+| `orbitals`    | The hydrogen atom's orbitals (1s, 2s, 2p, 3s, 3p, two 3d and two 4f), exact solutions of the Schrödinger equation, sliced through the nucleus. Each frame measures where the electron is a few times (white dots, each with probability \|ψ\|²), and the measurements pile up into the orbital's cloud, dark along its nodes |
 | `cat`         | The cat state's Wigner function, turning smoothly (64 steps per half turn) |
 | `entangle`    | The two entangling qubits, turning smoothly (64 steps per loop) |
 
@@ -202,6 +212,12 @@ White dots show gas flowing through the ports.
 | `radial`    | A seven-cylinder radial engine, every piston linked to one crank pin. Firing every other cylinder (1-3-5-7-2-4-6) spaces the bangs evenly over two turns, which only works with an odd number of cylinders |
 | `jet`       | A turbojet from the side: the compressor squeezes the air (it slows, crowds together and warms), fuel burns in it, and the hot gas spins the turbine, which drives the compressor through the shaft, before it rushes out of the nozzle: the Brayton cycle |
 | `stirling`  | An alpha Stirling engine that runs on heat from outside. The same gas shuttles through a regenerator between a hot cylinder over a flame and a cold one with fins. The hot piston is a quarter turn ahead, so the gas expands while it's mostly hot and is squeezed while it's mostly cold |
+| `gears`     | Planetary gears: the sun (yellow) drives, the ring (white) is held, and three planets roll round between them, turning the carrier a quarter as fast as the sun, as in an automatic gearbox's first gear |
+| `escapement` | A pendulum clock's anchor escapement: the anchor (red) rocks with the pendulum and lets the escape wheel slip forward half a tooth at each tick, the pallet it lands on flashing |
+| `geneva`    | A Geneva drive: a wheel turning steadily slides its pin into a slot once a turn and turns the Geneva wheel a quarter turn, then a lock holds it still. One quarter is marked so you can count the steps, as in a film projector |
+| `peaucellier` | Peaucellier's linkage (1864), the first to draw an exact straight line with only bars and pins: the rhombus puts its far corner at the inverse of its near corner, so a circle through the pivot becomes a line (green) |
+| `jansen`    | One leg of Theo Jansen's Strandbeest, eleven bars of his "holy numbers" driven by one crank: the foot runs along the ground in a nearly flat line, then lifts and swings back (its path in green) |
+| `generator` | An AC generator: a coil turning between a magnet's north (red) and south (blue) poles. The voltage is biggest when the coil's sides cut across the field and changes sign each half turn; below, the sine wave it makes |
 
 ### Ambient
 
