@@ -27,6 +27,7 @@ from fairyctl.scenes import (
     automata,
     chaos,
     classical,
+    computing,
     daylight,
     daynight,
     earth_map,
@@ -35,6 +36,7 @@ from fairyctl.scenes import (
     extras,
     fractals,
     growth,
+    maths,
     mechanisms,
     nuclear,
     orbitals,
@@ -984,7 +986,7 @@ SCENES: dict[str, LiveScene] = {
         automata.ulam, 10, "Maths", "Primes on Ulam's spiral, lining up on diagonals"
     ),
     "sorting": LiveScene(
-        extras.sorting, 20, "Maths", "Bubble, insertion, quick and merge sort at work"
+        extras.sorting, 20, "Computing", "Bubble, insertion, quick and merge sort at work"
     ),
     "otto": LiveScene(
         smooth(engines.otto, 96),
@@ -1033,6 +1035,42 @@ SCENES: dict[str, LiveScene] = {
         12,
         "Machines",
         "A Stirling engine running on a flame from outside",
+    ),
+    "fourierseries": LiveScene(
+        smooth(maths.fourier_series, 288),
+        12,
+        "Maths",
+        "A square wave built from sine waves, one at a time",
+    ),
+    "galton": LiveScene(maths.galton, 12, "Maths", "Balls bouncing through pegs into a bell curve"),
+    "montecarlo": LiveScene(
+        maths.monte_carlo, 10, "Maths", "Pi from random darts in a quarter circle"
+    ),
+    "hilbert": LiveScene(
+        smooth(maths.hilbert, 960), 12, "Maths", "Hilbert's curve filling a square, order by order"
+    ),
+    "tesseract": LiveScene(
+        smooth(maths.tesseract, 240), 12, "Maths", "A four-dimensional cube turning inside out"
+    ),
+    "sieve": LiveScene(maths.sieve, 10, "Maths", "The sieve of Eratosthenes finding primes to 400"),
+    "collatz": LiveScene(maths.collatz, 10, "Maths", "Collatz sequences climbing and falling to 1"),
+    "pascal": LiveScene(
+        maths.pascal, 6, "Maths", "Pascal's triangle by remainders: Sierpinski and more"
+    ),
+    "maze": LiveScene(
+        computing.maze, 15, "Computing", "A maze carved, then solved by BFS and by A*"
+    ),
+    "adder": LiveScene(
+        computing.adder, 4, "Computing", "Binary addition, carries rippling bit by bit"
+    ),
+    "busybeaver": LiveScene(
+        computing.busy_beaver, 8, "Computing", "Busy beaver Turing machines running until they halt"
+    ),
+    "boids": LiveScene(
+        computing.boids, 15, "Computing", "A flock from three simple rules, and a hawk"
+    ),
+    "hanoi": LiveScene(
+        smooth(computing.hanoi, 1512), 12, "Computing", "The Towers of Hanoi solved by recursion"
     ),
     "gears": LiveScene(
         smooth(mechanisms.gears, 96),

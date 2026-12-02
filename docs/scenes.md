@@ -19,6 +19,17 @@ all moving, and `--preview` draws any of them in the terminal.
 
 ## Loops
 
+### Computing
+
+| Name       | What you see |
+|------------|--------------|
+| `sorting`  | Bubble, insertion, quick and merge sort in turn on shuffled rainbow bars, one comparison a frame, then a sweep along the sorted rainbow |
+| `maze`     | A maze carved by a random depth-first walk that backs up out of dead ends, then solved from top left to bottom right by breadth-first search, which spreads evenly, and by A*, which heads for the goal and looks at fewer cells, taking turns. Explored cells are coloured by their distance from the start, the way through traced in white |
+| `adder`    | Binary addition: two random numbers (shown in decimal first) added column by column from the right, as a ripple-carry adder does it, a carry (yellow) passing on whenever a column adds up to two or more |
+| `busybeaver` | The busy beavers, the 2-, 3- and 4-state Turing machines that run longest before halting: each row is the tape at one step, the head in its state's colour. The 4-state one takes 107 steps and leaves 13 ones |
+| `boids`    | Reynolds' boids: birds coloured by their heading, each following three local rules (keep apart, match heading, stay close), form a flock with no leader; a hawk chases the nearest and scatters it |
+| `hanoi`    | The Towers of Hanoi with six discs, solved by recursion: 63 moves to the right-hand peg, never a disc on a smaller one, then all the way back |
+
 ### Ambient: `fairyctl ambient <name>`
 
 | Name       | What you see |
@@ -187,7 +198,14 @@ heartbeat` show test pictures and animations.
 | `wolfram`  | Elementary cellular automata (rules 30, 90, 110, 150, 45, 73), written down the curtain a generation at a time, the colour turning as time goes on |
 | `ant`      | Langton's ant on a 120 × 120 board, each pixel a block of 36 cells: about ten thousand steps of chaos, then out of nowhere a diagonal highway |
 | `ulam`     | Ulam's spiral counted out from the middle with the primes lit; started again from 41, Euler's n² + n + 41 lights a long diagonal |
-| `sorting`  | Bubble, insertion, quick and merge sort in turn on shuffled rainbow bars, one comparison a frame, then a sweep along the sorted rainbow |
+| `fourierseries` | A square wave built from sines: the newest (green, below) grows in and joins the sum (yellow), which hugs the square (blue dots) closer with each but keeps overshooting at the jumps, the Gibbs phenomenon. Then they're taken away again |
+| `galton`   | A Galton board: balls bounce left or right at random off nine rows of pegs and pile up in a bell curve; white dots show where the binomial distribution says the piles should reach |
+| `montecarlo` | Pi by chance: darts land at random in a square, green inside the quarter circle and blue outside, and four times the share inside settles towards 3.14 (shown below), slowly, as the error shrinks only with the square root of the throws |
+| `hilbert`  | Hilbert's space-filling curve drawing itself, orders 1 to 4, coloured along its length: four copies of the last order joined into one line through every cell, so what's close on the line stays close in the square |
+| `tesseract` | A four-dimensional cube turning through the fourth dimension, seen in perspective twice (4D to 3D to the picture): the inner cube is its far end, and grows and swaps with the outer one. Edges are coloured by axis, purple for the fourth |
+| `sieve`    | The sieve of Eratosthenes on 1 to 400, twenty to a row: each prime lights up and crosses out its multiples in its own colour (2 in columns, 3 on diagonals). What's left at the end, in white, are the primes |
+| `collatz`  | Collatz sequences: halve an even number, otherwise triple it and add one. Famous and random starts are drawn step by step (height on a log scale, orange after tripling) until they reach 1, as every number ever tried has |
+| `pascal`   | Pascal's triangle a row at a time, coloured by the remainder mod 2 (Sierpinski's triangle), then 3 to 7 |
 | `snowflake` | A snowflake growing by Reiter's model of ice in vapour on a hexagonal grid, in a different air each time: broad plates or feathery branches. Coloured by when the ice froze, white at the heart to violet at the newest tips |
 | `countdown` | Days to Christmas in big gold digits under a twinkling star, the hours and minutes below, and a row of lights emptying minute by minute. On Christmas Day, a tree |
 | `wreath`   | Today's Advent wreath with each flame flickering on its own, a draught bending them now and then, and snow drifting down |

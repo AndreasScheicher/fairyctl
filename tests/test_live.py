@@ -27,7 +27,11 @@ def test_scenes_draw_valid_frames_that_keep_changing(name):
     assert len({str(grid) for grid in frames}) > 20
 
 
-@pytest.mark.parametrize("name", [name for name in RANDOM if name not in SMOOTH])
+# Working through the numbers in order, with no chance in them.
+DETERMINISTIC = {"sieve", "busybeaver"}
+
+
+@pytest.mark.parametrize("name", [n for n in RANDOM if n not in SMOOTH and n not in DETERMINISTIC])
 def test_scenes_repeat_for_the_same_seed(name):
     # Some start the same way every time (an algorithm's first gates), so look a while.
     assert take(name, 150, seed=7) == take(name, 150, seed=7)
@@ -42,7 +46,7 @@ def test_smooth_loops_pass_through_the_loop_frames_and_close():
     assert frames[1] not in (frames[0], frames[4])
 
 
-GROUPS = {"Earth", "Physics", "Quantum", "Maths", "Machines", "Christmas", "Ambient"}
+GROUPS = {"Earth", "Physics", "Quantum", "Maths", "Computing", "Machines", "Christmas", "Ambient"}
 
 
 def test_every_scene_says_what_it_shows():

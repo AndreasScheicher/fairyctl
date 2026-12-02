@@ -1,0 +1,433 @@
+"""Computer science, live: searching a maze, adding in binary, Turing machines,
+flocking and a recursive puzzle.
+
+The Towers of Hanoi are drawn at any moment of their loop (see live.smooth); the
+rest are generators of frames, the random ones seeded by a random.Random.
+"""
+
+from __future__ import annotations
+
+import heapq
+import math
+import random
+from collections.abc import Iterator
+
+from fairyctl import render
+from fairyctl.drivers import hello_fairy_curtain as curtain
+from fairyctl.render import WHITE, hue
+from fairyctl.scenes import ambient
+
+SIZE = curtain.CURTAIN_COLUMNS
+LOOP = ambient.FRAMES  # a draw function's moments run from 0 to this, then repeat
+Frames = Iterator[curtain.Grid]
+Cell = tuple[int, int]
+
+
+# Maze ------------------------------------------------------------------------------
+#
+# A maze carved by a depth-first walk that backs up from dead ends (the recursive
+# backtracker), then solved from the top left to the bottom right. Breadth-first
+# search spreads out evenly in every direction; A* heads for the goal first, guided
+# by how far away it still is, and so looks at fewer cells. They take turns.
+
+MAZE = 10  # cells a side; a cell is a pixel, with a pixel of wall or passage between
+CARVED = hue(225)
+SEARCH_STEPS = 2  # cells a frame
+HOLD = 40
+
+
+def _pixel(cell: Cell) -> Cell:
+    return 2 * cell[0], 2 * cell[1]
+
+
+def _between(a: Cell, b: Cell) -> Cell:
+    return a[0] + b[0], a[1] + b[1]  # the passage pixel between two neighbouring cells
+
+
+def carve(rng: random.Random) -> Iterator[tuple[set[frozenset[Cell]], Cell]]:
+    """Carve a maze, yielding its passages (pairs of cells) and the cell being
+    visited after each step."""
+    passages: set[frozenset[Cell]] = set()
+    stack = [(0, 0)]
+    seen = {(0, 0)}
+    while stack:
+        x, y = stack[-1]
+        options = [
+            (x + dx, y + dy)
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+            if 0 <= x + dx < MAZE and 0 <= y + dy < MAZE and (x + dx, y + dy) not in seen
+        ]
+        if options:
+            step = rng.choice(options)
+            seen.add(step)
+            passages.add(frozenset(((x, y), step)))
+            stack.append(step)
+        else:
+            stack.pop()
+        yield passages, stack[-1] if stack else (0, 0)
+
+
+def _neighbours(cell: Cell, passages: set[frozenset[Cell]]) -> list[Cell]:
+    x, y = cell
+    return [
+        n
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))
+        if frozenset((cell, n)) in passages
+    ]
+
+
+def search(
+    passages: set[frozenset[Cell]], goal: Cell, guided: bool
+) -> Iterator[tuple[Cell, dict[Cell, Cell | None]]]:
+    """Search from the top left for `goal`, yielding each cell as it's explored with
+    the cells each was reached from: breadth-first, or A* if `guided` (always the
+    cell with the least steps so far plus distance still to go, as the crow walks)."""
+    start = (0, 0)
+    came: dict[Cell, Cell | None] = {start: None}
+    steps = {start: 0}
+    queue: list[tuple[int, int, Cell]] = [(0, 0, start)]
+    order = 0
+    while queue:
+        _, _, cell = heapq.heappop(queue)
+        yield cell, came
+        if cell == goal:
+            return
+        for n in _neighbours(cell, passages):
+            if n not in came:
+                came[n] = cell
+                steps[n] = steps[cell] + 1
+                order += 1
+                ahead = abs(goal[0] - n[0]) + abs(goal[1] - n[1]) if guided else 0
+                heapq.heappush(queue, (steps[n] + ahead, order, n))
+
+
+def maze(rng: random.Random) -> Frames:
+    """A maze carved by a random depth-first walk (the white head backs up out of
+    dead ends), then solved from top left to bottom right: breadth-first search,
+    which spreads out evenly, and A*, which heads for the goal, taking turns. The
+    explored cells are coloured by how far they are from the start; the way through
+    is traced in white."""
+    for run in range(10**9):
+        canvas = render.Canvas()
+        head = (0, 0)
+        passages: set[frozenset[Cell]] = set()
+        for passages, head in carve(rng):
+            canvas = _maze_canvas(passages)
+            canvas.set(*_pixel(head), WHITE)
+            yield canvas.grid()
+        canvas = _maze_canvas(passages)
+        goal = (MAZE - 1, MAZE - 1)
+        came: dict[Cell, Cell | None] = {}
+        for i, (cell, came) in enumerate(search(passages, goal, guided=run % 2 == 1)):
+            colour = hue(_depth(cell, came) * 4 % 360)
+            canvas.set(*_pixel(cell), colour)
+            before = came[cell]
+            if before is not None:
+                canvas.set(*_between(cell, before), colour)
+            if i % SEARCH_STEPS == 0:
+                yield canvas.grid()
+        cell: Cell | None = goal
+        while cell is not None:
+            canvas.set(*_pixel(cell), WHITE)
+            before = came[cell]
+            if before is not None:
+                canvas.set(*_between(cell, before), WHITE)
+            cell = before
+            yield canvas.grid()
+        for _ in range(HOLD):
+            yield canvas.grid()
+
+
+def _depth(cell: Cell, came: dict[Cell, Cell | None]) -> int:
+    depth = 0
+    while came[cell] is not None:
+        cell = came[cell]  # type: ignore[assignment]
+        depth += 1
+    return depth
+
+
+def _maze_canvas(passages: set[frozenset[Cell]]) -> render.Canvas:
+    canvas = render.Canvas()
+    for pair in passages:
+        a, b = tuple(pair)
+        canvas.set(*_pixel(a), CARVED)
+        canvas.set(*_pixel(b), CARVED)
+        canvas.set(*_between(a, b), CARVED)
+    return canvas
+
+
+# Binary adder ------------------------------------------------------------------------
+#
+# Two numbers added bit by bit, from the right, as a ripple-carry adder does: each
+# column adds its two bits and the carry from the column before, writes the sum bit
+# and passes a carry on to the left.
+
+BITS = 8
+FRAMES_PER_BIT = 2
+INTRO = 4  # frames each number is shown in decimal before adding
+ADDER_HOLD = 12
+A_COLOUR, B_COLOUR, SUM_COLOUR, CARRY = hue(25), hue(210), hue(120), hue(55)
+ZERO = hue(250)
+A_ROW, B_ROW, CARRY_ROW, SUM_ROW, DECIMAL_ROW = 0, 4, 8, 10, 15
+
+
+def _column(bit: int) -> int:
+    return SIZE - 2 - 2 * bit  # a column between each, so the bits stand apart
+
+
+def _bits(canvas: render.Canvas, value: int, count: int, top: int, colour: render.RGB) -> None:
+    """A number's bits, lowest on the right: a 1 is a bar three pixels tall, a 0 a
+    dim dot in the middle."""
+    for bit in range(count):
+        if value >> bit & 1:
+            canvas.fill(_column(bit), top, 1, 3, colour)
+        else:
+            canvas.set(_column(bit), top + 1, ZERO)
+
+
+def adder(rng: random.Random) -> Frames:
+    """Binary addition: two random numbers, orange and blue (each first shown in
+    decimal below), added column by column from the right, as a ripple-carry adder
+    does it. A carry (yellow) passes to the next column whenever a column adds up to
+    two or more; the sum (green) appears bit by bit, then in decimal."""
+    while True:
+        a, b = rng.randrange(256), rng.randrange(256)
+        total = a + b
+
+        for value, colour in ((a, A_COLOUR), (b, B_COLOUR)):
+            for _ in range(INTRO):
+                yield _adder_frame((a, b, total), 0, None, (value, colour))
+        for bit in range(BITS + 1):
+            low = (1 << bit) - 1
+            carry = (a & low) + (b & low) > low  # the carry into this column
+            for _ in range(FRAMES_PER_BIT):
+                yield _adder_frame((a, b, total), bit, bit if carry else None, None)
+        for _ in range(ADDER_HOLD):
+            yield _adder_frame((a, b, total), BITS + 1, None, (total, SUM_COLOUR))
+
+
+def _adder_frame(
+    numbers: tuple[int, int, int],
+    done: int,
+    carry_at: int | None,
+    decimal: tuple[int, render.RGB] | None,
+) -> curtain.Grid:
+    """The two numbers and the first `done` bits of their sum, a carry going into
+    column `carry_at`, and a number in decimal at the bottom."""
+    a, b, total = numbers
+    canvas = render.Canvas()
+    _bits(canvas, a, BITS, A_ROW, A_COLOUR)
+    _bits(canvas, b, BITS, B_ROW, B_COLOUR)
+    _bits(canvas, total, done, SUM_ROW, SUM_COLOUR)
+    if carry_at is not None:
+        canvas.set(_column(carry_at), CARRY_ROW, CARRY)
+    if decimal is not None:
+        canvas.text_right(SIZE - 2, DECIMAL_ROW, str(decimal[0]), decimal[1])
+    return canvas.grid()
+
+
+# Busy beavers ----------------------------------------------------------------------
+#
+# A Turing machine reads the cell under its head, and by its state and that symbol
+# writes a symbol, moves left or right and changes state. Busy beavers are the
+# machines with n states that run longest before halting, starting on a blank tape:
+# 6 steps for two states, 21 for three, 107 for four. Nobody can find them in
+# general: it would solve the halting problem.
+
+# Each machine: for each state and symbol read, (write, move, next state); "H" halts.
+BEAVERS = (
+    {("A", 0): (1, 1, "B"), ("A", 1): (1, -1, "B"), ("B", 0): (1, -1, "A"), ("B", 1): (1, 1, "H")},
+    {
+        ("A", 0): (1, 1, "B"), ("A", 1): (1, 1, "H"),
+        ("B", 0): (1, -1, "B"), ("B", 1): (0, 1, "C"),
+        ("C", 0): (1, -1, "C"), ("C", 1): (1, -1, "A"),
+    },
+    {
+        ("A", 0): (1, 1, "B"), ("A", 1): (1, -1, "B"),
+        ("B", 0): (1, -1, "A"), ("B", 1): (0, -1, "C"),
+        ("C", 0): (1, 1, "H"), ("C", 1): (1, -1, "D"),
+        ("D", 0): (1, 1, "D"), ("D", 1): (0, 1, "A"),
+    },
+)  # fmt: skip
+STATE_HUES = {"A": 0, "B": 120, "C": 220, "D": 290, "H": 55}
+TAPE = hue(45)
+
+
+def run_machine(
+    rules: dict[tuple[str, int], tuple[int, int, str]],
+) -> list[tuple[dict[int, int], int, str]]:
+    """Every moment of a machine's run from a blank tape: (tape, head, state)."""
+    tape: dict[int, int] = {}
+    head, state = 0, "A"
+    history = [(dict(tape), head, state)]
+    while state != "H":
+        write, move, state = rules[(state, tape.get(head, 0))]
+        tape[head] = write
+        head += move
+        history.append((dict(tape), head, state))
+    return history
+
+
+def busy_beaver(rng: random.Random) -> Frames:  # noqa: ARG001 (no chance in it)
+    """Busy beavers: the 2-, 3- and 4-state Turing machines that run longest before
+    halting. Each row is the tape at one step (yellow ones), the head in its state's
+    colour, the rows wrapping round from the top with a gap before the newest; the
+    4-state beaver takes 107 steps and leaves 13 ones."""
+    while True:
+        for rules in BEAVERS:
+            history = run_machine(rules)
+            heads = [h for _, h, _ in history]
+            offset = (SIZE - 1 - max(heads) - min(heads)) // 2
+            canvas = render.Canvas()
+            for step, (tape, head, state) in enumerate(history):
+                row = step % SIZE
+                canvas.fill(0, row, SIZE, 1, (0, 0, 0))
+                canvas.fill(0, (row + 1) % SIZE, SIZE, 1, (0, 0, 0))
+                for cell, symbol in tape.items():
+                    if symbol:
+                        canvas.set(cell + offset, row, TAPE)
+                canvas.set(head + offset, row, hue(STATE_HUES[state]))
+                yield canvas.grid()
+            for _ in range(HOLD):
+                yield canvas.grid()
+
+
+# Boids -----------------------------------------------------------------------------
+#
+# Craig Reynolds' flocking (1986): each bird steers by three local rules only: keep
+# apart from close neighbours, match their heading, and head for their middle. A
+# flock emerges with no leader. A hawk chases the nearest bird; birds flee it.
+
+BIRDS = 24
+SIGHT = 4.0
+PERSONAL = 1.4
+BIRD_SPEED = (0.2, 0.45)
+HAWK_SPEED = 0.3
+FLEE = 5.0
+
+
+def _wrapped(d: float) -> float:
+    return (d + SIZE / 2) % SIZE - SIZE / 2
+
+
+def boids(rng: random.Random) -> Frames:
+    """Flocking boids: birds coloured by the way they fly, each following three
+    rules (keep apart, match heading, stay close) with no leader, and a hawk (red,
+    white head) that chases the nearest and scatters the flock."""
+    birds = [
+        [rng.uniform(0, SIZE), rng.uniform(0, SIZE), rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3)]
+        for _ in range(BIRDS)
+    ]
+    hawk = [0.0, 0.0, 0.2, 0.1]
+    while True:
+        moved = []
+        for bird in birds:
+            x, y, vx, vy = bird
+            ax = ay = 0.0
+            near = []
+            for other in birds:
+                if other is bird:
+                    continue
+                dx, dy = _wrapped(other[0] - x), _wrapped(other[1] - y)
+                gap = math.hypot(dx, dy)
+                if gap < SIGHT:
+                    near.append((dx, dy, other))
+                    if gap < PERSONAL:
+                        ax -= dx / (gap + 0.1) * 0.05  # keep apart
+                        ay -= dy / (gap + 0.1) * 0.05
+            if near:
+                ax += (sum(o[2] for _, _, o in near) / len(near) - vx) * 0.08  # match heading
+                ay += (sum(o[3] for _, _, o in near) / len(near) - vy) * 0.08
+                ax += sum(dx for dx, _, _ in near) / len(near) * 0.004  # head for the middle
+                ay += sum(dy for _, dy, _ in near) / len(near) * 0.004
+            hx, hy = _wrapped(hawk[0] - x), _wrapped(hawk[1] - y)
+            if math.hypot(hx, hy) < FLEE:
+                ax -= hx * 0.02
+                ay -= hy * 0.02
+            vx, vy = vx + ax + rng.uniform(-0.01, 0.01), vy + ay + rng.uniform(-0.01, 0.01)
+            speed = math.hypot(vx, vy) or 1e-9
+            clamped = min(max(speed, BIRD_SPEED[0]), BIRD_SPEED[1])
+            vx, vy = vx / speed * clamped, vy / speed * clamped
+            moved.append([(x + vx) % SIZE, (y + vy) % SIZE, vx, vy])
+        birds = moved
+        prey = min(
+            birds, key=lambda b: math.hypot(_wrapped(b[0] - hawk[0]), _wrapped(b[1] - hawk[1]))
+        )
+        dx, dy = _wrapped(prey[0] - hawk[0]), _wrapped(prey[1] - hawk[1])
+        hawk[2] += dx * 0.01
+        hawk[3] += dy * 0.01
+        speed = math.hypot(hawk[2], hawk[3]) or 1e-9
+        hawk[2], hawk[3] = hawk[2] / speed * HAWK_SPEED, hawk[3] / speed * HAWK_SPEED
+        hawk[0], hawk[1] = (hawk[0] + hawk[2]) % SIZE, (hawk[1] + hawk[3]) % SIZE
+        canvas = render.Canvas()
+        for x, y, vx, vy in birds:
+            canvas.set(math.floor(x), math.floor(y), hue(math.degrees(math.atan2(vy, vx))))
+        tail = (hawk[0] - hawk[2] / HAWK_SPEED, hawk[1] - hawk[3] / HAWK_SPEED)
+        canvas.set(math.floor(tail[0]) % SIZE, math.floor(tail[1]) % SIZE, hue(0))
+        canvas.set(math.floor(hawk[0]), math.floor(hawk[1]), WHITE)
+        yield canvas.grid()
+
+
+# Towers of Hanoi -----------------------------------------------------------------------
+#
+# Move the tower to another peg, one disc at a time, never a disc on a smaller one.
+# The recursive answer: move all but the bottom disc out of the way, move the
+# bottom one, move the rest back on top. For n discs that's 2^n - 1 moves.
+
+DISCS = 6
+PEGS = (2.5, 9.5, 16.5)  # the pegs' middles
+BASE = SIZE - 1
+LIFT = 3  # the row discs are carried along
+
+
+def hanoi_moves(discs: int, start: int, end: int) -> list[tuple[int, int]]:
+    """The moves (from peg, to peg) that take a tower of `discs` from `start` to
+    `end`, by the recursive answer."""
+    if discs == 0:
+        return []
+    spare = 3 - start - end
+    return [
+        *hanoi_moves(discs - 1, start, spare),
+        (start, end),
+        *hanoi_moves(discs - 1, spare, end),
+    ]
+
+
+MOVES = hanoi_moves(DISCS, 0, 2) + hanoi_moves(DISCS, 2, 0)  # there and back: a loop
+
+
+def hanoi(t: float) -> curtain.Grid:
+    """The Towers of Hanoi with six discs: the tower moves to the right-hand peg
+    by the recursive answer (63 moves, never a disc on a smaller one), each disc
+    lifted, carried and dropped, then all the way back."""
+    done = t % LOOP / LOOP * len(MOVES)
+    count = math.floor(done)
+    pegs: list[list[int]] = [list(range(DISCS, 0, -1)), [], []]
+    for start, end in MOVES[:count]:
+        pegs[end].append(pegs[start].pop())
+    canvas = render.Canvas()
+    canvas.fill(0, BASE, SIZE, 1, WHITE)
+    for middle in PEGS:
+        canvas.fill(math.floor(middle), BASE - DISCS - 1, 1, DISCS + 1, hue(230))
+    start, end = MOVES[count % len(MOVES)]
+    moving = pegs[start].pop()
+    for middle, stack in zip(PEGS, pegs, strict=True):
+        for level, disc in enumerate(stack):
+            _disc(canvas, middle, BASE - 1 - level, disc)
+    # The moving disc: up off its peg, across, down onto the other.
+    f = done - count
+    rise = BASE - 1 - len(pegs[start])
+    fall = BASE - 1 - len(pegs[end])
+    if f < 1 / 3:
+        x, y = PEGS[start], rise + (LIFT - rise) * f * 3
+    elif f < 2 / 3:
+        x, y = PEGS[start] + (PEGS[end] - PEGS[start]) * (f * 3 - 1), LIFT
+    else:
+        x, y = PEGS[end], LIFT + (fall - LIFT) * (f * 3 - 2)
+    _disc(canvas, x, round(y), moving)
+    return canvas.grid()
+
+
+def _disc(canvas: render.Canvas, middle: float, row: int, disc: int) -> None:
+    left = math.floor(middle - disc / 2 + 0.5)
+    canvas.fill(left, row, disc, 1, hue(300 * (disc - 1) / (DISCS - 1)))
