@@ -341,6 +341,13 @@ what the light shows first and the rest later. Changes of a few degrees of hue
 hardly show, so they only fill room left in packets that go out anyway, until they
 have waited a few frames.
 
+✅ The light shows each `DA` packet the moment it arrives, so a frame sent as two
+packets shows as two quick updates and then a pause. Streaming the Mandelbrot dive at
+6 fps with about two packets a frame looked choppy, with updates coming in pairs.
+So a frame gets a second packet only for a packet's worth of changes of 20 degrees
+or more, and smaller leftovers wait a frame. At 12 fps with smaller zoom steps, it
+went out as one packet a frame, evenly spaced (476 of 480 frames shown).
+
 `fairyctl stream` and the web app's Live section use this to play scenes frame by
 frame: as many frames as you like, at a pace set by the sender, sending only the
 pixels that changed.

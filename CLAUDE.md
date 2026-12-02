@@ -30,8 +30,10 @@ good docs, and avoid over-engineering.
   web app: `Session` sends only changed pixels, at most the packets the light can
   take before the next frame (the furthest from what it shows first, the rest
   later), sends changes under 6 degrees only in room left in those packets until
-  they've waited a few frames (so scenes can use every hue), and skips frames while
-  the light is busy; `Pacer` sets the pace from how late the light's reply to an
+  they've waited a few frames (so scenes can use every hue), gives a frame a second
+  packet only for a packet's worth of changes of 20 degrees or more (the light shows
+  each packet at once, so two in a frame stutter), and skips frames while the light
+  is busy; `Pacer` sets the pace from how late the light's reply to an
   info request is, and sends nothing while one is overdue.
 - `fairyctl/config.py`: reads `~/.config/fairyctl/config.toml` (`FAIRYCTL_CONFIG`
   overrides the path). Address order: `--address`, `FAIRYCTL_ADDRESS`, config file.

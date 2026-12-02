@@ -21,6 +21,11 @@ costs as much for one pixel as for 79. So a change smaller than SUBTLE only fill
 room left in packets that go out anyway, until it has waited PATIENCE frames; then
 it counts like any other. Scenes can draw with every hue: motion spends packets on
 what shows, and a still picture still ends up exact.
+
+Steady: the light shows each packet the moment it comes, so a frame sent as two
+packets shows as two quick updates and then a pause, which looks choppy. So a frame
+gets one packet, and more only for every (rounded) packet's worth of changes of at
+least CLEAR. Smaller leftovers wait for the next frame, which comes soon.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ HUES = curtain.PIXEL_HUE_MAX  # hue bytes go round: 180 is 0 again
 FAR = HUES  # the distance to or from off or white, further than any two hues
 SUBTLE = 3  # hue bytes (6 degrees): changes smaller than this hardly show
 PATIENCE = 5  # frames a subtle change waits before it gets a packet of its own
+CLEAR = 10  # hue bytes (20 degrees): a change that plainly shows
 
 
 def distance(a: int, b: int) -> int:
@@ -68,13 +74,15 @@ def budget_pixels(
         return distance(shown[i], target[i]) * (1 + waited[i])
 
     changed = [i for i, (old, new) in enumerate(zip(shown, target, strict=True)) if old != new]
+    per_packet = curtain.PIXELS_PER_PACKET
+    clear = sum(distance(shown[i], target[i]) >= CLEAR for i in changed)
+    limit = min(limit, max(1, round(clear / per_packet)) * per_packet)  # steady
     show, subtle = [], []
     for i in changed:
         visible = distance(shown[i], target[i]) >= SUBTLE or waited[i] >= PATIENCE
         (show if visible else subtle).append(i)
     show.sort(key=priority, reverse=True)
     send = show[:limit]
-    per_packet = curtain.PIXELS_PER_PACKET
     room = min(-len(send) % per_packet, limit - len(send))  # free in the last packet
     subtle.sort(key=priority, reverse=True)
     send += subtle[:room]
@@ -157,7 +165,7 @@ class Session:
         self.last_frame = now
         self.shown = 0
         # For the summary: frames given, skipped while busy, that left a change that
-        # shows for later (over budget), pixel packets sent, and the slowest and
+        # plainly shows for later (over budget), pixel packets sent, and the slowest and
         # fastest pace.
         self.frames = self.busy = self.partial = self.sent = 0
         self.slowest = self.fastest = rate
@@ -182,7 +190,7 @@ class Session:
             behind = False
             for i, (old, new) in enumerate(zip(self.showing, pixels, strict=True)):
                 self.waited[i] = self.waited[i] + 1 if old != new else 0
-                behind = behind or distance(old, new) >= SUBTLE
+                behind = behind or distance(old, new) >= CLEAR
             self.partial += behind
         packets = curtain.pixel_packets(send)
         self.sent += len(packets)

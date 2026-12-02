@@ -81,8 +81,8 @@ def test_a_busy_frame_keeps_to_the_budget_and_the_rest_follows():
     session = streaming.Session(now=0, rate=20)  # at 10 fps: two packets a frame
     session.packets(stripes(0), now=0)  # first frame in full: busy for 0.3 s
     target = curtain.pixel_bytes(stripes(1))  # all 400 pixels change
-    sizes = [len(session.packets(stripes(1), now=tick / 10)) for tick in range(1, 6)]
-    assert sizes == [0, 0, 2, 2, 2]  # two skipped while busy, then 158 + 158 + 84
+    sizes = [len(session.packets(stripes(1), now=tick / 10)) for tick in range(1, 7)]
+    assert sizes == [0, 0, 2, 2, 1, 1]  # two skipped while busy, then 158 + 158 + 79 + 5
     assert session.showing == target
 
 
@@ -92,7 +92,7 @@ def test_no_pixel_waits_forever():
     first[19][19] = hue(0)
     session.packets(first, now=0)
     last = curtain.pixel_index(19, 19)
-    for frame in range(1, 30):
+    for frame in range(1, 100):
         grid = stripes(frame * 45)  # big changes everywhere, every frame
         grid[19][19] = hue(2)  # and one tiny one that stays
         session.packets(grid, now=0.6 + 0.1 * frame)
@@ -153,8 +153,8 @@ def test_summary_counts_skipped_and_partial_frames():
         session.packets(stripes(1), now=tick / 10)
     summary = session.summary()
     assert summary.startswith("Shown 4 of 6 frames: 2 skipped while the light was busy")
-    assert "2 over budget" in summary  # 158 of 400 pixels, then 316: the third finishes
-    assert "3.0 packets a frame" in summary  # (6 + 2 + 2 + 2) / 4
+    assert "3 over budget" in summary  # 158 of 400 pixels, then 316, then 395
+    assert "2.8 packets a frame" in summary  # (6 + 2 + 2 + 1) / 4
 
 
 def test_a_reply_on_time_behind_a_queue_counts_as_quick():
@@ -198,6 +198,16 @@ def test_a_still_picture_ends_up_exact():
     session.packets(stripes(0), now=0)
     nudged = [[hue((x + y) * 4 + 2) for x in range(20)] for y in range(20)]  # 2 degrees
     target = curtain.pixel_bytes(nudged)
-    sent = [len(session.packets(nudged, now=k / 10)) for k in range(1, 10)]
+    sent = [len(session.packets(nudged, now=k / 10)) for k in range(1, 12)]
     assert sent[: streaming.PATIENCE] == [0] * streaming.PATIENCE  # not worth a packet yet
     assert session.showing == target
+
+
+def test_a_frame_gets_more_than_one_packet_only_for_plain_changes():
+    """Each packet shows the moment it comes, so a second one in a frame looks like a
+    stutter: it goes out only for about a packet's worth of changes that plainly show."""
+    shown = [0] * 400
+    small = [streaming.CLEAR - 1] * 400  # visible, but not plainly: one packet
+    assert len(streaming.budget_pixels(shown, small, 400, [0] * 400)) == curtain.PIXELS_PER_PACKET
+    big = [45] * 120 + [0] * 280  # a packet and a half of plain changes: two
+    assert len(streaming.budget_pixels(shown, big, 400, [0] * 400)) == 120

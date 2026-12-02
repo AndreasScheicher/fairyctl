@@ -397,7 +397,7 @@ MANDELBROT_TARGETS = (  # well-known spots that stay interesting all the way dow
     complex(-1.7499, 0.0),  # a small copy of the whole set on the needle
     complex(0.2549, 0.0005),  # Elephant Valley
 )
-MANDELBROT_ZOOM = 1.03  # per frame
+MANDELBROT_ZOOM = 1.015  # per frame: at 12 frames a second, a fifth deeper each second
 MANDELBROT_DEEPEST = 1e-6  # width at which it starts again
 MANDELBROT_TURN = 12  # degrees round the colour wheel per escape step
 

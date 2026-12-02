@@ -866,7 +866,7 @@ SCENES: dict[str, LiveScene] = {
     "chaosgame": LiveScene(
         fractals.chaos_game, 15, "Maths", "Random jumps that draw a Sierpinski triangle and more"
     ),
-    "mandelbrot": LiveScene(extras.mandelbrot, 6, "Maths", "A slow dive into the Mandelbrot set"),
+    "mandelbrot": LiveScene(extras.mandelbrot, 12, "Maths", "A slow dive into the Mandelbrot set"),
     "burningship": LiveScene(
         chaos.burning_ship, 8, "Maths", "A dive into the Burning Ship's armada of little ships"
     ),
