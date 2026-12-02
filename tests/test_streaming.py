@@ -46,6 +46,61 @@ def test_probes_ride_along_and_replies_end_them():
     assert session.pacer.rate > 30
 
 
+def test_distance_goes_round_the_hue_circle():
+    assert streaming.distance(10, 10) == 0
+    assert streaming.distance(0, 178) == 2  # 0 and 356 degrees
+    assert streaming.distance(0, 90) == 90  # half way round, the furthest two hues get
+    assert streaming.distance(0, curtain.PIXEL_HUE_MAX) == 0  # 360 degrees is 0
+    assert streaming.distance(5, curtain.PIXEL_OFF) == streaming.FAR
+    assert streaming.distance(curtain.PIXEL_WHITE, curtain.PIXEL_OFF) == streaming.FAR
+
+
+def test_budget_sends_everything_that_fits():
+    shown, target = [0, 0, 0], [0, 5, 7]
+    assert streaming.budget_pixels(shown, target, 5, [0, 0, 0]) == {1: 5, 2: 7}
+
+
+def test_budget_sends_the_furthest_pixels_first():
+    shown = [0, 0, 0, 0]
+    target = [3, curtain.PIXEL_OFF, 40, 1]
+    assert streaming.budget_pixels(shown, target, 2, [0] * 4) == {1: curtain.PIXEL_OFF, 2: 40}
+
+
+def test_waiting_lifts_a_small_change():
+    shown, target = [0, 0], [10, 30]
+    assert streaming.budget_pixels(shown, target, 1, [0, 0]) == {1: 30}
+    assert streaming.budget_pixels(shown, target, 1, [3, 0]) == {0: 10}  # 10 x 4 beats 30
+
+
+def stripes(offset: int) -> list:
+    """Every pixel lit, with hues shifting a little each frame."""
+    return [[hue(((x + y + offset) * 4) % 360) for x in range(20)] for y in range(20)]
+
+
+def test_a_busy_frame_keeps_to_the_budget_and_the_rest_follows():
+    session = streaming.Session(now=0, rate=20)  # at 10 fps: two packets a frame
+    session.packets(stripes(0), now=0)  # first frame in full: busy for 0.3 s
+    target = curtain.pixel_bytes(stripes(1))  # all 400 pixels change
+    sizes = [len(session.packets(stripes(1), now=tick / 10)) for tick in range(1, 6)]
+    assert sizes == [0, 0, 2, 2, 2]  # two skipped while busy, then 158 + 158 + 84
+    assert session.showing == target
+
+
+def test_no_pixel_waits_forever():
+    session = streaming.Session(now=0, rate=10)
+    first = picture()
+    first[19][19] = hue(0)
+    session.packets(first, now=0)
+    last = curtain.pixel_index(19, 19)
+    for frame in range(1, 30):
+        grid = stripes(frame * 45)  # big changes everywhere, every frame
+        grid[19][19] = hue(2)  # and one tiny one that stays
+        session.packets(grid, now=0.6 + 0.1 * frame)
+        if session.showing[last] == curtain.pixel_byte(*hue(2)):
+            return
+    pytest.fail("the small change never went out")
+
+
 def test_session_needs_a_positive_rate():
     with pytest.raises(ValueError):
         streaming.Session(now=0, rate=0)
