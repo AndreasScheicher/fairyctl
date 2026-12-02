@@ -3,11 +3,14 @@ and when the light is ready for them. No Bluetooth here, so the command line
 (display.stream) and the web app (app/bridge.py) share it.
 
 Pace: the light works through pixel packets one at a time, whatever their size, at
-a rate that depends on the Bluetooth connection: 10 to 45 a second in tests. It
+a rate that depends on the Bluetooth connection: 10 to 50 a second in tests, once
+only 3. It
 queues whatever it can't keep up with, so a sender that's too fast only builds a
 delay. A stream starts at START_RATE and asks the light for its info once every
-PROBE_INTERVAL: the reply comes only after everything queued before it, so how long
-it takes shows the backlog.
+PROBE_INTERVAL: the reply comes only after everything queued before it. The pacer
+knows when the light should be done with that, at the pace it assumes, so how late
+the reply comes shows whether the pace is too fast or could go faster. While a reply
+is overdue nothing more is sent, so the queue on the light stays short.
 
 Budget: each frame gets the packets the light can take before the next one comes
 (the pace times the time between frames). A frame that changes more pixels than
@@ -24,10 +27,11 @@ from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 
 START_RATE = 20.0  # packets a second
-MIN_RATE, MAX_RATE = 5.0, 60.0
+MIN_RATE, MAX_RATE = 1.0, 60.0
 PROBE_INTERVAL = 1.0  # seconds
 PROBE_TIMEOUT = 3.0  # seconds without a reply count as a reply that slow
-QUICK, SLOW = 0.25, 0.4  # reply times (s): below, speed up; above, slow down
+QUICK, SLOW = 0.15, 0.4  # how late a reply is (s): below, speed up; above, slow down
+SLACK = 0.02  # seconds a frame may come before the light should be done
 INFO_REPLY = bytes([protocol.START_BYTE, hf.CMD_INFO])
 HUES = curtain.PIXEL_HUE_MAX  # hue bytes go round: 180 is 0 again
 FAR = HUES  # the distance to or from off or white, further than any two hues
@@ -64,33 +68,55 @@ class Pacer:
         self.rate = rate
         self.busy_until = now  # when the light should be done with what was sent
         self.probe_sent: float | None = None
+        self.probe_due = now  # when the reply should come at this pace
         self.last_probe = now
+        self.stale = 0  # replies still to come to probes given up on
 
     def ready(self, now: float) -> bool:
-        """Done, or nearly: half a packet's slack, so a frame that comes a moment
-        early isn't skipped when the budget fills the whole time between frames."""
-        return now >= self.busy_until - 0.5 / self.rate
+        """Whether the light can take more now. Not while a probe's reply is overdue:
+        the light is behind, and waiting for the reply keeps the backlog short. Else
+        when it's done, or nearly: a little slack (half a packet, at most SLACK), so a
+        frame that comes a moment early isn't skipped when the budget fills the whole
+        time between frames."""
+        if self.probe_sent is not None:
+            if now - self.probe_sent > PROBE_TIMEOUT:  # lost, or very far behind
+                self.stale += 1
+                self._judge(now)
+            elif now > self.probe_due + SLOW:
+                return False
+        return now >= self.busy_until - min(0.5 / self.rate, SLACK)
 
     def sent(self, packets: int, now: float) -> None:
         self.busy_until = max(self.busy_until, now) + packets / self.rate
 
     def want_probe(self, now: float) -> bool:
-        if self.probe_sent is not None and now - self.probe_sent > PROBE_TIMEOUT:
-            self.replied(now)  # no reply yet: at least this far behind
         return self.probe_sent is None and now - self.last_probe >= PROBE_INTERVAL
 
     def probing(self, now: float) -> None:
+        """A probe went out now, after (and counted in) everything sent so far."""
         self.probe_sent = self.last_probe = now
+        self.probe_due = max(self.busy_until, now)
 
     def replied(self, now: float) -> None:
-        if self.probe_sent is None:
-            return
-        delay, self.probe_sent = now - self.probe_sent, None
-        if delay < QUICK:
+        """An info reply came. Replies come in order, so one to a probe given up on
+        comes before the reply to the current probe."""
+        if self.stale:
+            self.stale -= 1
+        elif self.probe_sent is not None:
+            self._judge(now)
+
+    def _judge(self, now: float) -> None:
+        """Set the pace from how late the probe's reply is (now) beyond the time the
+        queue ahead of it should take."""
+        self.probe_sent = None
+        late = now - self.probe_due
+        if late < QUICK:
             self.rate = min(self.rate * 1.15, MAX_RATE)
-        elif delay > SLOW:
+        elif late > SLOW:
+            # Slow down, and what's still queued takes longer at the slower pace.
+            queued = max(self.busy_until - now, 0) * self.rate
             self.rate = max(self.rate * 0.6, MIN_RATE)
-            self.busy_until = max(self.busy_until, now + delay)  # let the backlog clear
+            self.busy_until = now + queued / self.rate
 
 
 class Session:
@@ -139,8 +165,9 @@ class Session:
         self.sent += len(packets)
         if probe:
             packets.append(hf.info_request())
-            self.pacer.probing(now)
         self.pacer.sent(len(packets), now)
+        if probe:
+            self.pacer.probing(now)
         self.shown += 1
         return packets
 

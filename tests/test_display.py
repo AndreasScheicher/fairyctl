@@ -131,14 +131,24 @@ def fake_clock(monkeypatch):
 
 
 def test_stream_skips_frames_while_the_light_is_busy(fake_clock):
-    # 40 frames at 20 fps (2 s) at 10 packets a second, with a light that never
-    # answers, so the rate stays put. Every frame moves a column: one packet.
+    # 20 frames at 20 fps (1 s, before the first probe) at 10 packets a second.
+    # Every frame moves a column: one packet.
     light = StreamLight()
-    frames = [column(x % 20) for x in range(40)]
+    frames = [column(x % 20) for x in range(20)]
     shown = asyncio.run(display.stream(light, frames, fps=20, rate=10))
-    assert 10 < shown < 20
+    assert 3 < shown < 10
     # The light is never given more than 10 packets a second, after the first frame.
-    assert len(light.pixel_packets()) + light.probes() <= 6 + 10 * 2
+    assert len(light.pixel_packets()) <= 6 + 10
+
+
+def test_stream_waits_for_an_overdue_reply(fake_clock):
+    # A light that never answers: once the first probe (at 1 s) is overdue, nothing
+    # more goes out until it is given up on, PROBE_TIMEOUT after it was sent.
+    light = StreamLight()
+    frames = [column(x % 20) for x in range(60)]  # 3 s at 20 fps
+    asyncio.run(display.stream(light, frames, fps=20, rate=40))
+    probe = light.sent.index(hf.info_request())
+    assert len(light.sent) - probe - 1 <= 0.4 * 40 + 1  # SLOW s at 40 packets a second
 
 
 def test_stream_diffs_against_the_last_frame_sent(fake_clock):

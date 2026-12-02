@@ -113,18 +113,25 @@ def test_pacer_speeds_up_on_quick_replies_and_backs_off_on_slow_ones():
     assert pacer.rate > 20
     faster = pacer.rate
     pacer.probing(2.0)
+    assert not pacer.ready(2.5)  # the reply is overdue: wait for it
     pacer.replied(3.5)  # 1.5 s behind
     assert pacer.rate < faster
-    assert not pacer.ready(4.0)  # waits for the backlog to clear
-    assert pacer.ready(5.0)
+    assert pacer.ready(3.5)  # everything up to the probe is done
 
 
-def test_pacer_counts_a_missing_reply_as_slow():
+def test_pacer_gives_up_on_a_missing_reply_and_ignores_it_if_it_comes():
     pacer = streaming.Pacer(20, now=0)
     pacer.probing(1.0)
-    assert not pacer.want_probe(2.0)  # still waiting
-    assert pacer.want_probe(1.0 + streaming.PROBE_TIMEOUT + 0.1)
+    assert not pacer.ready(2.0)  # overdue: waiting
+    assert pacer.ready(1.0 + streaming.PROBE_TIMEOUT + 0.1)  # given up on: slow
     assert pacer.rate < 20
+    slower = pacer.rate
+    pacer.probing(5.0)
+    pacer.replied(5.05)  # the late reply to the first probe, not this one
+    assert pacer.rate == slower
+    assert pacer.probe_sent == 5.0
+    pacer.replied(5.1)  # this probe's reply, on time
+    assert pacer.rate > slower
 
 
 def test_pacer_stays_within_bounds():
@@ -148,3 +155,21 @@ def test_summary_counts_skipped_and_partial_frames():
     assert summary.startswith("Shown 4 of 6 frames: 2 skipped while the light was busy")
     assert "2 over budget" in summary  # 158 of 400 pixels, then 316: the third finishes
     assert "3.0 packets a frame" in summary  # (6 + 2 + 2 + 2) / 4
+
+
+def test_a_reply_on_time_behind_a_queue_counts_as_quick():
+    """At 5 packets a second, a reply 0.45 s after the probe is on time when two
+    packets (the frame's and the probe) were ahead of it."""
+    pacer = streaming.Pacer(5, now=0)
+    pacer.sent(2, now=0)
+    pacer.probing(0)
+    pacer.replied(0.45)
+    assert pacer.rate > 5
+
+
+def test_a_reply_late_behind_a_queue_counts_as_slow():
+    pacer = streaming.Pacer(20, now=0)
+    pacer.sent(2, now=0)  # due at 0.1 s
+    pacer.probing(0)
+    pacer.replied(0.8)
+    assert pacer.rate < 20
