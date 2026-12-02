@@ -337,7 +337,9 @@ speeds up while replies come within 150 ms of that and slows down when they are 
 than 400 ms late, sending nothing more while a reply is that overdue, so the queue
 stays short however slow the connection. Each frame gets the packets the pace allows
 before the next frame; a frame that changes more pixels sends those furthest from
-what the light shows first and the rest later.
+what the light shows first and the rest later. Changes of a few degrees of hue
+hardly show, so they only fill room left in packets that go out anyway, until they
+have waited a few frames.
 
 `fairyctl stream` and the web app's Live section use this to play scenes frame by
 frame: as many frames as you like, at a pace set by the sender, sending only the

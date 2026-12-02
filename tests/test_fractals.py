@@ -66,10 +66,10 @@ def test_escape_time_is_smooth_and_none_inside():
     assert all(0 < -s < 1 for s in steps)  # moving out, it falls a little at a time
 
 
-def test_cycle_goes_round_the_wheel_in_shades():
-    assert f.cycle(230, 30, 0, 10) == f.hue(230)
-    assert f.cycle(230, 30, 5, 10) == f.hue(20)  # 380 degrees
-    assert f.cycle(0, 12, 1.2, 6) == f.hue(12)  # 14.4 rounds to the 12-degree shade
+def test_cycle_goes_round_the_wheel():
+    assert f.cycle(230, 30, 0) == f.hue(230)
+    assert f.cycle(230, 30, 5) == f.hue(20)  # 380 degrees
+    assert f.cycle(0, 12, 1.5) == f.hue(18)
 
 
 def test_julia_shows_many_shades():

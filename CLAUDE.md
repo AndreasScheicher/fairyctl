@@ -29,8 +29,10 @@ good docs, and avoid over-engineering.
 - `fairyctl/streaming.py`: the pure part of streaming, shared by `display.stream` and the
   web app: `Session` sends only changed pixels, at most the packets the light can
   take before the next frame (the furthest from what it shows first, the rest
-  later), and skips frames while the light is busy; `Pacer` sets the pace by
-  timing the light's reply to an info request.
+  later), sends changes under 6 degrees only in room left in those packets until
+  they've waited a few frames (so scenes can use every hue), and skips frames while
+  the light is busy; `Pacer` sets the pace from how late the light's reply to an
+  info request is, and sends nothing while one is overdue.
 - `fairyctl/config.py`: reads `~/.config/fairyctl/config.toml` (`FAIRYCTL_CONFIG`
   overrides the path). Address order: `--address`, `FAIRYCTL_ADDRESS`, config file.
   Weather places: home in `[weather]`, others in `[weather.places.<name>]`.

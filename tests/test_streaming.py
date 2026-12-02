@@ -73,8 +73,8 @@ def test_waiting_lifts_a_small_change():
 
 
 def stripes(offset: int) -> list:
-    """Every pixel lit, with hues shifting a little each frame."""
-    return [[hue(((x + y + offset) * 4) % 360) for x in range(20)] for y in range(20)]
+    """Every pixel lit, with hues shifting 20 degrees (plainly visible) each frame."""
+    return [[hue(((x + y) * 4 + offset * 20) % 360) for x in range(20)] for y in range(20)]
 
 
 def test_a_busy_frame_keeps_to_the_budget_and_the_rest_follows():
@@ -173,3 +173,31 @@ def test_a_reply_late_behind_a_queue_counts_as_slow():
     pacer.probing(0)
     pacer.replied(0.8)
     assert pacer.rate < 20
+
+
+def test_subtle_changes_only_fill_room_in_packets_going_out():
+    shown = [0] * 100
+    target = [0] * 100
+    target[0] = 40  # plainly visible: one packet
+    for i in range(1, 100):
+        target[i] = 1  # 2 degrees: subtle
+    send = streaming.budget_pixels(shown, target, 500, [0] * 100)
+    assert len(send) == curtain.PIXELS_PER_PACKET  # the visible one and 78 subtle
+    assert send[0] == 40
+
+
+def test_subtle_changes_alone_wait_then_go():
+    shown, target = [0, 0], [1, 2]
+    assert streaming.budget_pixels(shown, target, 100, [0, 0]) == {}
+    waited = [streaming.PATIENCE, 0]
+    assert streaming.budget_pixels(shown, target, 100, waited) == {0: 1, 1: 2}  # one packet
+
+
+def test_a_still_picture_ends_up_exact():
+    session = streaming.Session(now=0, rate=100)
+    session.packets(stripes(0), now=0)
+    nudged = [[hue((x + y) * 4 + 2) for x in range(20)] for y in range(20)]  # 2 degrees
+    target = curtain.pixel_bytes(nudged)
+    sent = [len(session.packets(nudged, now=k / 10)) for k in range(1, 10)]
+    assert sent[: streaming.PATIENCE] == [0] * streaming.PATIENCE  # not worth a packet yet
+    assert session.showing == target

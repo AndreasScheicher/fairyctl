@@ -53,11 +53,11 @@ def escape_time(z: complex, c: complex, steps: int) -> float | None:
     return None
 
 
-def cycle(start: float, per_step: float, steps: float, shade: float) -> RGB:
+def cycle(start: float, per_step: float, steps: float) -> RGB:
     """The hue `steps` escape steps round a colour wheel from `start` degrees, at
-    `per_step` degrees a step, rounded to `shade` degrees: fine enough to look smooth,
-    coarse enough that a slow glide recolours few pixels a frame."""
-    return hue(round((start + per_step * steps) / shade) * shade)
+    `per_step` degrees a step. Every hue the light has: a stream sends the slight
+    changes a glide makes only when there's room (see fairyctl.streaming)."""
+    return hue(start + per_step * steps)
 
 
 # Julia morph ---------------------------------------------------------------------------
@@ -66,7 +66,6 @@ JULIA_WIDTH = 3.2
 JULIA_STEPS = 60  # iterations before a point counts as inside
 JULIA_HUE = 230  # degrees: blue for the points that escape soonest, then round
 JULIA_TURN = 30  # degrees round the colour wheel per escape step
-JULIA_SHADE = 10  # degrees between shades
 JULIA_FAR = 2  # points escaping this fast stay dark, so the set stands out
 # Famous values of c, each with a Julia set of its own character.
 JULIA_STOPS = (
@@ -91,7 +90,7 @@ def julia_frame(c: complex, width: float = JULIA_WIDTH) -> curtain.Grid:
     for z in _plane(width):
         n = escape_time(z, c, JULIA_STEPS)
         far = n is None or n < JULIA_FAR
-        pixels.append(OFF if far else cycle(JULIA_HUE, JULIA_TURN, n, JULIA_SHADE))
+        pixels.append(OFF if far else cycle(JULIA_HUE, JULIA_TURN, n))
     return _rows(pixels)
 
 

@@ -400,7 +400,6 @@ MANDELBROT_TARGETS = (  # well-known spots that stay interesting all the way dow
 MANDELBROT_ZOOM = 1.03  # per frame
 MANDELBROT_DEEPEST = 1e-6  # width at which it starts again
 MANDELBROT_TURN = 12  # degrees round the colour wheel per escape step
-MANDELBROT_SHADE = 6  # degrees between shades
 
 
 def mandelbrot_frame(width: float, centre: complex = MANDELBROT_TARGETS[0]) -> curtain.Grid:
@@ -416,7 +415,7 @@ def mandelbrot_frame(width: float, centre: complex = MANDELBROT_TARGETS[0]) -> c
             if n is None:
                 row.append(OFF)
             else:
-                row.append(fractals.cycle(0, MANDELBROT_TURN, n, MANDELBROT_SHADE))
+                row.append(fractals.cycle(0, MANDELBROT_TURN, n))
         grid.append(row)
     return grid
 
