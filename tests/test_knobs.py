@@ -7,7 +7,7 @@ import pytest
 from fairyctl import cli
 from fairyctl.app import bridge
 from fairyctl.scenes import biology, live, simulations
-from fairyctl.scenes.knobs import Knob, Settings
+from fairyctl.scenes.knobs import Knob, Settings, toggle
 
 KNOBBED = {name: scene for name, scene in live.SCENES.items() if scene.knobs}
 TEMPERATURE = simulations.ISING_KNOBS[0]
@@ -140,3 +140,27 @@ def test_the_cli_reads_knobs_as_name_equals_value():
 def test_knob_can_be_a_power_of_ten():
     gap = next(k for k in simulations.PENDULUM_KNOBS if k.name == "gap")
     assert gap.log and isinstance(gap, Knob)
+
+
+def test_a_toggle_is_on_or_off():
+    clouds = toggle("clouds", "Clouds", "Show the clouds.")
+    assert clouds.toggle and (clouds.low, clouds.high, clouds.step) == (0, 1, 1)
+    settings = Settings()
+    assert settings.on("clouds", True) and settings.used == {"clouds": 1.0}
+    settings.turn(clouds, 0)
+    assert not settings.on("clouds", True)
+
+
+def test_the_cli_streams_the_weather_for_home(monkeypatch):
+    from fairyctl.scenes.weather_scenarios import SCENARIOS
+
+    asked = []
+
+    def fetch(lat, lon):
+        asked.append((lat, lon))
+        return SCENARIOS["downpour"]
+
+    monkeypatch.setattr(cli.weather, "fetch", fetch)
+    monkeypatch.setattr(cli, "Refreshing", lambda get, every: get)  # fetch in the foreground
+    at, _, _ = cli.stream_source("live/weather", home=(1.0, 2.0))
+    assert at(0) != live.weather_live.waiting(1) and asked[0] == (1.0, 2.0)

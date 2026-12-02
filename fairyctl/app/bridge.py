@@ -22,7 +22,7 @@ from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine
 from fairyctl.render import as_shown
-from fairyctl.scenes import live, notes, sky, tides, weather
+from fairyctl.scenes import globe, live, notes, quakes, sky, tides, weather
 from fairyctl.scenes.knobs import Settings
 
 LIVE_WEATHER = "weather/live"
@@ -30,6 +30,9 @@ LIVE_WEATHER = "weather/live"
 # The app's Top section: a first look at the best of everything, live and loops.
 TOP = (
     "live/nightside",
+    "live/globe",
+    "live/quakes",
+    "live/warming",
     "live/pendulum",
     "live/schrodinger",
     "live/mandelbrot",
@@ -67,6 +70,10 @@ _weather: dict[str, weather.Weather | str | None] = {"now": None, "flag": None}
 _iss: dict[str, sky.Track | None] = {"track": None}
 # The sea levels the page fetched last, for the tide scene.
 _tide: dict[str, tides.Tide | None] = {"levels": None}
+# The weather all over the Earth the page fetched last, for the globe.
+_world: dict[str, globe.Globe | None] = {"weather": None}
+# The last month's earthquakes the page fetched last.
+_quakes: dict[str, tuple[quakes.Quake, ...] | None] = {"list": None}
 
 
 def light_settings() -> str:
@@ -203,6 +210,8 @@ def live_open(key: str, name: str, seed: int, home: str = "", utc_offset: int = 
         flag=_weather["flag"],
         iss=lambda: _iss["track"],
         tide=lambda: _tide["levels"],
+        world_weather=lambda: _world["weather"],
+        earthquakes=lambda: _quakes["list"],
     )
 
 
@@ -244,6 +253,26 @@ def tide_request(latitude: float, longitude: float) -> str:
 def tide_update(data: str) -> None:
     """The sea levels the page fetched from that URL, for the tide scene."""
     _tide["levels"] = tides.parse_tide(json.loads(data))
+
+
+def globe_request() -> str:
+    """The URL for the weather at every map pixel, yesterday to tomorrow."""
+    return f"{globe.GLOBE_URL}?{urlencode(globe.globe_query())}"
+
+
+def globe_update(data: str) -> None:
+    """The weather the page fetched from that URL, for the globe."""
+    _world["weather"] = globe.parse_globe(json.loads(data))
+
+
+def quakes_request() -> str:
+    """The URL for the last month's earthquakes."""
+    return quakes.QUAKES_URL
+
+
+def quakes_update(data: str) -> None:
+    """The earthquakes the page fetched from that URL."""
+    _quakes["list"] = quakes.parse_quakes(json.loads(data))
 
 
 def live_next(key: str) -> str:

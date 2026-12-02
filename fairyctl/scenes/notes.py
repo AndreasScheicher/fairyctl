@@ -25,6 +25,30 @@ BACKGROUND: dict[str, str] = {
         "drift with the real wind, and the hours ahead come from the same models "
         "meteorologists use."
     ),
+    "live/globe": (
+        "The Sun heats the tropics most, and the air carries that heat towards the "
+        "poles. Look for the band of cloud near the equator where warm air rises, the "
+        "clear subtropics where it sinks again over the great deserts, and the storm "
+        "tracks further out. On land the warmth follows the Sun round each day; the "
+        "sea barely changes. Ten kilometres up, the jet stream blows west to east at "
+        "up to 400 km/h, meandering in great waves that steer the storms below."
+    ),
+    "live/quakes": (
+        "The Earth's surface is a dozen or so plates that move a few centimetres a "
+        "year, about as fast as fingernails grow. Where they grind past or dive "
+        "under one another, strain builds up until the rock slips: an earthquake. "
+        "Each step in magnitude releases about 32 times more energy. Deep quakes, "
+        "down to 700 km, happen only where an ocean plate sinks into the mantle, "
+        "as under Tonga, Japan and the Andes."
+    ),
+    "live/warming": (
+        "NASA's GISTEMP combines thousands of weather stations on land with sea "
+        "temperatures measured by ships and buoys, compared with the average of "
+        "1951-1980. The world is now about 1.2 degrees warmer than then, and 2024 was "
+        "the warmest year on record. The Arctic warms several times faster than the "
+        "rest: as snow and sea ice melt, the darker ground and water beneath soak up "
+        "more sunlight."
+    ),
     "live/daynight": (
         "The Sun's position comes from the Astronomical Almanac's low-precision "
         "formulas, good to about a hundredth of a degree. Twilight is the band where "

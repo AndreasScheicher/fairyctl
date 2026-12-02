@@ -9,7 +9,7 @@ from fairyctl import catalog, games, streaming
 from fairyctl.app import bridge, server
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.scenes import advent, ambient, holiday, live, notes, tides
+from fairyctl.scenes import advent, ambient, globe, holiday, live, notes, quakes, tides
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 
 DAY = "2026-12-06"  # the second Advent Sunday's eve
@@ -148,6 +148,30 @@ def test_tide_scene_draws_the_levels_the_page_fetched():
     assert bridge._tide["levels"] is not None
     assert len(bridge.live_next("tide")) == 400 * 6
     bridge.live_close("tide")
+
+
+def test_globe_and_quakes_draw_what_the_page_fetched():
+    assert bridge.globe_request().startswith(globe.GLOBE_URL)
+    assert bridge.quakes_request() == quakes.QUAKES_URL
+    start = 1_800_000_000
+    hourly = {"time": [start, start + 3600], "cloud_cover": [100, 100],
+              "precipitation": [0, 0], "temperature_2m": [5, 6],
+              "wind_speed_10m": [3, 3], "wind_direction_10m": [270, 270],
+              "wind_speed_250hPa": [30, 30], "wind_direction_250hPa": [270, 270]}  # fmt: skip
+    bridge.globe_update(json.dumps([{"hourly": hourly}] * len(globe.POINTS)))
+    feature = {"properties": {"mag": 5.5, "time": start * 1000},
+               "geometry": {"coordinates": [140.0, 35.0, 20.0]}}  # fmt: skip
+    bridge.quakes_update(json.dumps({"features": [feature]}))
+    assert bridge._world["weather"] is not None and len(bridge._quakes["list"]) == 1
+    for name in ("globe", "quakes"):
+        bridge.live_open(name, name, 0)
+        assert len(bridge.live_next(name)) == 400 * 6
+        bridge.live_close(name)
+
+
+def test_toggle_knobs_reach_the_page():
+    scene = next(s for s in json.loads(bridge.live_scenes()) if s["id"] == "live/globe")
+    assert {k["name"] for k in scene["knobs"] if k["toggle"]} >= {"clouds", "night", "jet"}
 
 
 def test_stream_sends_the_live_session_and_only_changes():

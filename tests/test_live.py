@@ -27,8 +27,8 @@ def test_scenes_draw_valid_frames_that_keep_changing(name):
     assert len({str(grid) for grid in frames}) > 20
 
 
-# Working through the numbers in order, with no chance in them.
-DETERMINISTIC = {"sieve", "busybeaver"}
+# Working through the numbers in order, or real data, with no chance in them.
+DETERMINISTIC = {"sieve", "busybeaver", "warming"}
 
 
 @pytest.mark.parametrize("name", [n for n in RANDOM if n not in SMOOTH and n not in DETERMINISTIC])

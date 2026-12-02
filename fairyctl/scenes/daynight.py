@@ -98,7 +98,7 @@ def _pixel_surfaces() -> list[list[tuple[str, Point]]]:
 PIXELS = _pixel_surfaces()
 
 
-def _lit(kind: str, altitude: float) -> RGB:
+def lit(kind: str, altitude: float) -> RGB:
     if altitude > TWILIGHT[1]:
         return DAY[kind]
     if altitude > TWILIGHT[0]:
@@ -112,7 +112,7 @@ def draw(when: datetime, home: Point | None = None, blink: bool = True) -> curta
     canvas = render.Canvas()
     for y, row in enumerate(PIXELS):
         for x, (kind, centre) in enumerate(row):
-            canvas.set(x, y, _lit(kind, sun_altitude(centre, sun)))
+            canvas.set(x, y, lit(kind, sun_altitude(centre, sun)))
     sun_pixel = pixel_of(sun)
     if sun_pixel:
         canvas.set(*sun_pixel, SUN)

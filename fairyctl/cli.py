@@ -22,7 +22,19 @@ from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine, keyboard
-from fairyctl.scenes import advent, ambient, holiday, live, sky, tides, tram, weather, weather_live
+from fairyctl.scenes import (
+    advent,
+    ambient,
+    globe,
+    holiday,
+    live,
+    quakes,
+    sky,
+    tides,
+    tram,
+    weather,
+    weather_live,
+)
 from fairyctl.scenes.knobs import Settings
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 from fairyctl.web import FetchError, Refreshing, fetch_json
@@ -316,6 +328,12 @@ def stream_source(
             feeds["iss"] = Refreshing(fetch_iss, sky.ISS_REFRESH)
         if scene.feed == "tide" and home is not None:
             feeds["tide"] = Refreshing(lambda: fetch_tide(home), tides.TIDE_REFRESH)
+        if scene.feed == "weather" and home is not None:
+            feeds["weather"] = Refreshing(lambda: weather.fetch(*home), weather_live.REFRESH)
+        if scene.feed == "globe":
+            feeds["world_weather"] = Refreshing(fetch_globe, globe.GLOBE_REFRESH)
+        if scene.feed == "quakes":
+            feeds["earthquakes"] = Refreshing(fetch_quakes, quakes.QUAKES_REFRESH)
         timeline = live.timeline(name, home=home, settings=settings, **feeds)
         return timeline, scene.fps, scene.brightness
     item = catalog.ITEMS.get(item_id)
@@ -350,6 +368,16 @@ def fetch_iss() -> sky.Track:
 def fetch_tide(home: tuple[float, float]) -> tides.Tide:
     """Sea levels at the sea nearest home, from Open-Meteo's marine forecast."""
     return tides.parse_tide(fetch_json(tides.TIDE_URL, tides.tide_query(*home)))
+
+
+def fetch_globe() -> globe.Globe:
+    """The weather at every map pixel, yesterday to tomorrow, from Open-Meteo."""
+    return globe.parse_globe(fetch_json(globe.GLOBE_URL, globe.globe_query()))
+
+
+def fetch_quakes() -> tuple[quakes.Quake, ...]:
+    """The last month's earthquakes of magnitude 4.5 or more, from the USGS."""
+    return quakes.parse_quakes(fetch_json(quakes.QUAKES_URL))
 
 
 def home_point(settings: dict) -> tuple[float, float] | None:

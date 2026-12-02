@@ -341,7 +341,7 @@ function liveOpen(key, item) {
   const home = place ? JSON.stringify([place.lat, place.lon]) : "";
   const seed = Math.floor(Math.random() * 2 ** 31);
   bridge.live_open(key, item.name, seed, home, -new Date().getTimezoneOffset());
-  freshenFeed(item);
+  freshenFeed(item, key !== "detail" && key !== "stream");
 }
 
 // The live weather draws whatever the page fetched last: fetch it when it is first
@@ -372,14 +372,14 @@ async function freshenIss() {
 const TIDE_REFRESH = 6 * 60 * 60 * 1000;
 let tideFetched = 0;
 
-async function freshenTide() {
+async function freshenTide(quiet) {
   if (Date.now() - tideFetched < TIDE_REFRESH) return;
-  tideFetched = Date.now();
   const place = load("place", null);
   if (!place) {
-    toast("Set the weather's place in Loops › Weather first.", true);
+    if (!quiet) toast("This scene needs a place: set one below the picture.", true);
     return;
   }
+  tideFetched = Date.now();
   try {
     const response = await fetch(bridge.tide_request(place.lat, place.lon));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -390,20 +390,92 @@ async function freshenTide() {
   }
 }
 
-function freshenFeed(item) {
-  if (item.feed === "weather") freshenWeather();
-  if (item.feed === "iss") freshenIss();
-  if (item.feed === "tide") freshenTide();
+// The weather at every pixel of the world map, yesterday to tomorrow: one request
+// for 280 places, which Open-Meteo counts as 280 calls, so only every three hours.
+const GLOBE_REFRESH = 3 * 60 * 60 * 1000;
+let globeFetched = 0;
+
+async function freshenGlobe() {
+  if (Date.now() - globeFetched < GLOBE_REFRESH) return;
+  globeFetched = Date.now();
+  try {
+    const response = await fetch(bridge.globe_request());
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    bridge.globe_update(await response.text());
+  } catch (error) {
+    globeFetched = Date.now() - GLOBE_REFRESH + 5 * 60000; // try again in five minutes
+    toast(`Could not get the world's weather: ${errorText(error)}`, true);
+  }
 }
 
-function freshenWeather() {
+// The last month's earthquakes, from the USGS: a list it updates every minute.
+const QUAKES_REFRESH = 30 * 60 * 1000;
+let quakesFetched = 0;
+
+async function freshenQuakes() {
+  if (Date.now() - quakesFetched < QUAKES_REFRESH) return;
+  quakesFetched = Date.now();
+  try {
+    const response = await fetch(bridge.quakes_request());
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    bridge.quakes_update(await response.text());
+  } catch (error) {
+    quakesFetched = Date.now() - QUAKES_REFRESH + 60000; // try again in a minute
+    toast(`Could not get the earthquakes: ${errorText(error)}`, true);
+  }
+}
+
+// `quiet`: a gallery card's preview, which shouldn't nag about a missing place (the
+// detail sheet asks for one where it's needed).
+function freshenFeed(item, quiet = false) {
+  if (item.feed === "weather") freshenWeather(quiet);
+  if (item.feed === "iss") freshenIss();
+  if (item.feed === "tide") freshenTide(quiet);
+  if (item.feed === "globe") freshenGlobe();
+  if (item.feed === "quakes") freshenQuakes();
+}
+
+function freshenWeather(quiet) {
   if (Date.now() - weatherFetched < WEATHER_REFRESH) return;
   if (!load("place", null)) {
-    toast("Set the weather's place in Loops › Weather first.", true);
-    weatherFetched = Date.now(); // don't nag every frame
+    if (!quiet) toast("This scene needs a place: set one below the picture.", true);
     return;
   }
   fetchWeather();
+}
+
+// Scenes that show a place's data: the detail sheet asks for the place if it has none.
+const PLACE_FEEDS = new Set(["weather", "tide"]);
+
+function showPlace(item) {
+  const box = $("detail-place");
+  const needed = item.live && PLACE_FEEDS.has(item.feed);
+  box.hidden = !needed;
+  if (!needed) return;
+  const place = load("place", null);
+  const text = document.createElement("span");
+  if (place) {
+    text.textContent = `For ${place.lat}, ${place.lon}. `;
+    const change = actionButton("Change place", () => {
+      closeDetail();
+      groupTab.Loops = "Weather";
+      showView("Loops");
+      $("lat").focus();
+    });
+    change.classList.add("subtle");
+    box.replaceChildren(text, change);
+    return;
+  }
+  text.textContent = "This scene shows a place's data, and no place is set yet. ";
+  const here = actionButton("Use my location", () =>
+    locate(() => {
+      tideFetched = 0; // the tide is for the place: fetch it for the new one
+      freshenFeed(item);
+      showPlace(item);
+    }),
+  );
+  here.classList.add("primary");
+  box.replaceChildren(text, here);
 }
 
 function tickLive(now) {
@@ -682,6 +754,7 @@ function openDetail(item) {
   $("send-note").textContent = "";
   $("detail-learn").textContent = item.learn || "";
   showKnobs(item);
+  showPlace(item);
   $("detail-actions").replaceChildren(...detailActions(item));
   updateDetail();
 
@@ -774,7 +847,23 @@ function showKnobs(item) {
   head.append(title, reset);
   knobView.reset = reset;
   box.replaceChildren(head);
-  for (const knob of knobs) {
+  const toggles = document.createElement("div"); // a map's layers: checkboxes in a row
+  toggles.className = "toggles";
+  for (const knob of knobs.filter((k) => k.toggle)) {
+    const label = document.createElement("label");
+    label.className = "check";
+    label.title = knob.hint;
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.addEventListener("change", () => {
+      bridge.live_knob(item.name, knob.name, input.checked ? 1 : 0);
+      updateKnobs();
+    });
+    label.append(input, knob.label);
+    toggles.append(label);
+    knobView.rows.set(knob.name, { input });
+  }
+  for (const knob of knobs.filter((k) => !k.toggle)) {
     const row = document.createElement("div");
     row.className = "knob";
     const label = document.createElement("label");
@@ -794,6 +883,7 @@ function showKnobs(item) {
     box.append(row);
     knobView.rows.set(knob.name, { input, out });
   }
+  if (toggles.childElementCount) box.append(toggles);
   updateKnobs();
   knobView.timer = setInterval(updateKnobs, 250); // an untouched knob may move on its own
 }
@@ -806,6 +896,10 @@ function updateKnobs() {
     const { input, out } = knobView.rows.get(knob.name);
     const turned = knob.name in chosen;
     const value = turned ? chosen[knob.name] : used[knob.name];
+    if (knob.toggle) {
+      if (value !== undefined) input.checked = value >= 0.5;
+      continue;
+    }
     if (!turned && value !== undefined) input.value = value; // a turned one stays put
     out.textContent = knobText(knob, value) + (!turned && knob.auto ? " · auto" : "");
   }
@@ -840,7 +934,7 @@ async function streamSelected() {
     let frames = 0;
     try {
       while (!streaming.stop && light.connected) {
-        freshenFeed(item);
+        freshenFeed(item, true); // asked for a place, if needed, when it started
         const now = performance.now();
         step += ((now - before) / 1000) * item.fps * streaming.speed;
         before = now;
@@ -944,7 +1038,7 @@ async function fetchWeather() {
   }
 }
 
-function locate() {
+function locate(then = () => {}) {
   if (!navigator.geolocation) {
     toast("This browser can't share its location.", true);
     return;
@@ -954,7 +1048,7 @@ function locate() {
       // two decimals (about 1 km) are plenty for the weather
       $("lat").value = position.coords.latitude.toFixed(2);
       $("lon").value = position.coords.longitude.toFixed(2);
-      fetchWeather();
+      fetchWeather().then(then);
     },
     (error) => toast(`No location: ${error.message}`, true),
     { maximumAge: 600000, timeout: 15000 },
@@ -1890,7 +1984,7 @@ function wire() {
     sendCommand("preset", presetNumber(), 100, Number($("pre-bri").value)),
   );
 
-  $("locate").addEventListener("click", locate);
+  $("locate").addEventListener("click", () => locate());
   $("fetch-weather").addEventListener("click", fetchWeather);
 }
 

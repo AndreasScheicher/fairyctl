@@ -37,6 +37,7 @@ from fairyctl.scenes import (
     extras,
     fractals,
     galaxy,
+    globe,
     growth,
     maths,
     mechanisms,
@@ -44,10 +45,12 @@ from fairyctl.scenes import (
     orbitals,
     physics,
     planets,
+    quakes,
     quantum,
     simulations,
     sky,
     tides,
+    warming,
     wavefunction,
     weather_live,
 )
@@ -713,7 +716,7 @@ class LiveScene:
     about: str
     brightness: int = 100
     clock: bool = False
-    feed: str = ""  # data from the web it needs: "weather", "iss" or "tide" (see `frames`)
+    feed: str = ""  # data from the web it needs: "weather", "iss", "tide", "globe" or "quakes"
     knobs: tuple[Knob, ...] = ()  # its frames then take a Settings after the rng
 
 
@@ -793,6 +796,27 @@ SCENES: dict[str, LiveScene] = {
         "Earth",
         "Flying round the Earth lit by the Sun now: city lights",
         clock=True,
+    ),
+    "globe": LiveScene(
+        globe.frames,
+        globe.FPS,
+        "Earth",
+        "The whole Earth's weather, yesterday to tomorrow, in layers",
+        feed="globe",
+        knobs=globe.KNOBS,
+    ),
+    "quakes": LiveScene(
+        quakes.quakes,
+        quakes.FPS,
+        "Earth",
+        "The last month's earthquakes, a day a second",
+        feed="quakes",
+    ),
+    "warming": LiveScene(
+        Continuous(warming.timeline),
+        warming.FPS,
+        "Earth",
+        "The world warming band by band, 1880 to last year",
     ),
     "weather": LiveScene(
         weather_live.frames,
@@ -1285,14 +1309,22 @@ def frames(
     flag: str | None = None,
     iss: Callable[[], sky.Track | None] = lambda: None,
     tide: Callable[[], tides.Tide | None] = lambda: None,
+    world_weather: Callable[[], globe.Globe | None] = lambda: None,
+    earthquakes: Callable[[], tuple[quakes.Quake, ...] | None] = lambda: None,
     settings: Settings | None = None,
 ) -> Frames:
     """A scene's frames: random ones from `seed`, clock ones lit for `home` at `now`.
     The feeds return their latest data at each frame, or None while it isn't known:
-    `weather` (shown with `flag`), `iss`, the space station's track, and `tide`,
-    the sea levels nearest home. A scene with knobs reads them from `settings`,
+    `weather` (shown with `flag`), `iss`, the space station's track, `tide`, the
+    sea levels nearest home, `world_weather`, the weather all over the Earth, and
+    `earthquakes`, the last month's. A scene with knobs reads them from `settings`,
     which may be turned while it runs."""
     scene = SCENES[name]
+    if scene.feed == "globe":
+        rng = random.Random(seed)
+        return scene.frames(home, now, world_weather, rng, settings or Settings())
+    if scene.feed == "quakes":
+        return scene.frames(home, now, earthquakes)
     if scene.knobs:
         return scene.frames(random.Random(seed), settings or Settings())
     if scene.feed == "weather":

@@ -510,3 +510,8 @@ input[type="text"] {
 .knobs-head .button { min-height: 32px; padding: 4px 10px; }
 .knob .slider { margin-top: 10px; color: var(--text); }
 .knob .hint { margin-top: 4px; font-size: 0.8rem; }
+.toggles { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
+.toggles .check { color: var(--text); font-size: 0.9rem; min-height: 32px; cursor: pointer; }
+.place { margin: 12px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--muted); }
+.place[hidden] { display: none; }
+.place .button { min-height: 32px; padding: 4px 12px; }

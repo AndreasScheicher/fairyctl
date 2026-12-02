@@ -137,6 +137,16 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/weather_live.py`: the weather streamed live from a function that
   returns the latest `Weather` (`web.Refreshing` fetches it in the background); the CLI's
   `weather --live` and `stream live/weather`, and the web app from the reply it fetched.
+- `fairyctl/scenes/globe.py`: the whole Earth's weather on the day-night map, from one
+  Open-Meteo request for all 280 map pixels (it counts as 280 calls, so the feed
+  `globe` refreshes every 3 hours), 24 hours back and ahead, played as a timelapse or
+  held by the `hour` knob. Layers are toggle knobs (checkboxes in the app). Clouds
+  are averaged with the pixels around, as single points are noisy.
+- `fairyctl/scenes/quakes.py`: the last month's M4.5+ earthquakes from the USGS feed
+  (`quakes`), replayed a day a second, coloured by depth.
+- `fairyctl/scenes/warming.py`: GISTEMP's eight latitude bands, 1880 to last year, on
+  the land; `warming_data.py` is written by `scripts/make_warming_data.py` (run it
+  each January).
 - `fairyctl/scenes/daynight.py`: a world map lit by the real Sun (almanac formulas),
   with twilight, the subsolar point, a clock and the config's home blinking.
 - `fairyctl/scenes/planets.py`: the other planets turning like `earth`, each a
@@ -176,14 +186,16 @@ good docs, and avoid over-engineering.
   pad shown on touch screens while playing, or a gamepad), Draw, Loops (upload) and
   Colour. Loops' frames are drawn lazily (`item_frames`: on screen first, the rest
   when idle), as drawing them all held the page up for seconds. Starting anything on
-  the light stops a running stream first. `server.py` builds the static
+  the light stops a running stream first. Scenes that need the weather's place
+  (weather, tide) ask for it in the detail sheet. `server.py` builds the static
   site (static files plus `fairyctl.zip`, and with `--since REF` `latest.json`, from
   `ids_at(REF)` run on a `git archive` copy) and serves it on localhost;
   `.github/workflows/pages.yml` publishes it to GitHub Pages for phones.
 - `fairyctl/scenes/notes.py`: `BACKGROUND`, a few sentences of science or history
   per live scene and physics/quantum loop, shown in the app. A test requires one for
   every live scene, so add one with each new scene.
-- `fairyctl/scenes/knobs.py`: `Knob` (a scene's setting: range, hint, what auto does)
+- `fairyctl/scenes/knobs.py`: `Knob` (a scene's setting: range, hint, what auto does;
+  `toggle()` makes an on/off one, a checkbox in the app, read with `Settings.on`)
   and `Settings`, which a scene with knobs (`LiveScene.knobs`) takes after its rng
   and calls at every step: `knobs("temperature", own_value)` gives the viewer's value
   or the scene's own, so a turn takes effect at once. Knobs that set up a run restart

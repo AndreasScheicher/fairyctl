@@ -1,0 +1,98 @@
+"""The world warming, 1880 to last year: each band of latitude coloured by how much
+warmer or colder than 1951-1980 it was that year, from NASA's measurements
+(warming_data.py). Land shows the colour and the sea stays black, so the map stays
+readable; the bands are measured over land and sea together.
+
+Below the map, the whole globe's warming as a bar growing from blue to red, and
+the year. The Arctic goes red first and furthest: it warms several times as fast
+as the world as a whole.
+"""
+
+from __future__ import annotations
+
+import bisect
+import random
+
+from fairyctl import render
+from fairyctl.drivers import hello_fairy_curtain as curtain
+from fairyctl.render import OFF, RGB, WHITE, hue, ramp
+from fairyctl.scenes import daynight, warming_data
+
+SIZE = curtain.CURTAIN_COLUMNS
+MAP_ROWS = daynight.MAP_ROWS
+BAR_ROW = MAP_ROWS
+FPS = 8
+STEPS_PER_YEAR = 2  # a year in a quarter of a second at the scene's own pace
+HOLD_YEARS = 12  # the last year stays up this long before it starts again
+YEARS = len(warming_data.ZONES)
+LAST_YEAR = warming_data.FIRST_YEAR + YEARS - 1
+NORMAL = 0.1  # °C either side of 1951-1980 shown white
+BAR_LOW, BAR_STEP = -0.5, 0.1  # °C at the bar's first column, and per column
+COLD = ((-NORMAL, 200), (-0.6, 240))  # (°C, hue) colder and colder
+WARM = ((NORMAL, 60), (0.6, 30), (1.2, 0), (2.4, -30))  # yellow, orange, red, magenta
+
+
+def anomaly_colour(celsius: float) -> RGB:
+    """Blue colder than 1951-1980, white about the same, yellow to red and magenta
+    warmer: the warming stripes' scale in full hues."""
+    if abs(celsius) < NORMAL:
+        return WHITE
+    anchors = COLD if celsius < 0 else WARM
+    size = abs(celsius)
+    for (low, low_hue), (high, high_hue) in zip(anchors, anchors[1:], strict=False):
+        if size <= abs(high):
+            return ramp(low_hue, high_hue, (size - abs(low)) / (abs(high) - abs(low)))
+    return hue(anchors[-1][1])
+
+
+def band_of(latitude: float) -> int:
+    """Which of warming_data.BANDS (north to south) a latitude falls in."""
+    souths = sorted(south for south, _ in warming_data.BANDS)
+    return len(souths) - bisect.bisect_right(souths, latitude)
+
+
+_BANDS = [[band_of(centre[0]) for _, centre in row] for row in daynight.PIXELS]
+
+
+def values(year: float) -> tuple[tuple[float, ...], float]:
+    """Each band's warming and the globe's at a year, between the yearly values."""
+    k = min(max(int(year - warming_data.FIRST_YEAR), 0), YEARS - 1)
+    share = min(max(year - warming_data.FIRST_YEAR - k, 0.0), 1.0)
+    after = min(k + 1, YEARS - 1)
+    zones = tuple(
+        a + (b - a) * share
+        for a, b in zip(warming_data.ZONES[k], warming_data.ZONES[after], strict=True)
+    )
+    world = warming_data.GLOBAL[k] + (warming_data.GLOBAL[after] - warming_data.GLOBAL[k]) * share
+    return zones, world
+
+
+def draw(year: float) -> curtain.Grid:
+    """The map, the globe's bar and the year at `year` (fractions between years)."""
+    zones, world = values(year)
+    grid = [[OFF] * SIZE for _ in range(SIZE)]
+    for y, row in enumerate(daynight.PIXELS):
+        for x, (kind, _) in enumerate(row):
+            if kind != ".":
+                grid[y][x] = anomaly_colour(zones[_BANDS[y][x]])
+    for x in range(SIZE):
+        level = BAR_LOW + x * BAR_STEP
+        if level <= world:
+            grid[BAR_ROW][x] = anomaly_colour(level)
+    canvas = render.Canvas()
+    text = str(min(int(year), LAST_YEAR))
+    canvas.text((SIZE - render.SMALL.width(text)) // 2, BAR_ROW + 1, text, WHITE)
+    for y in range(BAR_ROW + 1, SIZE):
+        grid[y] = canvas.grid()[y]
+    return grid
+
+
+def timeline(_: random.Random):
+    """The years at any moment, round and round: 1880 to the last, held a moment."""
+    loop = (YEARS + HOLD_YEARS) * STEPS_PER_YEAR
+
+    def at(step: float) -> curtain.Grid:
+        year = warming_data.FIRST_YEAR + step % loop / STEPS_PER_YEAR
+        return draw(min(year, LAST_YEAR))
+
+    return at
