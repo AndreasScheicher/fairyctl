@@ -9,7 +9,7 @@ from fairyctl import catalog, games, streaming
 from fairyctl.app import bridge, server
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.scenes import advent, ambient, holiday, live
+from fairyctl.scenes import advent, ambient, holiday, live, tides
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 
 DAY = "2026-12-06"  # the second Advent Sunday's eve
@@ -114,6 +114,19 @@ def test_clock_scenes_use_the_browsers_offset():
     bridge.live_open("a", "daynight", 0, "[52.4, 4.9]", utc_offset=0)
     bridge.live_open("b", "daynight", 0, "[52.4, 4.9]", utc_offset=180)
     assert bridge.live_next("a") != bridge.live_next("b")  # the clock differs by 3 h
+
+
+def test_tide_scene_draws_the_levels_the_page_fetched():
+    url = bridge.tide_request(1.5, 2.5)
+    assert url.startswith(tides.TIDE_URL) and "cell_selection=sea" in url
+    start = 1_800_000_000
+    data = {"hourly": {"time": [start + 3600 * h for h in range(24)],
+                       "sea_level_height_msl": [h % 12 / 10 for h in range(24)]}}  # fmt: skip
+    bridge.tide_update(json.dumps(data))
+    bridge.live_open("tide", "tides", 0, "[1.5, 2.5]")
+    assert bridge._tide["levels"] is not None
+    assert len(bridge.live_next("tide")) == 400 * 6
+    bridge.live_close("tide")
 
 
 def test_stream_sends_the_live_session_and_only_changes():

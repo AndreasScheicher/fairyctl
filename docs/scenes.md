@@ -124,6 +124,8 @@ heartbeat` show test pictures and animations.
 | `moon`     | Tonight's Moon, big and in its real phase, with stars twinkling round it. Below, the sky from north-east through south to north-west over a green horizon, with the Moon where it stands from your home: higher the higher it is, or dark on the horizon while it is down |
 | `iss`      | The International Space Station over the day-and-night map: where it is now (blinking white) and its path for the next hour and a half (teal). When it passes within reach of home, the clock turns white. Positions from [wheretheiss.at](https://wheretheiss.at), fetched every half hour; the request carries only a list of times |
 | `orrery`   | The planets out to Saturn where they are today (from JPL's approximate orbital elements), then a year every 18 seconds |
+| `daylight` | Today's arc of the Sun over your home from midnight to midnight, orange low and yellow high, the Sun now in white. Below, in turn, the day lengths through the year as bars (blue short, yellow long, today's top white), and today's hours of daylight with the minutes gained (green) or lost (red) since yesterday. Greenwich until a home is set |
+| `tides`    | A harbour wall with a tide gauge, the water rising and falling with the real tide at the sea nearest home, waves running along it and a boat riding on it; above, the tide from 6 hours ago to 18 hours ahead. Sea levels from [Open-Meteo](https://open-meteo.com/)'s marine forecast, fetched every 6 hours; the request carries only the place |
 
 ### Physics
 
@@ -163,7 +165,19 @@ heartbeat` show test pictures and animations.
 | `newton`   | Newton's method on a cubic whose three roots (white) drift slowly. Every pixel is a first guess, coloured by the root it ends at, shaded in smooth bands by how many steps it took. The borders between the three basins are fractal: wherever two colours meet, the third is there too |
 | `chaosgame` | The chaos game: a point jumps part of the way towards a random corner, again and again, leaving a dot in that corner's colour. Out of pure chance appear a Sierpinski triangle, a carpet, a pentaflake and a hexagonal snowflake |
 | `mandelbrot` | Slow dives into the Mandelbrot set towards a few famous spots, coloured by how fast each point escapes |
+| `burningship` | Dives into the Burning Ship, z → (\|Re z\| + i\|Im z\|)² + c, towards little ships in the armada along its mast. Fire from deep red to yellow, scaled to each view so it burns as brightly at every depth |
+| `lyapunov` | Markus–Lyapunov fractals: the logistic map driven by two values of r taking turns (AB, AABAB, a "Zircon Zity"), order in yellows and oranges, chaos in blue, each wiping in from the top |
+| `bifurcation` | The logistic map's bifurcation diagram drawn column by column, a white dot hopping along the live orbit: one value, two, four, then chaos. Then two close-ups, the last of the window of period 3 |
+| `clifford` | Clifford attractors: 2500 points hopping by a pair of sine rules, drawn as a glow from blue where few land to orange where they crowd. The rules' four numbers drift, so the cloud folds through new shapes and now and then collapses into a cycle |
+| `lsystem`  | Lindenmayer systems growing a plant, a fir and a dragon curve, generation by generation, each drawn stroke by stroke with a white pen |
+| `fern`     | Barnsley's fern: four maps, each a smaller copy of the leaf, drawn as leaflets on leaflets from the foot up, then swaying in the breeze as one map turns a little |
+| `apollonian` | Apollonian gaskets, a circle at a time from the biggest down, each found from the three it touches by Descartes' circle theorem, coloured by size |
+| `epicycles` | Fourier epicycles for pictures: 24 circles trace the outline of each library drawing and of the app's tree and snowman, then the picture fills in |
+| `wolfram`  | Elementary cellular automata (rules 30, 90, 110, 150, 45, 73), written down the curtain a generation at a time, the colour turning as time goes on |
+| `ant`      | Langton's ant on a 120 × 120 board, each pixel a block of 36 cells: about ten thousand steps of chaos, then out of nowhere a diagonal highway |
+| `ulam`     | Ulam's spiral counted out from the middle with the primes lit; started again from 41, Euler's n² + n + 41 lights a long diagonal |
 | `sorting`  | Bubble, insertion, quick and merge sort in turn on shuffled rainbow bars, one comparison a frame, then a sweep along the sorted rainbow |
+| `snowflake` | A snowflake growing by Reiter's model of ice in vapour on a hexagonal grid, in a different air each time: broad plates or feathery branches. Coloured by when the ice froze, white at the heart to violet at the newest tips |
 | `countdown` | Days to Christmas in big gold digits under a twinkling star, the hours and minutes below, and a row of lights emptying minute by minute. On Christmas Day, a tree |
 | `wreath`   | Today's Advent wreath with each flame flickering on its own, a draught bending them now and then, and snow drifting down |
 | `snowfall` | Snow falling on a village at night and settling, windows lighting up and going dark, and now and then a sleigh |

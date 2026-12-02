@@ -24,14 +24,20 @@ from fairyctl.scenes import (
     advent,
     algorithms,
     ambient,
+    automata,
+    chaos,
+    daylight,
     daynight,
     earth_map,
+    epicycles,
     extras,
     fractals,
+    growth,
     physics,
     quantum,
     simulations,
     sky,
+    tides,
     wavefunction,
     weather_live,
 )
@@ -680,7 +686,7 @@ class LiveScene:
     about: str
     brightness: int = 100
     clock: bool = False
-    feed: str = ""  # data from the web it needs: "weather" or "iss" (see `frames`)
+    feed: str = ""  # data from the web it needs: "weather", "iss" or "tide" (see `frames`)
 
 
 # Loops drawn finely: some loop scenes move continuously, so a stream can draw them
@@ -764,6 +770,21 @@ SCENES: dict[str, LiveScene] = {
         "The planets where they are today, then a year in 18 s",
         clock=True,
     ),
+    "daylight": LiveScene(
+        daylight.daylight,
+        daylight.FPS,
+        "Earth",
+        "Today's arc of the Sun and the day lengths through the year",
+        clock=True,
+    ),
+    "tides": LiveScene(
+        tides.tides,
+        tides.FPS,
+        "Earth",
+        "The tide at the sea nearest home, rising and falling",
+        clock=True,
+        feed="tide",
+    ),
     "pendulum": LiveScene(
         simulations.pendulum, 20, "Physics", "Three double pendulums a hair apart: chaos"
     ),
@@ -824,6 +845,9 @@ SCENES: dict[str, LiveScene] = {
         "Today's Advent wreath, the flames flickering live",
         clock=True,
     ),
+    "snowflake": LiveScene(
+        growth.snowflake, 10, "Christmas", "A snowflake growing from vapour, plates or branches"
+    ),
     "snowfall": LiveScene(
         extras.snowfall, 10, "Christmas", "Snow settling on a village, a sleigh now and then"
     ),
@@ -843,6 +867,35 @@ SCENES: dict[str, LiveScene] = {
         fractals.chaos_game, 15, "Maths", "Random jumps that draw a Sierpinski triangle and more"
     ),
     "mandelbrot": LiveScene(extras.mandelbrot, 6, "Maths", "A slow dive into the Mandelbrot set"),
+    "burningship": LiveScene(
+        chaos.burning_ship, 8, "Maths", "A dive into the Burning Ship's armada of little ships"
+    ),
+    "lyapunov": LiveScene(
+        chaos.lyapunov, 10, "Maths", "Order and chaos when r takes turns: Lyapunov fractals"
+    ),
+    "bifurcation": LiveScene(
+        chaos.bifurcation, 10, "Maths", "The logistic map's road to chaos, column by column"
+    ),
+    "clifford": LiveScene(
+        chaos.clifford, 10, "Maths", "A cloud of points folding through strange attractors"
+    ),
+    "lsystem": LiveScene(
+        growth.lsystem, 12, "Maths", "Rewriting rules growing a plant, a fir and a dragon"
+    ),
+    "fern": LiveScene(growth.fern, 10, "Maths", "Barnsley's fern, leaflets of leaflets, swaying"),
+    "apollonian": LiveScene(
+        growth.apollonian, 10, "Maths", "Circles packed in circles by Descartes' theorem"
+    ),
+    "epicycles": LiveScene(
+        epicycles.epicycles, 15, "Maths", "Circles on circles tracing pictures' outlines"
+    ),
+    "wolfram": LiveScene(
+        automata.wolfram, 10, "Maths", "Wolfram's rules 30, 90, 110 and more, row by row"
+    ),
+    "ant": LiveScene(automata.ant, 10, "Maths", "Langton's ant: chaos, then a highway"),
+    "ulam": LiveScene(
+        automata.ulam, 10, "Maths", "Primes on Ulam's spiral, lining up on diagonals"
+    ),
     "sorting": LiveScene(
         extras.sorting, 20, "Maths", "Bubble, insertion, quick and merge sort at work"
     ),
@@ -867,13 +920,17 @@ def frames(
     weather: Callable[[], weather_live.Weather | None] = lambda: None,
     flag: str | None = None,
     iss: Callable[[], sky.Track | None] = lambda: None,
+    tide: Callable[[], tides.Tide | None] = lambda: None,
 ) -> Frames:
     """A scene's frames: random ones from `seed`, clock ones lit for `home` at `now`.
     The feeds return their latest data at each frame, or None while it isn't known:
-    `weather` (shown with `flag`) and `iss`, the space station's track."""
+    `weather` (shown with `flag`), `iss`, the space station's track, and `tide`,
+    the sea levels nearest home."""
     scene = SCENES[name]
     if scene.feed == "weather":
         return scene.frames(weather, random.Random(seed), flag)
     if scene.feed == "iss":
         return scene.frames(home, now, iss)
+    if scene.feed == "tide":
+        return scene.frames(home, now, tide)
     return scene.frames(home, now) if scene.clock else scene.frames(random.Random(seed))

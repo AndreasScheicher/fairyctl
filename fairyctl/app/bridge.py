@@ -22,7 +22,7 @@ from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine
 from fairyctl.render import as_shown
-from fairyctl.scenes import live, sky, weather
+from fairyctl.scenes import live, sky, tides, weather
 
 LIVE_WEATHER = "weather/live"
 
@@ -36,6 +36,8 @@ _play: engine.Play | None = None
 _weather: dict[str, weather.Weather | str | None] = {"now": None, "flag": None}
 # The space station's track the page fetched last, for the ISS scene.
 _iss: dict[str, sky.Track | None] = {"track": None}
+# The sea levels the page fetched last, for the tide scene.
+_tide: dict[str, tides.Tide | None] = {"levels": None}
 
 
 def light_settings() -> str:
@@ -149,6 +151,7 @@ def live_open(key: str, name: str, seed: int, home: str = "", utc_offset: int = 
         weather=lambda: _weather["now"],
         flag=_weather["flag"],
         iss=lambda: _iss["track"],
+        tide=lambda: _tide["levels"],
     )
 
 
@@ -160,6 +163,16 @@ def iss_request(now: float) -> str:
 def iss_update(data: str) -> None:
     """The positions the page fetched from that URL, for the ISS scene."""
     _iss["track"] = sky.parse_track(json.loads(data))
+
+
+def tide_request(latitude: float, longitude: float) -> str:
+    """The URL for the sea levels nearest the weather's place."""
+    return f"{tides.TIDE_URL}?{urlencode(tides.tide_query(latitude, longitude))}"
+
+
+def tide_update(data: str) -> None:
+    """The sea levels the page fetched from that URL, for the tide scene."""
+    _tide["levels"] = tides.parse_tide(json.loads(data))
 
 
 def live_next(key: str) -> str:

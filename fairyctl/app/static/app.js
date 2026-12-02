@@ -346,9 +346,33 @@ async function freshenIss() {
   }
 }
 
+// The sea levels nearest the weather's place, for two days: fetched again every
+// six hours while the tide runs. It sends the service only that place.
+const TIDE_REFRESH = 6 * 60 * 60 * 1000;
+let tideFetched = 0;
+
+async function freshenTide() {
+  if (Date.now() - tideFetched < TIDE_REFRESH) return;
+  tideFetched = Date.now();
+  const place = load("place", null);
+  if (!place) {
+    toast("Set the weather's place in Loops › Weather first.", true);
+    return;
+  }
+  try {
+    const response = await fetch(bridge.tide_request(place.lat, place.lon));
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    bridge.tide_update(await response.text());
+  } catch (error) {
+    tideFetched = Date.now() - TIDE_REFRESH + 60000; // try again in a minute
+    toast(`Could not get the tide: ${errorText(error)}`, true);
+  }
+}
+
 function freshenFeed(item) {
   if (item.feed === "weather") freshenWeather();
   if (item.feed === "iss") freshenIss();
+  if (item.feed === "tide") freshenTide();
 }
 
 function freshenWeather() {

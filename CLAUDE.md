@@ -89,6 +89,16 @@ good docs, and avoid over-engineering.
   entangled).
 - `fairyctl/scenes/fractals.py`: Julia sets gliding between famous values of c,
   Newton's fractal with drifting roots, and the chaos game (Sierpinski and friends).
+- `fairyctl/scenes/chaos.py`: the Burning Ship dive, the logistic map (bifurcation
+  diagram, Lyapunov fractals) and Clifford attractors.
+- `fairyctl/scenes/growth.py`: L-systems, Barnsley's fern (drawn from its maps),
+  Apollonian gaskets (Descartes' theorem) and Reiter's snowflake on a hexagonal grid.
+- `fairyctl/scenes/automata.py`: Wolfram's elementary rules, Langton's ant, Ulam's spiral.
+- `fairyctl/scenes/epicycles.py`: Fourier circles tracing the outlines of the library
+  drawings and the holiday tree and snowman.
+- `fairyctl/scenes/daylight.py`: today's arc of the Sun at home and day lengths
+  through the year. `fairyctl/scenes/tides.py`: the tide nearest home (Open-Meteo's
+  marine API, feed `tide`, fetched like `iss`).
 - `fairyctl/scenes/sky.py`: the Moon tonight (almanac formulas) and the space station
   (`iss`, positions from wheretheiss.at, the scene's `feed`: the CLI fetches with
   `web.Refreshing`, the web app fetches itself and hands the reply to the bridge).

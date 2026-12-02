@@ -22,7 +22,7 @@ from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine, keyboard
-from fairyctl.scenes import advent, ambient, holiday, live, sky, tram, weather, weather_live
+from fairyctl.scenes import advent, ambient, holiday, live, sky, tides, tram, weather, weather_live
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 from fairyctl.web import FetchError, Refreshing, fetch_json
 
@@ -297,7 +297,11 @@ def stream_source(
     group, _, name = item_id.partition("/")
     if group == "live" and name in live.SCENES:
         scene = live.SCENES[name]
-        feeds = {"iss": Refreshing(fetch_iss, sky.ISS_REFRESH)} if scene.feed == "iss" else {}
+        feeds = {}
+        if scene.feed == "iss":
+            feeds["iss"] = Refreshing(fetch_iss, sky.ISS_REFRESH)
+        if scene.feed == "tide" and home is not None:
+            feeds["tide"] = Refreshing(lambda: fetch_tide(home), tides.TIDE_REFRESH)
         return live.frames(name, home=home, **feeds), scene.fps, scene.brightness
     item = catalog.ITEMS.get(item_id)
     if item is None:
@@ -308,6 +312,11 @@ def stream_source(
 def fetch_iss() -> sky.Track:
     """The space station's positions from now on, from wheretheiss.at."""
     return sky.parse_track(fetch_json(sky.ISS_URL, sky.iss_query(time.time())))
+
+
+def fetch_tide(home: tuple[float, float]) -> tides.Tide:
+    """Sea levels at the sea nearest home, from Open-Meteo's marine forecast."""
+    return tides.parse_tide(fetch_json(tides.TIDE_URL, tides.tide_query(*home)))
 
 
 def home_point(settings: dict) -> tuple[float, float] | None:
