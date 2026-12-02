@@ -173,7 +173,7 @@ heartbeat` show test pictures and animations.
 | Name       | What you see |
 |------------|--------------|
 | `life`     | The Game of Life on a board whose edges wrap round, cells ageing from white through cyan to red, with fresh cells dropping in when it goes stale |
-| `aurora`   | Northern lights as they look: a calm green curtain whose lower edge folds in long, slow waves, with straight rays slowly growing and shrinking. In a substorm it brightens and reaches higher, while pink flickers along the lower edge and red and violet dance above |
+| `aurora`   | Northern lights as they look: a calm green curtain whose lower edge folds in long, slow waves, with straight rays slowly growing and shrinking and turning yellow-green towards their tips. In a substorm it brightens and reaches higher, while pink flickers along the lower edge and red and violet dance above |
 | `aquarium` | Four fish wandering on their own through blue water |
 | `matrix`   | Digital rain whose streams respawn at new speeds |
 | `spiral`   | The rainbow spiral, turning smoothly |

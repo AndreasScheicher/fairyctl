@@ -13,7 +13,7 @@ import random
 from functools import cache
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF, RGB, WHITE, hue
+from fairyctl.render import OFF, RGB, WHITE, between, hue
 
 FRAMES = curtain.ANIMATION_SLOTS
 SIZE = curtain.CURTAIN_COLUMNS
@@ -198,13 +198,20 @@ def ripples(step: int) -> curtain.Grid:
             if amplitude < QUIET:
                 continue
             wave = math.sin(math.pi * (near + far) / WAVELENGTH - phase)
-            grid[y][x] = _water(wave)
+            grid[y][x] = water(wave)
     return grid
 
 
-def _water(wave: float) -> RGB:
-    """A wave's height from -1 to 1 as colour: white crests, cyan, blue troughs."""
-    return WHITE if wave > 0.6 else hue(190) if wave > -0.2 else hue(235)
+WATER_STEPS = 6  # shades from the deepest trough to just below a crest
+CREST = 0.6  # above this height a wave is white
+
+
+def water(wave: float, steps: int = WATER_STEPS) -> RGB:
+    """A wave's height from -1 to 1 as colour: deep blue troughs, shading through
+    azure to cyan in `steps` shades as the water rises, and white crests."""
+    if wave > CREST:
+        return WHITE
+    return between(240, 185, (wave + 1) / (CREST + 1), steps)
 
 
 # Double slit (a wave simulation) ---------------------------------------------------
@@ -306,7 +313,7 @@ def double_slit(step: int) -> curtain.Grid:
             elif x > BARRIER_X and spread[y][x] < NODE * loudest:
                 continue  # a dark line, where the two waves cancel
             elif peak[y][x] > 0:
-                grid[y][x] = _water(waves[step % FRAMES][y][x] / peak[y][x])
+                grid[y][x] = water(waves[step % FRAMES][y][x] / peak[y][x])
     return grid
 
 

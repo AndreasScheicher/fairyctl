@@ -210,7 +210,8 @@ def pond(rng: random.Random) -> Frames:
     """Raindrops falling on a still pond, simulated with the wave equation: each
     drop sends out a ring that spreads and runs out past the edge of the picture.
     Now and then two drops fall close together, and where their rings cross they
-    add up and cancel. Crests are white, the water cyan, and troughs deep blue."""
+    add up and cancel. Crests are white, and the water shades from cyan down to
+    deep blue in the troughs."""
     n = SIZE * POND_CELLS + 2 * POND_BORDER
     damping = [[_pond_damping(x, n) + _pond_damping(y, n) for x in range(n)] for y in range(n)]
     now = [[0.0] * n for _ in range(n)]
@@ -265,8 +266,12 @@ def _pond_pixel(height: list[list[float]], px: int, py: int) -> float:
     return sum(cells) / len(cells)
 
 
+POND_SWELL = 0.2  # the height of a ring's crests and troughs once it has spread
+POND_SHADES = 4  # fewer than ripples: rings cover the whole pond, so each shade costs
+
+
 def _pond_colour(height: float) -> RGB:
-    return WHITE if height > 0.12 else hue(190) if height > -0.12 else hue(235)
+    return physics.water(height / POND_SWELL, POND_SHADES)
 
 
 # Earth -----------------------------------------------------------------------------
@@ -452,7 +457,10 @@ def night_earth(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames
 # substorm, nitrogen flickers pink along the lower edge, and above the green, oxygen
 # glows red where the air is thin, with violet and blue nitrogen in sunlit tops.
 
-AURORA_GREEN = hue(120)  # oxygen, 100 to 200 km up: the everyday colour
+AURORA_SHADES = (125, 75)  # hues from the hem up to the tips of the tallest rays,
+# where red oxygen light, higher up, mixes in with the green
+AURORA_REACH = 12  # rows from the hem to the top of the tallest ray in a substorm
+AURORA_SHIMMER = 0.4  # how far the shading drifts along the curtain
 AURORA_PINK = hue(320)  # nitrogen at the lower edge, in strong displays
 AURORA_TOPS = (hue(0), hue(0), hue(285), hue(250))  # red oxygen high up, violet and blue
 HEM = 10  # the row the curtain's lower edge folds around
@@ -481,7 +489,7 @@ def aurora(rng: random.Random) -> Frames:
     long, slow waves, with straight rays that slowly grow and shrink. Now and then a
     substorm: the curtain brightens and its rays reach higher, the lower edge
     flickers pink and red and violet dance above, then it calms down again."""
-    folds, rays = _Noise(rng), _Noise(rng)
+    folds, rays, shimmer = _Noise(rng), _Noise(rng), _Noise(rng)
     stars = [(rng.randrange(SIZE), rng.randrange(0, 8)) for _ in range(9)]
     activity = green = 0.0
     t = 0
@@ -503,8 +511,10 @@ def aurora(rng: random.Random) -> Frames:
             ray = max(rays(x / 1.7 + t / 150) - 0.35, 0) / 0.65
             height = round((1 + 7 * ray) * (1 + 0.5 * green))
             top = bottom - height
+            glow = AURORA_SHIMMER * (shimmer(x / 5 + t / 60) - 0.5)
             for y in range(top, bottom + 1):
-                canvas.set(x, y, AURORA_GREEN)
+                rise = (bottom - y) / AURORA_REACH
+                canvas.set(x, y, render.between(*AURORA_SHADES, rise**1.5 + glow, 5))
             if activity > 0.25:
                 if rng.random() < activity:
                     canvas.set(x, bottom + 1, AURORA_PINK)

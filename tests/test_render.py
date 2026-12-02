@@ -68,3 +68,12 @@ def test_preview_has_one_line_per_row_plus_a_border():
     assert len(lines) == 21
     assert lines[0].startswith("\x1b[38;2;255;0;0m██")
     assert lines[1] == " " * 40 + "│"
+
+
+def test_between_steps_evenly_from_one_hue_to_another():
+    assert render.between(240, 180, 0, 4) == render.hue(240)
+    assert render.between(240, 180, 1, 4) == render.hue(180)
+    assert render.between(240, 180, 0.5, 4) == render.hue(200)  # 1.5 rounds to step 2 of 0-3
+    assert render.between(240, 180, 0.3, 4) == render.hue(220)
+    assert render.between(240, 180, -3, 4) == render.hue(240)  # clamped
+    assert render.between(240, 180, 9, 4) == render.hue(180)

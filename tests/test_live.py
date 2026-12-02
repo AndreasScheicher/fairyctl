@@ -193,17 +193,19 @@ def test_earth_stars_flash_briefly_in_different_places():
         assert longest <= live.STAR_FRAMES[1]
 
 
-def test_aurora_green_moves_calmly():
+def test_aurora_moves_calmly():
     frames = [g for g in take("aurora", 2000) if not any(live.AURORA_PINK in r for r in g)]
     changes = [
-        sum(
-            a != b and live.AURORA_GREEN in (a, b)
-            for ra, rb in zip(f, g, strict=True)
-            for a, b in zip(ra, rb, strict=True)
-        )
+        sum(a != b for ra, rb in zip(f, g, strict=True) for a, b in zip(ra, rb, strict=True))
         for f, g in zip(frames, frames[1:], strict=False)
     ]
-    assert sum(changes) / len(changes) < 3  # a few green pixels a frame, no flicker
+    assert sum(changes) / len(changes) < 3  # a few pixels a frame, no flicker
+
+
+def test_aurora_shades_from_green_towards_yellow_up_the_rays():
+    hues = {curtain.pixel_byte(*p) for g in take("aurora", 300) for row in g for p in row}
+    shades = range(live.AURORA_SHADES[1] // 2, live.AURORA_SHADES[0] // 2 + 1)
+    assert len(hues & set(shades)) >= 3
 
 
 def test_night_side_is_lit_by_the_real_sun():

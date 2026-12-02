@@ -25,6 +25,14 @@ def hue(degrees: float) -> RGB:
     return round(r * 255), round(g * 255), round(b * 255)
 
 
+def between(start: float, end: float, share: float, steps: int) -> RGB:
+    """A hue `share` (0 to 1, clamped) of the way from `start` to `end` degrees, in
+    `steps` even steps. Shading comes from hue alone, and the steps keep it coarse
+    enough that a slow change moves few pixels from one frame to the next."""
+    step = round(min(max(share, 0.0), 1.0) * (steps - 1))
+    return hue(start + (end - start) * step / (steps - 1))
+
+
 RED = hue(0)
 ORANGE = hue(30)
 YELLOW = hue(50)

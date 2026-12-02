@@ -132,3 +132,12 @@ def test_double_slit_has_dark_lines_between_the_slits_bright_fringes():
         drop = round((x - physics.BARRIER_X) * math.tan(math.asin(2 / 7)))
         assert grid[math.floor(middle) - drop][x] == OFF
         assert grid[math.ceil(middle) + drop][x] == OFF
+
+
+def test_water_shades_from_deep_blue_to_cyan_with_white_crests():
+    assert physics.water(-1.0) == physics.hue(240)
+    assert physics.water(physics.CREST) == physics.hue(185)
+    assert physics.water(1.0) == WHITE
+    shades = {physics.water(w / 50 - 1) for w in range(80)}  # up to the crest
+    assert len(shades) == physics.WATER_STEPS
+    assert len({physics.water(w / 50 - 1, 4) for w in range(80)}) == 4
