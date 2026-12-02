@@ -17,6 +17,8 @@ DRAWINGS = [
     engines.radial,
     engines.jet,
     engines.stirling,
+    engines.steam,
+    engines.rocket,
 ]
 
 
@@ -96,3 +98,19 @@ def test_inline_four_fires_1_3_4_2():
 def test_radial_fires_every_other_cylinder_evenly():
     step = 720 / engines.RADIAL_CYLINDERS
     assert _firing_order(engines.radial_cycles, step, 7) == [1, 3, 5, 7, 2, 4, 6]
+
+
+def test_steam_is_let_in_then_expands_then_exhausts():
+    assert engines._steam_end(10) == engines.LIVE_STEAM
+    assert engines._steam_end(engines.CUT_OFF + 20) not in (
+        engines.LIVE_STEAM,
+        engines.EXHAUST_STEAM,
+    )
+    assert engines._steam_end(250) == engines.EXHAUST_STEAM
+
+
+def test_rocket_gas_speeds_up_past_the_throat_and_cools():
+    throat = engines.NOZZLE[2][0]
+    assert engines._along(engines.NOZZLE_SPEED, throat + 0.5) == pytest.approx(1.0)  # Mach 1
+    assert engines._along(engines.NOZZLE_SPEED, 15) > 1.5
+    assert engines._along(engines.NOZZLE_HEAT, 15) < engines._along(engines.NOZZLE_HEAT, 5)

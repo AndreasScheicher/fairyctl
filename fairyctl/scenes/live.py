@@ -25,6 +25,7 @@ from fairyctl.scenes import (
     algorithms,
     ambient,
     automata,
+    biology,
     chaos,
     classical,
     computing,
@@ -1071,6 +1072,31 @@ SCENES: dict[str, LiveScene] = {
     ),
     "hanoi": LiveScene(
         smooth(computing.hanoi, 1512), 12, "Computing", "The Towers of Hanoi solved by recursion"
+    ),
+    "pythagoras": LiveScene(
+        smooth(maths.pythagoras, 264),
+        12,
+        "Maths",
+        "Pythagoras' theorem proved by sliding four triangles",
+    ),
+    "epidemic": LiveScene(
+        biology.epidemic, 8, "Life", "An epidemic sweeping a town, then herd immunity"
+    ),
+    "predators": LiveScene(
+        smooth(biology.lotka_volterra, 240),
+        12,
+        "Life",
+        "Rabbits and foxes rising and falling in turn",
+    ),
+    "dna": LiveScene(smooth(biology.dna, 360), 12, "Life", "DNA unzipping and copying itself"),
+    "steam": LiveScene(
+        smooth(engines.steam, 60),
+        12,
+        "Machines",
+        "A double-acting steam engine and its slide valve",
+    ),
+    "rocket": LiveScene(
+        smooth(engines.rocket, 96), 12, "Machines", "A rocket nozzle: subsonic, sonic, supersonic"
     ),
     "gears": LiveScene(
         smooth(mechanisms.gears, 96),

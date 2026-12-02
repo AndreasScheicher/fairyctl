@@ -400,3 +400,78 @@ def pascal(rng: random.Random) -> Frames:
                 yield canvas.grid()
             for _ in range(40):
                 yield canvas.grid()
+
+
+# Pythagoras --------------------------------------------------------------------------
+#
+# The proof by rearrangement: four copies of a right triangle (legs a and b) in a
+# square of side a + b. Arranged one way, the space they leave is a square on the
+# hypotenuse, c^2. Slid into another arrangement, without turning, the space left
+# is a square of side a and one of side b. Same square, same triangles, so the
+# spaces have the same area: a^2 + b^2 = c^2.
+
+LEG_A, LEG_B = 7, 11
+SIDE = LEG_A + LEG_B  # the big square, in pixels, from pixel 1 to 18
+Point = tuple[float, float]
+# The four triangles in the first arrangement (y up, the square from 0 to SIDE), and
+# how far each slides to the second.
+TRIANGLES: tuple[tuple[tuple[Point, Point, Point], Point], ...] = (
+    (((0, 0), (LEG_A, 0), (0, LEG_B)), (0, 0)),
+    (((LEG_A, 0), (SIDE, 0), (SIDE, LEG_A)), (0, LEG_B)),
+    (((SIDE, LEG_A), (SIDE, SIDE), (LEG_B, SIDE)), (-LEG_B, -LEG_A)),
+    (((LEG_B, SIDE), (0, SIDE), (0, LEG_B)), (LEG_A, 0)),
+)
+TRIANGLE_HUES = (40, 25, 40, 25)
+# The story in steps: hold, slide three triangles in turn, hold, slide them back, hold.
+PYTHAGORAS_STEPS = 11
+HYPOTENUSE, SQUARE_A, SQUARE_B = hue(285), hue(0), hue(210)
+
+
+def _slid(step: float, k: int) -> float:
+    """How far triangle k has slid (0 to 1) at `step` of the story."""
+    if k == 0:
+        return 0.0
+    forth = min(max(step - 1 - k, 0), 1)  # triangles 1-3 slide in steps 2-4
+    back = min(max(step - 7 - (3 - k), 0), 1)  # and back in steps 7-9, last first
+    return _ease(forth) - _ease(back)
+
+
+def _ease(f: float) -> float:
+    return f * f * (3 - 2 * f)
+
+
+def _inside(p: Point, corners: tuple[Point, Point, Point]) -> bool:
+    (x0, y0), (x1, y1), (x2, y2) = corners
+    signs = [
+        (x1 - x0) * (p[1] - y0) - (y1 - y0) * (p[0] - x0),
+        (x2 - x1) * (p[1] - y1) - (y2 - y1) * (p[0] - x1),
+        (x0 - x2) * (p[1] - y2) - (y0 - y2) * (p[0] - x2),
+    ]
+    return all(s >= 0 for s in signs) or all(s <= 0 for s in signs)
+
+
+def pythagoras(t: float) -> curtain.Grid:
+    """Pythagoras' theorem by rearrangement: four right triangles in a square leave
+    a square on the hypotenuse (purple), c squared. Slid around without turning, the
+    same triangles leave a square on each of the other sides (red and blue), a
+    squared and b squared. Same square, same triangles: a^2 + b^2 = c^2."""
+    step = t % LOOP / LOOP * PYTHAGORAS_STEPS
+    second = 5 <= step <= 7  # the second arrangement, at rest
+    canvas = render.Canvas()
+    for py in range(1, SIDE + 1):
+        for px in range(1, SIDE + 1):
+            p = (px - 0.5, SIDE + 0.5 - py)
+            colour = None
+            for k, (corners, (dx, dy)) in enumerate(TRIANGLES):
+                f = _slid(step, k)
+                moved = tuple((x + dx * f, y + dy * f) for x, y in corners)
+                if _inside(p, moved):  # type: ignore[arg-type]
+                    colour = hue(TRIANGLE_HUES[k])
+                    break
+            if colour is None and second:
+                colour = SQUARE_A if p[0] < LEG_A else SQUARE_B  # a^2 at the left, b^2 right
+            canvas.set(px, py, colour or HYPOTENUSE)
+    for i in range(SIDE + 2):
+        for x, y in ((i, 0), (i, SIDE + 1), (0, i), (SIDE + 1, i)):
+            canvas.set(x, y, WHITE)
+    return canvas.grid()

@@ -16,7 +16,7 @@ from functools import cache
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import RGB, WHITE, hue
+from fairyctl.render import OFF, RGB, WHITE, hue
 from fairyctl.scenes import ambient
 
 SIZE = curtain.CURTAIN_COLUMNS
@@ -850,4 +850,170 @@ def stirling(t: float) -> curtain.Grid:
     a = math.radians(turned)
     spoke = (wheel[0] + 2.5 * math.sin(a), wheel[1] - 2.5 * math.cos(a))
     _line(canvas, wheel, spoke, CRANK_COLOUR)
+    return canvas.grid()
+
+
+# Steam engine -------------------------------------------------------------------------
+#
+# A double-acting steam engine on its side: steam pushes the piston both ways in
+# turn. A slide valve in the steam chest above, driven a quarter turn ahead of the
+# crank, lets live steam into one end of the cylinder while it opens the other end
+# to the exhaust. It shuts off the steam partway through the stroke (the cut-off),
+# and the steam does the rest of the work expanding.
+
+STEAM_ROWS = (6, 11)  # the cylinder's inside, top and bottom
+STEAM_ENDS = (0, 10)  # its end covers
+STEAM_CRANK = 2.5
+STEAM_ROD = 4.0  # the connecting rod, crosshead to crank pin
+PISTON_ROD = 8.0  # piston to crosshead
+FLYWHEEL = (17.0, 8.5)
+CUT_OFF = 110  # crank degrees after dead centre that the valve shuts off the steam
+RELEASE = 170  # when it opens that end to the exhaust
+LIVE_STEAM, EXHAUST_STEAM = hue(15), hue(215)
+VALVE_TRAVEL = 1.6
+STEAM_DROP = 3  # rows the whole engine is moved down, to sit in the middle
+
+
+def _steam_end(angle: float) -> RGB:
+    """The colour of the steam in one end of the cylinder, `angle` crank degrees after
+    the piston was at that end: live steam coming in, expanding (cooling through
+    magenta) after the cut-off, then exhaust."""
+    angle %= 360
+    if angle < CUT_OFF:
+        return LIVE_STEAM
+    if angle < RELEASE:
+        return hue(15 - 45 * (angle - CUT_OFF) / (RELEASE - CUT_OFF))
+    return EXHAUST_STEAM
+
+
+def steam(t: float) -> curtain.Grid:
+    """A double-acting steam engine: live steam (orange) from the chest above pushes
+    the piston one way and then the other. The slide valve, a quarter turn ahead of
+    the crank, lets steam into one end while the other end's spent steam (blue)
+    escapes; it shuts the steam off early and the steam expands for the rest of the
+    stroke, cooling as it gives up its energy."""
+    angle = _degrees(t, 360)
+    a = math.radians(angle)
+    canvas = render.Canvas()
+    cx, cy = FLYWHEEL
+    reach = STEAM_CRANK * math.cos(a) + math.sqrt(STEAM_ROD**2 - (STEAM_CRANK * math.sin(a)) ** 2)
+    crosshead = cx - reach
+    piston = round(crosshead - PISTON_ROD)
+    top, bottom = STEAM_ROWS
+    left, right = STEAM_ENDS
+    canvas.fill(left + 1, top, piston - left - 1, bottom - top + 1, _steam_end(angle))
+    canvas.fill(piston + 1, top, right - piston - 1, bottom - top + 1, _steam_end(angle + 180))
+    canvas.fill(piston, top, 1, bottom - top + 1, METAL)
+    for y in (top - 1, bottom + 1):
+        canvas.fill(left, y, right - left + 1, 1, METAL)
+    canvas.fill(left, top, 1, bottom - top + 1, METAL)
+    canvas.fill(right, top, 1, bottom - top + 1, METAL)
+    # Piston rod through the gland, the crosshead on its guides, rod and crank.
+    canvas.fill(piston + 1, 8, round(crosshead) - piston - 1, 2, CRANK_COLOUR)
+    canvas.fill(round(crosshead) - 1, 8, 2, 2, METAL)
+    for x in range(right + 1, 16):
+        canvas.set(x, 7, hue(230))
+        canvas.set(x, 10, hue(230))
+    canvas.ring(cx, cy, STEAM_CRANK, METAL)
+    pin = (cx - STEAM_CRANK * math.cos(a), cy - STEAM_CRANK * math.sin(a))
+    canvas.line((crosshead, cy), pin, CRANK_COLOUR)
+    canvas.line((cx, cy), pin, METAL)
+    # The steam chest: live steam all round the valve, which covers the port face
+    # and links one port to the exhaust under its hollow middle.
+    canvas.fill(left + 1, 1, right - left - 1, top - 2, LIVE_STEAM)
+    canvas.fill(left, 0, right - left + 1, 1, METAL)
+    canvas.fill(left, 0, 1, top - 1, METAL)
+    canvas.fill(right, 0, 1, top - 1, METAL)
+    valve = 5 + VALVE_TRAVEL * math.sin(a + math.radians(30))  # ahead of the crank
+    v = round(valve)
+    canvas.fill(v - 2, 2, 5, 3, METAL)
+    canvas.set(v, 3, EXHAUST_STEAM)
+    canvas.set(v, 4, EXHAUST_STEAM)
+    for port, end_angle in ((2, angle), (8, angle + 180)):
+        if not v - 2 <= port <= v + 2:
+            canvas.set(port, top - 1, _steam_end(end_angle))  # open
+    canvas.fill(v, 0, 1, 2, EXHAUST_STEAM)  # the exhaust pipe out of the valve
+    grid = canvas.grid()
+    return [[OFF] * SIZE for _ in range(STEAM_DROP)] + grid[: SIZE - STEAM_DROP]
+
+
+# Rocket --------------------------------------------------------------------------------
+#
+# A rocket engine's nozzle (de Laval's): the hot gas from the combustion chamber
+# speeds up as the nozzle narrows, reaches the speed of sound exactly at the throat,
+# and then, unlike in a garden hose, speeds up further as the nozzle widens again,
+# cooling as it goes. Leaving it, the jet shows bright shock diamonds.
+
+NOZZLE = (  # (row, half width) down the engine; straight between them
+    (0, 5.5), (7, 5.5), (11, 1.2), (12, 1.2), (16, 4.8),
+)  # fmt: skip
+NOZZLE_SPEED = ((0, 0.25), (7, 0.35), (11.5, 1.0), (16, 2.2), (20, 2.6))  # Mach number by row
+NOZZLE_HEAT = ((0, 3300), (7, 3200), (11.5, 2900), (16, 1600), (20, 1500))  # kelvin by row
+NOZZLE_LANES = (-0.7, -0.25, 0.25, 0.7)  # across the nozzle, as shares of its half width
+NOZZLE_SPACING = 2.5
+ROCKET_AXIS = 9.5
+
+
+def _along(table: tuple[tuple[float, float], ...], row: float) -> float:
+    """A value from a (row, value) table, straight between the rows given."""
+    for (r0, v0), (r1, v1) in zip(table, table[1:], strict=False):
+        if row <= r1:
+            return v0 + (v1 - v0) * max(row - r0, 0) / (r1 - r0)
+    return table[-1][1]
+
+
+@cache
+def _rocket_times() -> tuple[float, ...]:
+    """How long the gas takes from the injectors to each tenth of a row."""
+    times = [0.0]
+    for i in range(SIZE * 10):
+        times.append(times[-1] + 0.1 / _along(NOZZLE_SPEED, i / 10 + 0.05))
+    return tuple(times)
+
+
+def rocket(t: float) -> curtain.Grid:
+    """A rocket engine: hot gas from the combustion chamber (top) speeds up through
+    the narrowing nozzle to the speed of sound at the throat, then, unlike water in a
+    hose, faster still as the nozzle widens, cooling as it expands. The jet leaving
+    it shows bright shock diamonds."""
+    share = t % LOOP / LOOP
+    canvas = render.Canvas()
+    exit_row = NOZZLE[-1][0]
+    # The chamber burning.
+    flicker = math.floor(share * 48)
+    for y in range(1, NOZZLE[1][0] + 1):
+        for x in range(round(ROCKET_AXIS - 5), round(ROCKET_AXIS + 5)):
+            if hash((x, y, flicker)) % 13 < 3:  # scattered (ints hash the same every run)
+                canvas.set(x, y, FLAME if (x + y + flicker) % 2 else WHITE)
+    # The gas, in lanes, coloured by its temperature.
+    times = _rocket_times()
+    total = times[-1]
+    pieces = math.ceil(total / NOZZLE_SPACING)
+    period = pieces * NOZZLE_SPACING
+    for lane, across in enumerate(NOZZLE_LANES):
+        offset = lane * NOZZLE_SPACING / len(NOZZLE_LANES)
+        for k in range(pieces):
+            time = (share * period + offset + k * NOZZLE_SPACING) % period
+            if time >= total:
+                continue
+            row = bisect.bisect_left(times, time) / 10
+            if not NOZZLE[1][0] <= row <= exit_row + 1:
+                continue  # in the chamber the slow gas would crowd into solid lines
+            width = _along(NOZZLE, min(row, exit_row))
+            x = ROCKET_AXIS + across * width
+            canvas.set(round(x), math.floor(row), heat_colour(_along(NOZZLE_HEAT, row)))
+    # Shock diamonds in the jet: bright knots that shimmer.
+    for i, y in enumerate((exit_row + 1, exit_row + 3)):
+        if y < SIZE:
+            shimmer = (flicker + i) % 3
+            colour = WHITE if shimmer else FLAME
+            canvas.fill(round(ROCKET_AXIS) - 1, y, 2, 1, colour)
+            canvas.set(round(ROCKET_AXIS) - 2 + i, y + 1, heat_colour(1800))
+            canvas.set(round(ROCKET_AXIS) + 1 - i, y + 1, heat_colour(1800))
+    # The walls, and the injector plate on top.
+    canvas.fill(round(ROCKET_AXIS - 6), 0, 12, 1, METAL)
+    for y in range(exit_row + 1):
+        width = _along(NOZZLE, y)
+        canvas.set(math.floor(ROCKET_AXIS - width - 0.5), y, METAL)
+        canvas.set(math.ceil(ROCKET_AXIS + width + 0.5), y, METAL)
     return canvas.grid()

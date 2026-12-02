@@ -206,6 +206,7 @@ heartbeat` show test pictures and animations.
 | `sieve`    | The sieve of Eratosthenes on 1 to 400, twenty to a row: each prime lights up and crosses out its multiples in its own colour (2 in columns, 3 on diagonals). What's left at the end, in white, are the primes |
 | `collatz`  | Collatz sequences: halve an even number, otherwise triple it and add one. Famous and random starts are drawn step by step (height on a log scale, orange after tripling) until they reach 1, as every number ever tried has |
 | `pascal`   | Pascal's triangle a row at a time, coloured by the remainder mod 2 (Sierpinski's triangle), then 3 to 7 |
+| `pythagoras` | Pythagoras' theorem by rearrangement: four right triangles in a square leave a square on the hypotenuse (purple). Slid around without turning, the same triangles leave a square on each of the other two sides (red and blue), so a² + b² = c² |
 | `snowflake` | A snowflake growing by Reiter's model of ice in vapour on a hexagonal grid, in a different air each time: broad plates or feathery branches. Coloured by when the ice froze, white at the heart to violet at the newest tips |
 | `countdown` | Days to Christmas in big gold digits under a twinkling star, the hours and minutes below, and a row of lights emptying minute by minute. On Christmas Day, a tree |
 | `wreath`   | Today's Advent wreath with each flame flickering on its own, a draught bending them now and then, and snow drifting down |
@@ -230,12 +231,22 @@ White dots show gas flowing through the ports.
 | `radial`    | A seven-cylinder radial engine, every piston linked to one crank pin. Firing every other cylinder (1-3-5-7-2-4-6) spaces the bangs evenly over two turns, which only works with an odd number of cylinders |
 | `jet`       | A turbojet from the side: the compressor squeezes the air (it slows, crowds together and warms), fuel burns in it, and the hot gas spins the turbine, which drives the compressor through the shaft, before it rushes out of the nozzle: the Brayton cycle |
 | `stirling`  | An alpha Stirling engine that runs on heat from outside. The same gas shuttles through a regenerator between a hot cylinder over a flame and a cold one with fins. The hot piston is a quarter turn ahead, so the gas expands while it's mostly hot and is squeezed while it's mostly cold |
+| `steam`     | A double-acting steam engine: live steam (orange) from the chest above pushes the piston one way, then the other. The slide valve, driven ahead of the crank, lets steam into one end while the other end's spent steam (blue) escapes; it cuts the steam off early, and the steam does the rest of the work expanding |
+| `rocket`    | A rocket engine's de Laval nozzle: hot gas from the chamber speeds up as the nozzle narrows, reaches the speed of sound exactly at the throat and, unlike water in a hose, speeds up further as it widens, cooling as it goes. Below, shock diamonds in the jet |
 | `gears`     | Planetary gears: the sun (yellow) drives, the ring (white) is held, and three planets roll round between them, turning the carrier a quarter as fast as the sun, as in an automatic gearbox's first gear |
 | `escapement` | A pendulum clock's anchor escapement: the anchor (red) rocks with the pendulum and lets the escape wheel slip forward half a tooth at each tick, the pallet it lands on flashing |
 | `geneva`    | A Geneva drive: a wheel turning steadily slides its pin into a slot once a turn and turns the Geneva wheel a quarter turn, then a lock holds it still. One quarter is marked so you can count the steps, as in a film projector |
 | `peaucellier` | Peaucellier's linkage (1864), the first to draw an exact straight line with only bars and pins: the rhombus puts its far corner at the inverse of its near corner, so a circle through the pivot becomes a line (green) |
 | `jansen`    | One leg of Theo Jansen's Strandbeest, eleven bars of his "holy numbers" driven by one crank: the foot runs along the ground in a nearly flat line, then lifts and swings back (its path in green) |
 | `generator` | An AC generator: a coil turning between a magnet's north (red) and south (blue) poles. The voltage is biggest when the coil's sides cut across the field and changes sign each half turn; below, the sine wave it makes |
+
+### Life
+
+| Name        | What you see |
+|-------------|--------------|
+| `epidemic`  | The SIR model in a town, a pixel a person: the infected (red) pass it to their neighbours and now and then to someone far off, then recover (green); below, the shares over time. One run nobody is vaccinated and it sweeps the town; the next, 70% are (purple) and it fizzles out: herd immunity |
+| `predators` | Lotka and Volterra's rabbits (green) and foxes (red): rabbits boom, foxes follow, rabbits crash, foxes starve, round and round. Above, the numbers over time; below, one against the other on its closed loop |
+| `dna`       | DNA replication: the double helix turning, its base pairs coloured (A with T, G with C), unzipped from the top; on each freed half a new strand (cyan) is built from matching bases, so each copy is half old, half new |
 
 ### Ambient
 

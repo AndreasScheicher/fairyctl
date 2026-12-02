@@ -11,7 +11,7 @@ from fairyctl.render import OFF, WHITE
 from fairyctl.scenes import maths as m
 
 
-@pytest.mark.parametrize("draw", [m.fourier_series, m.hilbert, m.tesseract])
+@pytest.mark.parametrize("draw", [m.fourier_series, m.hilbert, m.tesseract, m.pythagoras])
 def test_loops_draw_valid_pictures_and_close(draw):
     for t in (0, 1.3, 4, 7.9):
         curtain.pixel_bytes(draw(t))
@@ -61,3 +61,13 @@ def test_pascal_mod_2_is_sierpinski():
         for j in range(m.SIZE):
             odd = j <= row and (j & row) == j  # Lucas' theorem
             assert (done[row][j] != OFF) == odd
+
+
+def test_pythagoras_leaves_equal_areas_both_ways():
+    first = m.pythagoras(0)
+    second = m.pythagoras(m.LOOP * 6 / m.PYTHAGORAS_STEPS)  # at rest the other way
+    c_squared = sum(p == m.HYPOTENUSE for row in first for p in row)
+    a_squared = sum(p == m.SQUARE_A for row in second for p in row)
+    b_squared = sum(p == m.SQUARE_B for row in second for p in row)
+    assert (a_squared, b_squared) == (m.LEG_A**2, m.LEG_B**2)
+    assert abs(c_squared - (m.LEG_A**2 + m.LEG_B**2)) <= 6  # a tilted square in pixels

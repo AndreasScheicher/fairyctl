@@ -46,7 +46,9 @@ def test_smooth_loops_pass_through_the_loop_frames_and_close():
     assert frames[1] not in (frames[0], frames[4])
 
 
-GROUPS = {"Earth", "Physics", "Quantum", "Maths", "Computing", "Machines", "Christmas", "Ambient"}
+GROUPS = {
+    "Earth", "Physics", "Quantum", "Maths", "Computing", "Machines", "Life", "Christmas", "Ambient"
+}  # fmt: skip
 
 
 def test_every_scene_says_what_it_shows():
