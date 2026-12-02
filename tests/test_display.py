@@ -182,3 +182,47 @@ def test_stream_reports_how_it_went():
     )
     assert len(reports) == 1
     assert reports[0].startswith("Shown 2 of 2 frames")
+
+
+def test_play_draws_the_moment_the_scene_has_reached_at_its_speed():
+    asked = []
+
+    def at(step):
+        asked.append(step)
+        return column(int(step) % 20)
+
+    light = StreamLight(answers=True)
+    reports = []
+    shown = asyncio.run(
+        display.play(light, at, pace=10, speed=2, rate=1e9, seconds=0.3, report=reports.append)
+    )
+    assert 2 <= shown <= 0.3 * display.MAX_FPS + 1  # as the light allows, up to MAX_FPS
+    assert asked == sorted(asked) and 3 < asked[-1] <= 0.3 * 10 * 2 + 0.5  # 20 steps a second
+    assert "a second" in reports[0]
+
+
+def test_play_sends_nothing_while_a_stepped_scene_waits_for_its_next_step():
+    still = column(3)
+    light = StreamLight(answers=True)
+    asyncio.run(display.play(light, lambda step: still, pace=10, rate=1e9, seconds=0.2))
+    assert len(light.pixel_packets()) == len(curtain.pixel_packets(dict.fromkeys(range(400), 0)))
+
+
+def test_play_needs_a_positive_pace_and_speed():
+    with pytest.raises(ValueError):
+        asyncio.run(display.play(StreamLight(), lambda step: column(0), pace=10, speed=0))
+
+
+def test_play_sends_what_a_step_left_over_before_the_next_step():
+    red = [[(255, 0, 0)] * 20 for _ in range(20)]
+    changed = [row[:] for row in red]
+    for i in range(200):  # two and a half packets of plain changes
+        changed[i // 20][i % 20] = (0, 255, 0)
+    light = StreamLight(answers=True)
+    asyncio.run(
+        display.play(
+            light, lambda step: red if step < 1 else changed, pace=5, rate=1e9, seconds=0.5
+        )
+    )
+    sizes = [len(curtain.pixel_packets(dict.fromkeys(range(n), 0))) for n in (400, 200)]
+    assert len(light.pixel_packets()) == sum(sizes)  # all of it, though the step came once

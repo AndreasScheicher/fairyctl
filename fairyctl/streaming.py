@@ -162,13 +162,20 @@ class Session:
         self.pacer = Pacer(rate, now)
         self.showing: list[int] | None = None  # unknown at first: frame one goes in full
         self.waited = [0] * (curtain.CURTAIN_COLUMNS * curtain.CURTAIN_ROWS)
-        self.last_frame = now
+        self.started = self.last_frame = now
         self.shown = 0
         # For the summary: frames given, skipped while busy, that left a change that
         # plainly shows for later (over budget), pixel packets sent, and the slowest and
         # fastest pace.
         self.frames = self.busy = self.partial = self.sent = 0
+        # Whether the last frame left a change that shows for later: then the same
+        # frame again, once the light is ready, sends more of it.
+        self.behind = False
         self.slowest = self.fastest = rate
+
+    def ready(self, now: float) -> bool:
+        """Whether the light can take a frame now: one given before then is skipped."""
+        return self.pacer.ready(now)
 
     def packets(self, grid: curtain.Grid, now: float) -> list[bytes]:
         """The packets for this frame: [] if it's skipped or nothing changed."""
@@ -187,11 +194,12 @@ class Session:
             limit = budget * curtain.PIXELS_PER_PACKET
             send = budget_pixels(self.showing, pixels, limit, self.waited)
             self.showing = [send.get(i, old) for i, old in enumerate(self.showing)]
-            behind = False
+            worst = 0
             for i, (old, new) in enumerate(zip(self.showing, pixels, strict=True)):
                 self.waited[i] = self.waited[i] + 1 if old != new else 0
-                behind = behind or distance(old, new) >= CLEAR
-            self.partial += behind
+                worst = max(worst, distance(old, new))
+            self.partial += worst >= CLEAR
+            self.behind = worst >= SUBTLE
         packets = curtain.pixel_packets(send)
         self.sent += len(packets)
         if probe:
@@ -208,9 +216,11 @@ class Session:
             return "No frames streamed."
         self._track_pace()
         per_frame = self.sent / self.shown if self.shown else 0
+        seconds = self.last_frame - self.started
+        fps = f", {self.shown / seconds:.1f} a second" if seconds > 0 else ""
         return (
-            f"Shown {self.shown} of {self.frames} frames: {self.busy} skipped while the "
-            f"light was busy, {self.partial} over budget (sent in part), "
+            f"Shown {self.shown} of {self.frames} frames{fps}: {self.busy} skipped while "
+            f"the light was busy, {self.partial} over budget (sent in part), "
             f"{per_frame:.1f} packets a frame.\n"
             f"Pace: {self.pacer.rate:.0f} packets a second at the end "
             f"(from {self.slowest:.0f} to {self.fastest:.0f})."

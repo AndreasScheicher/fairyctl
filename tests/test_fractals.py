@@ -17,9 +17,11 @@ def test_julia_set_inside_is_dark_and_its_edge_coloured():
 
 
 def test_julia_pauses_on_each_famous_set_then_glides():
-    frames = list(itertools.islice(f.julia(random.Random(1)), f.JULIA_PAUSE + 10))
-    assert len({str(g) for g in frames[: f.JULIA_PAUSE]}) == 1
+    at = f.julia(random.Random(1))
+    frames = [at(step) for step in range(f.JULIA_PAUSE + 10)]
+    assert all(g is frames[0] for g in frames[: f.JULIA_PAUSE])  # drawn once
     assert frames[f.JULIA_PAUSE + 9] != frames[0]
+    assert at(f.JULIA_PAUSE + 20.5) not in (at(f.JULIA_PAUSE + 20), at(f.JULIA_PAUSE + 21))
 
 
 def test_newton_converges_to_the_nearest_root_near_each_root():

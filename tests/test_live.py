@@ -11,7 +11,8 @@ from fairyctl.render import OFF, WHITE
 from fairyctl.scenes import ambient, live
 
 RANDOM = [name for name, scene in live.SCENES.items() if not (scene.clock or scene.feed)]
-SMOOTH = [name for name in RANDOM if "smooth" in live.SCENES[name].frames.__qualname__]
+CONTINUOUS = [name for name in RANDOM if isinstance(live.SCENES[name].frames, live.Continuous)]
+SMOOTH = [name for name in CONTINUOUS if "smooth" in live.SCENES[name].frames.make.__qualname__]
 
 
 def take(name, count, seed=1, **kw):
@@ -254,3 +255,34 @@ def test_star_trails_wheel_round_a_still_pole_star():
     assert frames[0] != frames[100]
     edge = live.SIZE - live.HILL[0]
     assert all(g[edge][0] == live.HILL_COLOUR and g[-1][0] == OFF for g in frames)  # in front
+
+
+def counting():
+    """Frames that say which step they are: the step's number in the top-left pixel."""
+    for n in itertools.count():
+        yield [[(n, 0, 0)] + [OFF] * 19] + [[OFF] * 20 for _ in range(19)]
+
+
+def test_a_stepped_timeline_shows_the_latest_step_and_keeps_it():
+    at = live.stepped(counting())
+    first = at(0.5)
+    assert at(0.9) is first  # no new step yet: the very same picture
+    assert at(3.2)[0][0] == (3, 0, 0)  # steps 1 and 2 ran, though never shown
+
+
+def test_a_stepped_timeline_that_falls_far_behind_slows_down():
+    at = live.stepped(counting())
+    assert at(100)[0][0] == (live.CATCH_UP, 0, 0)
+    assert at(101)[0][0] == (live.CATCH_UP + 1, 0, 0)  # on from there, not racing
+
+
+@pytest.mark.parametrize("name", ["julia", "mandelbrot", "spiral", "blackhole"])
+def test_continuous_scenes_draw_between_steps(name):
+    at = live.timeline(name, seed=1)
+    assert len({str(at(s)) for s in (100, 100.5, 101)}) == 3
+
+
+def test_continuous_frames_are_the_timeline_at_whole_steps():
+    frames = take("mandelbrot", 3, seed=4)
+    at = live.timeline("mandelbrot", seed=4)
+    assert frames == [at(0), at(1), at(2)]

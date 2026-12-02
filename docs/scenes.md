@@ -109,7 +109,8 @@ heartbeat` show test pictures and animations.
 
 ## Live scenes: `fairyctl stream live/<name>`
 
-`fairyctl stream` lists them all. `--fps` sets the pace, `--seconds` a time limit,
+`fairyctl stream` lists them all. `-s` sets the speed (1 is the scene's own pace,
+2 twice as fast; the frame rate follows the light), `--seconds` a time limit,
 `-b` the brightness and `--preview` plays it in the terminal.
 
 ### Earth

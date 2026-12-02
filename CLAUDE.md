@@ -24,8 +24,10 @@ good docs, and avoid over-engineering.
 - `fairyctl/device.py`: bleak scanning and connection (`Light`, with `on_send`,
   `on_notification` and `send_steps`). Knows nothing about packet contents.
 - `fairyctl/display.py`: async `show_picture` / `play_animation` on a connected `Light`,
-  with the MTU check, and `stream`, which plays frames live. Scripts (weather, tram,
-  text) should build on this.
+  with the MTU check, `stream`, which plays frames live at a fixed rate (games), and
+  `play`, which plays a scene's timeline: a frame whenever the light can take one (at
+  most `MAX_FPS`), showing the moment the scene has reached at the viewer's speed.
+  Scripts (weather, tram, text) should build on this.
 - `fairyctl/streaming.py`: the pure part of streaming, shared by `display.stream` and the
   web app: `Session` sends only changed pixels, at most the packets the light can
   take before the next frame (the furthest from what it shows first, the rest
@@ -71,9 +73,12 @@ good docs, and avoid over-engineering.
   calculation (state vectors, Fock states) that loops on an exact period.
 - `fairyctl/scenes/live.py`: the live scenes for streaming, in `SCENES` with a group
   (Earth, Physics, Quantum, Maths, Christmas, Ambient), a one-line `about` and a pace. Generators seeded
-  by a `random.Random`; clock scenes get the home and a `now` function instead. `smooth`
-  draws a continuous loop scene (black hole, vortex, ripples, cat, entangle, spiral) at
-  48 or 64 steps instead of 8. Few pixels should change between frames, which keeps
+  by a `random.Random`; clock scenes get the home and a `now` function instead.
+  `timeline` gives a scene's picture at any moment, in steps of its pace: a
+  `Continuous` scene draws that very moment (fractions too, so faster lights get more
+  frames of the same motion: julia, mandelbrot and the `smooth` loops, black hole,
+  vortex, ripples, cat, entangle, spiral, at 48 or 64 steps a loop), others are
+  `stepped`. The speed is the viewer's choice; the frame rate follows the light. Few pixels should change between frames, which keeps
   the stream light: check pixels and packets per frame before adding one, and leave
   scenes that change most of the picture every frame (plasma, tunnel, kerr) as loops.
   `earth_map.py` is a 3-degree world map written by `scripts/make_earth_map.py` from

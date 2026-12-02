@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import random
-from collections.abc import Iterator
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlencode
 
@@ -29,8 +28,10 @@ LIVE_WEATHER = "weather/live"
 # The frames last drawn for each id, so an upload sends exactly what the page shows.
 _frames: dict[str, catalog.Frames] = {}
 # Live scenes running for the page, by a key the page picks (a card, the detail sheet).
-_live: dict[str, Iterator[curtain.Grid]] = {}
+_live: dict[str, live.Timeline] = {}  # open live scenes by key...
+_step_of: dict[str, int] = {}  # ...and the step each preview has reached, for live_next
 _session: streaming.Session | None = None
+_streamed: curtain.Grid | None = None  # the last picture the stream sent
 _play: engine.Play | None = None
 # The weather the page fetched last, and its flag, for the live weather scene.
 _weather: dict[str, weather.Weather | str | None] = {"now": None, "flag": None}
@@ -143,11 +144,12 @@ def live_open(key: str, name: str, seed: int, home: str = "", utc_offset: int = 
     or empty; `utc_offset` is the browser's in minutes, as Pyodide's clock is UTC."""
     zone = timezone(timedelta(minutes=utc_offset))
     place = tuple(json.loads(home)) if home else None
-    _live[key] = live.frames(
+    _step_of[key] = 0
+    _live[key] = live.timeline(
         name,
         seed,
-        place,
-        lambda: datetime.now(zone),
+        home=place,
+        now=lambda: datetime.now(zone),
         weather=lambda: _weather["now"],
         flag=_weather["flag"],
         iss=lambda: _iss["track"],
@@ -176,28 +178,41 @@ def tide_update(data: str) -> None:
 
 
 def live_next(key: str) -> str:
-    """The next frame of a live scene, as shown colours."""
-    return _pixels(next(_live[key]))
+    """The next frame of a live scene, a step on from the last, as shown colours."""
+    step = _step_of[key]
+    _step_of[key] += 1
+    return _pixels(_live[key](step))
 
 
 def live_close(key: str) -> None:
     _live.pop(key, None)
+    _step_of.pop(key, None)
 
 
 def stream_begin(brightness: int, now: float) -> str:
     """Start streaming: the packets that open a live session. `now` is in seconds,
     on any clock the page keeps using for this stream."""
-    global _session
-    _session = streaming.Session(now)
+    global _session, _streamed
+    _session, _streamed = streaming.Session(now), None
     return _steps(curtain.live_begin(brightness))
 
 
-def stream_frame(key: str, now: float) -> str:
-    """The next frame of a live scene: its colours for the preview, and the packets
-    to send now (none while the light is still busy)."""
+def stream_frame(key: str, now: float, step: float) -> str:
+    """A live scene's picture `step` steps in (fractions too; see live.Timeline):
+    its colours for the preview and the packets to send now. None while the light
+    is still busy. If the scene hasn't moved on since the last picture sent (a
+    stepped scene between its steps), only packets: more of that picture if the
+    light is still behind it, else none."""
+    global _streamed
     if _session is None:
         raise RuntimeError("no stream: call stream_begin first")
-    grid = next(_live[key])
+    if not _session.ready(now):
+        return json.dumps({"packets": []})
+    grid = _live[key](step)
+    if grid is _streamed:  # the same picture: send more of it if the light is behind
+        packets = _session.packets(grid, now) if _session.behind else []
+        return json.dumps({"packets": [p.hex() for p in packets]})
+    _streamed = grid
     packets = _session.packets(grid, now)
     return json.dumps({"pixels": _pixels(grid), "packets": [p.hex() for p in packets]})
 
@@ -210,8 +225,8 @@ def stream_notified(hex_bytes: str, now: float) -> None:
 
 def stream_end(brightness: int) -> str:
     """Stop streaming: the packets that close the session, leaving the last frame up."""
-    global _session
-    _session = None
+    global _session, _streamed
+    _session, _streamed = None, None
     return _steps(curtain.live_end(brightness))
 
 

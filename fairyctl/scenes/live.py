@@ -689,20 +689,55 @@ class LiveScene:
     feed: str = ""  # data from the web it needs: "weather", "iss" or "tide" (see `frames`)
 
 
-# Loops drawn finely: some loop scenes move continuously, so a stream can draw them
-# at many more steps than the light's 8 frames, and they glide instead of jumping.
+# Timelines: a stream asks for the picture at a moment, not for the next frame, so it
+# can draw as many frames as the light takes, and the speed is up to the viewer.
+# The moment is counted in steps: the scene's frames at its own pace (its fps).
+
+Timeline = Callable[[float], curtain.Grid]
+CATCH_UP = 5  # steps a stepped scene takes at once; further behind, it slows instead
 
 
-def smooth(draw: Callable[[float], curtain.Grid], per_loop: int) -> Callable[..., Frames]:
-    """A loop scene's frames, drawn `per_loop` times per loop instead of 8."""
+class Continuous:
+    """A scene that can be drawn at any moment, fractions of a step too: `make(rng)`
+    gives its timeline. Called like any scene's frames, it yields the whole steps."""
 
-    def frames(_: random.Random) -> Frames:
+    def __init__(self, make: Callable[[random.Random], Timeline]) -> None:
+        self.make = make
+
+    def __call__(self, rng: random.Random) -> Frames:
+        at = self.make(rng)
         step = 0
         while True:
-            yield draw(step * ambient.FRAMES / per_loop)
-            step = (step + 1) % per_loop
+            yield at(step)
+            step += 1
 
-    return frames
+
+def smooth(draw: Callable[[float], curtain.Grid], per_loop: int) -> Continuous:
+    """A loop scene drawn at any moment: `per_loop` steps per loop instead of 8."""
+    loop = ambient.FRAMES
+    return Continuous(lambda _: lambda step: draw(step * loop / per_loop % loop))
+
+
+def stepped(frames: Frames) -> Timeline:
+    """The timeline of a scene that can only step: its latest frame up to the moment,
+    the very same picture until the next step is due. A step that's due runs even if
+    it's never shown, so a simulation keeps its pace, but at most CATCH_UP at once:
+    a scene too slow to keep up runs slower instead."""
+    shown = next(frames)
+    done = skew = 0
+
+    def at(step: float) -> curtain.Grid:
+        nonlocal shown, done, skew
+        due = math.floor(step) - skew
+        if due - done > CATCH_UP:
+            skew += due - done - CATCH_UP
+            due = done + CATCH_UP
+        while done < due:
+            shown = next(frames)
+            done += 1
+        return shown
+
+    return at
 
 
 DAYLAPSE_STEP = timedelta(minutes=6)  # a day in 24 s at 10 fps
@@ -858,7 +893,7 @@ SCENES: dict[str, LiveScene] = {
         extras.fourier, 15, "Maths", "Circles on circles drawing a heart, a star and a tree"
     ),
     "julia": LiveScene(
-        fractals.julia, 10, "Maths", "Julia sets gliding between famous values of c"
+        Continuous(fractals.julia), 10, "Maths", "Julia sets gliding between famous values of c"
     ),
     "newton": LiveScene(
         fractals.newton, 10, "Maths", "Newton's method on a cubic: whose root wins where"
@@ -866,7 +901,9 @@ SCENES: dict[str, LiveScene] = {
     "chaosgame": LiveScene(
         fractals.chaos_game, 15, "Maths", "Random jumps that draw a Sierpinski triangle and more"
     ),
-    "mandelbrot": LiveScene(extras.mandelbrot, 12, "Maths", "A slow dive into the Mandelbrot set"),
+    "mandelbrot": LiveScene(
+        Continuous(extras.mandelbrot), 12, "Maths", "A slow dive into the Mandelbrot set"
+    ),
     "burningship": LiveScene(
         chaos.burning_ship, 8, "Maths", "A dive into the Burning Ship's armada of little ships"
     ),
@@ -934,3 +971,12 @@ def frames(
     if scene.feed == "tide":
         return scene.frames(home, now, tide)
     return scene.frames(home, now) if scene.clock else scene.frames(random.Random(seed))
+
+
+def timeline(name: str, seed: int | None = None, **kw: object) -> Timeline:
+    """A scene's picture at any moment, in steps of its own pace (see `frames` for
+    the arguments): drawn at that very moment if it can be, else stepped."""
+    scene = SCENES[name]
+    if isinstance(scene.frames, Continuous) and not (scene.clock or scene.feed):
+        return scene.frames.make(random.Random(seed))
+    return stepped(frames(name, seed, **kw))  # type: ignore[arg-type]

@@ -115,7 +115,8 @@ Then:
 | `fairyctl raw aa 02 01 01 -c`    | Send raw bytes (`-c` appends the checksum)                |
 
 `--preview` draws a scene in the terminal instead, without a light. `-b` sets the
-brightness and `-s` the speed of a loop; streams take `--fps` and `--seconds`.
+brightness and `-s` the speed of a loop or stream (for a stream, 1 is the scene's own
+pace, and the frame rate follows the light); streams also take `--seconds`.
 Commands print the bytes they send (`->`) and the replies they get back (`<-`).
 `raw` and `picture` ask for confirmation before sending unless you pass `--yes`.
 Run `fairyctl <command> --help` for all options.
@@ -261,7 +262,6 @@ the repo. To accept a suggested drawing, check the issue, then run
 
 ```python
 import asyncio
-import itertools
 
 from fairyctl import display, patterns
 from fairyctl.device import Light
@@ -277,9 +277,10 @@ async def main():
         await display.show_picture(light, patterns.rainbow())
         await display.play_animation(light, *patterns.heartbeat())
 
-        # Or stream any frames you like: here 30 s of a live scene.
-        frames = itertools.islice(live.frames("pendulum"), 600)
-        await display.stream(light, frames, fps=20)
+        # Or stream a live scene: here 30 s of mandelbrot at its own pace, with as
+        # many frames as the light can take.
+        scene = live.SCENES["mandelbrot"]
+        await display.play(light, live.timeline("mandelbrot"), scene.fps, seconds=30)
 
 
 asyncio.run(main())

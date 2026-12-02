@@ -420,11 +420,17 @@ def mandelbrot_frame(width: float, centre: complex = MANDELBROT_TARGETS[0]) -> c
     return grid
 
 
-def mandelbrot(rng: random.Random) -> Frames:
-    """Slow dives into the Mandelbrot set, each towards one of a few famous spots."""
-    while True:
-        target = rng.choice(MANDELBROT_TARGETS)
-        width = 3.0
-        while width > MANDELBROT_DEEPEST:
-            yield mandelbrot_frame(width, target)
-            width /= MANDELBROT_ZOOM
+def mandelbrot(rng: random.Random) -> Callable[[float], curtain.Grid]:
+    """Slow dives into the Mandelbrot set, each towards one of a few famous spots:
+    the picture at any step, fractions too, so a stream can draw as many frames as
+    the light can take."""
+    per_dive = math.log(3.0 / MANDELBROT_DEEPEST) / math.log(MANDELBROT_ZOOM)
+    targets: list[complex] = []
+
+    def at(step: float) -> curtain.Grid:
+        dive, into = divmod(step, per_dive)
+        while len(targets) <= dive:
+            targets.append(rng.choice(MANDELBROT_TARGETS))
+        return mandelbrot_frame(3.0 / MANDELBROT_ZOOM**into, targets[int(dive)])
+
+    return at

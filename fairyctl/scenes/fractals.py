@@ -16,7 +16,7 @@ import cmath
 import contextlib
 import math
 import random
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
@@ -94,20 +94,28 @@ def julia_frame(c: complex, width: float = JULIA_WIDTH) -> curtain.Grid:
     return _rows(pixels)
 
 
-def julia(rng: random.Random) -> Frames:
+def julia(rng: random.Random) -> Callable[[float], curtain.Grid]:
     """Julia sets for c gliding from one famous value to the next, pausing at each.
     In between, as c leaves the Mandelbrot set, the set crumbles into dust and
-    gathers again."""
+    gathers again. The picture at any step, fractions too, so a stream can draw as
+    many frames as the light can take."""
     stops = list(JULIA_STOPS)
     rng.shuffle(stops)
-    while True:
-        for here, there in zip(stops, stops[1:] + stops[:1], strict=True):
-            grid = julia_frame(here)
-            for _ in range(JULIA_PAUSE):
-                yield grid
-            for frame in range(1, JULIA_GLIDE):
-                share = (1 - math.cos(math.pi * frame / JULIA_GLIDE)) / 2
-                yield julia_frame(here + (there - here) * share)
+    leg = JULIA_PAUSE + JULIA_GLIDE - 1  # steps from one stop to the next
+    drawn: dict[complex, curtain.Grid] = {}  # the last one, so a pause is one picture
+
+    def at(step: float) -> curtain.Grid:
+        number, into = divmod(step, leg)
+        here = stops[int(number) % len(stops)]
+        there = stops[(int(number) + 1) % len(stops)]
+        glided = max(into - JULIA_PAUSE + 1, 0) / JULIA_GLIDE
+        c = here + (there - here) * (1 - math.cos(math.pi * glided)) / 2
+        if c not in drawn:
+            drawn.clear()
+            drawn[c] = julia_frame(c)
+        return drawn[c]
+
+    return at
 
 
 # Newton's fractal ----------------------------------------------------------------------

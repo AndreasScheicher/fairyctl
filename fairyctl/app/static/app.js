@@ -38,7 +38,8 @@ let view = "Loops";
 const groupTab = { Loops: "All", Live: "All" };
 let selected = null;
 let busy = false;
-const streaming = { item: null, stop: false, fps: 10 };
+const streaming = { item: null, stop: false, speed: 1 };
+const MAX_FPS = 30; // frames a second at most when streaming, however fast the light
 
 // Small helpers ----------------------------------------------------------------
 
@@ -83,6 +84,11 @@ function today() {
 }
 
 // The light's speed setting has no documented unit; this is a rough match by eye.
+// A live scene's speed slider runs from -4 to 4: a quarter to four times its pace.
+function liveSpeed(value) {
+  return 2 ** (Number(value) / 2);
+}
+
 function frameInterval(speed) {
   return 1000 - 8.5 * speed;
 }
@@ -587,11 +593,11 @@ function openDetail(item) {
   $("detail-group").textContent = item.live ? `Live · ${item.group}` : item.group;
   $("detail-title").textContent = item.name;
   $("bri").value = item.brightness;
-  [speed.min, speed.max] = item.live ? [1, 30] : [0, 100];
-  speed.value = item.live ? (streaming.item === item ? streaming.fps : item.fps) : item.speed;
+  [speed.min, speed.max] = item.live ? [-4, 4] : [0, 100];
+  speed.value = item.live ? (streaming.item === item ? 2 * Math.log2(streaming.speed) : 0) : item.speed;
   $("effect").value = "still";
   $("effect-row").hidden = !still;
-  $("speed-label").textContent = item.live ? "Frames per second" : still ? "Effect speed" : "Frame speed";
+  $("speed-label").textContent = item.live ? "Speed" : still ? "Effect speed" : "Frame speed";
   $("send").textContent = item.live ? "Stream to light" : "Send to light";
   $("progress").hidden = true;
   $("send-note").textContent = "";
@@ -599,7 +605,8 @@ function openDetail(item) {
   updateDetail();
 
   if (item.live) {
-    big.player = livePlayer($("big"), item, "detail", () => Number($("speed").value));
+    const fps = () => Math.min(item.fps * liveSpeed($("speed").value), MAX_FPS);
+    big.player = livePlayer($("big"), item, "detail", fps);
     if (streaming.item !== item) drawFrame($("big").getContext("2d"), BLANK, $("big").width);
     livePlayers.add(big.player);
   } else {
@@ -628,8 +635,9 @@ function updateDetail() {
   $("stop").hidden = !mine;
   $("bri").disabled = mine; // brightness is set when the stream starts
   if (item.live) {
-    $("speed-out").textContent = `${$("speed").value} fps`;
-    if (mine) streaming.fps = Number($("speed").value);
+    const speed = liveSpeed($("speed").value);
+    $("speed-out").textContent = `${Number(speed.toFixed(speed < 1 ? 2 : 1))}×`;
+    if (mine) streaming.speed = speed;
     $("detail-meta").textContent =
       `${item.about}. Drawn here and streamed live: it never repeats, and this page has to ` +
       "stay open and in front. When you stop, the light keeps the last frame.";
@@ -664,23 +672,32 @@ async function streamSelected() {
     const key = "stream";
     liveOpen(key, item);
     await light.run(JSON.parse(bridge.stream_begin(brightness, clock())));
-    Object.assign(streaming, { item, stop: false, fps: Number($("speed").value) });
+    Object.assign(streaming, { item, stop: false, speed: liveSpeed($("speed").value) });
     setBusy(true);
     updateDetail();
     log(`streaming ${item.name}`);
     toast(`Streaming ${item.name}`);
+    // A frame whenever the light can take one (at most MAX_FPS a second), showing the
+    // moment the scene has reached: steps at its own pace times the speed chosen.
     let due = performance.now();
+    let before = due;
+    let step = 0;
     let frames = 0;
     try {
       while (!streaming.stop && light.connected) {
         freshenFeed(item);
-        const frame = JSON.parse(bridge.stream_frame(key, clock()));
-        if (big.player && big.player.item === item) {
-          drawFrame($("big").getContext("2d"), fromHex(frame.pixels), $("big").width);
+        const now = performance.now();
+        step += ((now - before) / 1000) * item.fps * streaming.speed;
+        before = now;
+        const frame = JSON.parse(bridge.stream_frame(key, clock(), step));
+        if (frame.pixels) {
+          if (big.player && big.player.item === item) {
+            drawFrame($("big").getContext("2d"), fromHex(frame.pixels), $("big").width);
+          }
+          frames += 1;
         }
         for (const hex of frame.packets) await light.send(fromHex(hex), true);
-        frames += 1;
-        due = Math.max(due + 1000 / streaming.fps, performance.now()); // don't race to catch up
+        due = Math.max(due + 1000 / MAX_FPS, performance.now()); // don't race to catch up
         await sleep(due - performance.now());
       }
     } finally {

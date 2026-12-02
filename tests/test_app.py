@@ -133,10 +133,10 @@ def test_stream_sends_the_live_session_and_only_changes():
     begin = json.loads(bridge.stream_begin(80, now=0))
     assert [bytes.fromhex(h) for h, _ in begin] == [p for p, _ in curtain.live_begin(80)]
     bridge.live_open("detail", "lorenz", 1)
-    first = json.loads(bridge.stream_frame("detail", now=0.5))
+    first = json.loads(bridge.stream_frame("detail", now=0.5, step=0))
     assert len(first["pixels"]) == 400 * 6
     assert len(first["packets"]) == 6  # the whole picture at first
-    later = json.loads(bridge.stream_frame("detail", now=60))
+    later = json.loads(bridge.stream_frame("detail", now=60, step=1))
     assert len(later["packets"]) <= 2  # then a few pixels, and a probe
     bridge.stream_notified((streaming.INFO_REPLY + bytes(6)).hex(), now=60.1)
     end = json.loads(bridge.stream_end(80))
@@ -184,3 +184,16 @@ def test_game_tick_refuses_unknown_buttons():
     bridge.game_open("pong", 1)
     with pytest.raises(ValueError, match="start"):
         bridge.game_tick('["start"]', "[]", now=0)
+
+
+def test_stream_draws_nothing_while_a_stepped_scene_waits_or_the_light_is_busy():
+    bridge.stream_begin(100, now=0)
+    bridge.live_open("detail", "life", 1)  # steps: no picture between them
+    first = json.loads(bridge.stream_frame("detail", now=0, step=0))
+    assert "pixels" in first
+    busy = json.loads(bridge.stream_frame("detail", now=0.01, step=1))  # six packets out
+    assert busy == {"packets": []}
+    waiting = json.loads(bridge.stream_frame("detail", now=60, step=0.5))  # step 0 still
+    assert waiting == {"packets": []}
+    assert "pixels" in json.loads(bridge.stream_frame("detail", now=61, step=1))
+    bridge.stream_end(100)

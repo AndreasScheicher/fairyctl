@@ -152,7 +152,7 @@ def test_summary_counts_skipped_and_partial_frames():
     for tick in range(1, 6):
         session.packets(stripes(1), now=tick / 10)
     summary = session.summary()
-    assert summary.startswith("Shown 4 of 6 frames: 2 skipped while the light was busy")
+    assert summary.startswith("Shown 4 of 6 frames, 8.0 a second: 2 skipped while the light")
     assert "3 over budget" in summary  # 158 of 400 pixels, then 316, then 395
     assert "2.8 packets a frame" in summary  # (6 + 2 + 2 + 1) / 4
 

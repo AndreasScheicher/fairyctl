@@ -78,6 +78,14 @@ def percent(text: str) -> int:
     return value
 
 
+def positive(text: str) -> float:
+    """argparse type for a number above 0."""
+    value = float(text)
+    if not value > 0:
+        raise argparse.ArgumentTypeError(f"must be above 0, got {text}")
+    return value
+
+
 def percent_to_brightness(percent: int) -> int:
     """Map 0-100 % to the light's 100-1000 scale (rounded, never fully off)."""
     return hf.snap_brightness(percent * 10)
@@ -214,7 +222,7 @@ async def stream_frames(
         return
     print(f"Streaming {name}. Ctrl+C to stop.", flush=True)
     async with Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR) as light:
-        await display.stream(light, frames, fps, report=print)
+        await display.play(light, live.stepped(frames), fps, report=print)
 
 
 async def cmd_holiday(args: argparse.Namespace) -> None:
@@ -263,21 +271,23 @@ async def cmd_stream(args: argparse.Namespace) -> None:
         return
     if args.item == "live/weather":
         args.scenario, args.flag = None, None
-        frames, fps, brightness = weather_stream(args), weather_live.FPS, 100
+        at, pace, brightness = live.stepped(weather_stream(args)), weather_live.FPS, 100
     else:
-        frames, fps, brightness = stream_source(args.item, home_point(args.config))
-    fps = args.fps or fps
-    if args.seconds is not None:
-        frames = itertools.islice(frames, max(1, round(args.seconds * fps)))
+        at, pace, brightness = stream_source(args.item, home_point(args.config))
     if args.brightness is not None:
         brightness = args.brightness
     if args.preview:
-        await preview_stream(frames, fps)
+        frames = (at(step * args.speed) for step in itertools.count())
+        if args.seconds is not None:
+            frames = itertools.islice(frames, max(1, round(args.seconds * pace)))
+        await preview_stream(frames, pace)
         return
-    print(f"Streaming {args.item} at {fps:g} fps. Ctrl+C to stop.", flush=True)
+    print(f"Streaming {args.item} at {args.speed:g}x speed. Ctrl+C to stop.", flush=True)
     light = Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR)  # quiet: no packet log
     async with light:
-        await display.stream(light, frames, fps, brightness, report=print)
+        await display.play(
+            light, at, pace, args.speed, brightness, seconds=args.seconds, report=print
+        )
 
 
 def list_streams() -> None:
@@ -292,8 +302,9 @@ def list_streams() -> None:
 
 def stream_source(
     item_id: str, home: tuple[float, float] | None = None
-) -> tuple[Iterator[curtain.Grid], float, int]:
-    """(frames, default fps, brightness) for `live/<name>` or a catalog item id."""
+) -> tuple[live.Timeline, float, int]:
+    """(timeline, its steps a second, brightness) for `live/<name>` or a catalog item
+    id (a loop, stepped round and round)."""
     group, _, name = item_id.partition("/")
     if group == "live" and name in live.SCENES:
         scene = live.SCENES[name]
@@ -302,11 +313,11 @@ def stream_source(
             feeds["iss"] = Refreshing(fetch_iss, sky.ISS_REFRESH)
         if scene.feed == "tide" and home is not None:
             feeds["tide"] = Refreshing(lambda: fetch_tide(home), tides.TIDE_REFRESH)
-        return live.frames(name, home=home, **feeds), scene.fps, scene.brightness
+        return live.timeline(name, home=home, **feeds), scene.fps, scene.brightness
     item = catalog.ITEMS.get(item_id)
     if item is None:
         raise ValueError(f"no item {item_id!r}; run `fairyctl stream` to list them")
-    return itertools.cycle(item.frames()), STREAM_FPS, item.brightness
+    return live.stepped(itertools.cycle(item.frames())), STREAM_FPS, item.brightness
 
 
 def fetch_iss() -> sky.Track:
@@ -692,10 +703,12 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
     p = add("stream", cmd_stream, "play a live scene or loop frame by frame (no id: list)")
     p.add_argument("item", nargs="?", help="an id such as live/pond or ambient/fire")
     p.add_argument(
-        "-f",
-        "--fps",
-        type=float,
-        help=f"frames per second (default: per live scene, else {STREAM_FPS})",
+        "-s",
+        "--speed",
+        type=positive,
+        default=1.0,
+        help="how fast the scene runs, 1 is its own pace (default: 1); the frame rate "
+        "follows the light",
     )
     p.add_argument("--seconds", type=float, help="stop after this long (default: until Ctrl+C)")
     p.add_argument(

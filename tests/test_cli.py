@@ -440,7 +440,7 @@ def test_stream_unknown_item_is_an_error(capsys):
 
 
 def test_stream_plays_for_the_given_time(recording_light):
-    argv = ["stream", "test/heartbeat", "--fps", "4", "--seconds", "2", "-a", "AA:BB:CC:DD:EE:FF"]
+    argv = ["stream", "test/heartbeat", "--speed", "2", "--seconds", "1", "-a", "AA:BB:CC:DD:EE:FF"]
     assert cli.main(argv) == 0
     begin = [packet for packet, _ in cli.curtain.live_begin()]
     end = [packet for packet, _ in cli.curtain.live_end()]
