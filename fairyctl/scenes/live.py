@@ -823,7 +823,7 @@ SCENES: dict[str, LiveScene] = {
         extras.fourier, 15, "Maths", "Circles on circles drawing a heart, a star and a tree"
     ),
     "julia": LiveScene(
-        fractals.julia, 10, "Maths", "Julia sets morphing as c circles the Mandelbrot set"
+        fractals.julia, 10, "Maths", "Julia sets gliding between famous values of c"
     ),
     "newton": LiveScene(
         fractals.newton, 10, "Maths", "Newton's method on a cubic: whose root wins where"
