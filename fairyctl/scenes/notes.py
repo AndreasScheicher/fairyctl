@@ -33,6 +33,40 @@ BACKGROUND: dict[str, str] = {
         "sea barely changes. Ten kilometres up, the jet stream blows west to east at "
         "up to 400 km/h, meandering in great waves that steer the storms below."
     ),
+    "live/clouds": (
+        "At any moment about two thirds of the Earth is under cloud. Clouds reflect "
+        "sunlight back to space, cooling the planet by day, and hold its warmth in by "
+        "night. Look for the band of thunderstorms near the equator, the storms "
+        "swirling through the middle latitudes, and the clear skies over the deserts."
+    ),
+    "live/currents": (
+        "The surface currents are driven by the winds: the trade winds push the water "
+        "west along the equator, the westerlies push it east further out, and the "
+        "Earth's spin bends them into great loops, the gyres. Round Antarctica, with "
+        "no land in the way, the Antarctic Circumpolar Current carries over a hundred "
+        "times as much water as all the world's rivers together."
+    ),
+    "live/satellites": (
+        "There are now well over 10,000 working satellites, most of them Starlinks, "
+        "launched since 2019 to bring the internet from about 550 km up; they go "
+        "round in about 95 minutes. GPS satellites fly at 20,200 km, twice round a "
+        "day in six planes, so that at least four are above every place at any time. "
+        "The International Space Station has been crewed since 2000."
+    ),
+    "live/nukes": (
+        "Over 2,000 nuclear weapons have been exploded, two of them in war, on "
+        "Hiroshima and Nagasaki in August 1945. The largest, the Soviet Tsar Bomba of "
+        "1961, released 50 megatons, over 3,000 times Hiroshima's bomb. The Partial "
+        "Test Ban Treaty of 1963 moved most tests underground; the Comprehensive Test "
+        "Ban Treaty of 1996 has been signed by most countries but never came into force."
+    ),
+    "live/wars": (
+        "The two world wars killed perhaps 15 to 20 million and 70 to 85 million "
+        "people. Since 1945 most wars have been civil wars, fought within one country, "
+        "often for decades, and most of their dead were civilians. The wars here are "
+        "chosen by hand from standard histories, each shown at a few places where "
+        "most of the fighting was."
+    ),
     "live/quakes": (
         "The Earth's surface is a dozen or so plates that move a few centimetres a "
         "year, about as fast as fingernails grow. Where they grind past or dive "

@@ -6,7 +6,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from fairyctl.render import OFF, WHITE
-from fairyctl.scenes import daynight, quakes
+from fairyctl.scenes import daynight, earthview, quakes
+from fairyctl.scenes.knobs import Settings
 from fairyctl.web import FetchError
 
 NOW = datetime(2026, 12, 2, 12, tzinfo=UTC)
@@ -67,7 +68,8 @@ def test_a_great_quake_sends_out_rings():
 
 def test_the_month_is_replayed_with_the_date_and_a_bar():
     parsed = quakes.parse_quakes(FEED)
-    grids = list(itertools.islice(quakes.quakes(None, lambda: NOW, lambda: parsed), 310))
+    flat = Settings(flat=1)
+    grids = list(itertools.islice(quakes.quakes(None, lambda: NOW, lambda: parsed, flat), 310))
     assert grids[0][quakes.BAR_ROW] == [OFF] * 20
     assert grids[300][quakes.BAR_ROW] == [quakes.PASSED] * 20
     assert grids[0][-3] != grids[200][-3]  # the date moved on
@@ -76,5 +78,6 @@ def test_the_month_is_replayed_with_the_date_and_a_bar():
 
 
 def test_waits_on_the_dark_map():
-    grid = next(quakes.quakes(None, lambda: NOW, lambda: None))
-    assert grid[: quakes.MAP_ROWS] == quakes.base()[: quakes.MAP_ROWS]
+    grid = next(quakes.quakes(None, lambda: NOW, lambda: None, Settings(flat=1)))
+    dark = earthview.dark(earthview.flat(), quakes.LAND)
+    assert grid[: quakes.MAP_ROWS] == dark[: quakes.MAP_ROWS]

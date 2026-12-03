@@ -7,12 +7,12 @@ from datetime import UTC, datetime
 import pytest
 
 from fairyctl.render import WHITE, as_shown
-from fairyctl.scenes import daynight, globe, weather
+from fairyctl.scenes import daynight, earthview, globe, weather
 from fairyctl.scenes.knobs import Settings
 from fairyctl.web import FetchError
 
 START = 1_800_000_000  # seconds since 1970, made up
-ALL_OFF = {k.name: False for k in globe.KNOBS[1:]}
+ALL_OFF = {k.name: False for k in globe.LAYERS}
 
 
 def reply(hours=3, cloud=0, rain=0.0, temperature=10.0, wind=(5.0, 270), jet=(40.0, 270)):
@@ -67,7 +67,7 @@ def test_fields_are_between_the_hours_and_held_outside_them():
 def draw(layers, **weather_now):
     data = globe.parse_globe(reply(**weather_now))
     sun = daynight.sun_position(datetime.fromtimestamp(START, UTC))
-    return globe.draw_map(data, START, sun, {**ALL_OFF, **layers})
+    return globe.draw(data, START, sun, {**ALL_OFF, **layers})
 
 
 def test_layers_cloud_rain_snow_and_temperature():
@@ -97,9 +97,10 @@ def test_smoothing_averages_the_pixels_around():
 
 def test_particles_ride_the_wind_east():
     flow = globe.parse_globe(reply()).wind[0]
-    particles = [globe._Particle(10.0, 0.0, 100)]
-    globe._move(particles, flow, 10_000, random.Random(1), 1)
-    assert particles[0].lon > 0 and particles[0].lat == pytest.approx(10)
+    drift = earthview.Drift(1, 10_000, random.Random(1))
+    drift.particles = [earthview.Particle(10.0, 0.0, 100)]
+    drift.step(flow)
+    assert drift.particles[0].lon > 0 and drift.particles[0].lat == pytest.approx(10)
 
 
 def frames(feed, settings=None, when=START + 3600):
@@ -108,13 +109,13 @@ def frames(feed, settings=None, when=START + 3600):
 
 
 def test_waits_on_the_day_and_night_map():
-    first = next(frames(lambda: None))
+    first = next(frames(lambda: None, Settings(flat=1)))
     assert first == daynight.draw(datetime.fromtimestamp(START + 3600, UTC), None, False)
 
 
 def test_timelapse_moves_along_the_bar_and_holds_at_the_end():
     data = globe.parse_globe(reply(hours=4))
-    end = 3 * 6  # three hours, 10 minutes a frame
+    end = 3 * 6  # (the globe spins on meanwhile)  # three hours, 10 minutes a frame
     grids = list(itertools.islice(frames(lambda: data), end + globe.HOLD + 2))
     white = [row.index(WHITE) for row in (g[globe.BAR_ROW] for g in grids)]
     assert white[0] == 0 and white[: end + 1] == sorted(white[: end + 1])
@@ -129,3 +130,22 @@ def test_the_hour_knob_holds_the_moment():
     grids = list(itertools.islice(frames(lambda: data, settings), 5))
     assert all(g[globe.BAR_ROW] == grids[0][globe.BAR_ROW] for g in grids)
     assert settings.used["hour"] == 0 and settings.used["clouds"] == 1.0
+
+
+def test_the_globe_spins_on_while_the_timelapse_starts_again():
+    data = globe.parse_globe(reply(hours=2))
+    settings = Settings()
+    grids = frames(lambda: data, settings)
+    turns = []
+    for _ in range(6 + globe.HOLD + 5):
+        next(grids)
+        turns.append(settings.used["turn"])
+    steps = {round((b - a) % 360, 3) for a, b in zip(turns, turns[1:], strict=False)}
+    assert steps == {earthview.SPIN}  # never jumps back when the hours start again
+
+
+def test_the_clouds_now_fill_a_big_globe():
+    data = globe.parse_globe(reply(cloud=100))
+    clock = lambda: datetime.fromtimestamp(START, UTC)  # noqa: E731
+    grid = next(globe.clouds(None, clock, lambda: data, random.Random(1), Settings(tilt=0)))
+    assert grid[10][10] == WHITE and grid[0][0] != WHITE and grid[19][10] == WHITE

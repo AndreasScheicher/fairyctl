@@ -25,10 +25,12 @@ from fairyctl.games import engine, keyboard
 from fairyctl.scenes import (
     advent,
     ambient,
+    currents,
     globe,
     holiday,
     live,
     quakes,
+    satellites,
     sky,
     tides,
     tram,
@@ -334,6 +336,10 @@ def stream_source(
             feeds["world_weather"] = Refreshing(fetch_globe, globe.GLOBE_REFRESH)
         if scene.feed == "quakes":
             feeds["earthquakes"] = Refreshing(fetch_quakes, quakes.QUAKES_REFRESH)
+        if scene.feed == "currents":
+            feeds["ocean"] = Refreshing(fetch_currents, currents.CURRENTS_REFRESH)
+        if scene.feed == "satellites":
+            feeds["orbits"] = Refreshing(fetch_orbits, satellites.SATELLITES_REFRESH)
         timeline = live.timeline(name, home=home, settings=settings, **feeds)
         return timeline, scene.fps, scene.brightness
     item = catalog.ITEMS.get(item_id)
@@ -378,6 +384,22 @@ def fetch_globe() -> globe.Globe:
 def fetch_quakes() -> tuple[quakes.Quake, ...]:
     """The last month's earthquakes of magnitude 4.5 or more, from the USGS."""
     return quakes.parse_quakes(fetch_json(quakes.QUAKES_URL))
+
+
+def fetch_currents() -> currents.Currents:
+    """The last week's ocean currents at every sea pixel, from Open-Meteo."""
+    return currents.parse_currents(fetch_json(currents.CURRENTS_URL, currents.currents_query()))
+
+
+def fetch_orbits() -> tuple[satellites.Orbit, ...]:
+    """The orbits of the stations, Starlink and GPS, from CelesTrak."""
+    return tuple(
+        orbit
+        for group in satellites.GROUPS
+        for orbit in satellites.parse_orbits(
+            fetch_json(satellites.SATELLITES_URL, satellites.satellites_query(group)), group
+        )
+    )
 
 
 def home_point(settings: dict) -> tuple[float, float] | None:

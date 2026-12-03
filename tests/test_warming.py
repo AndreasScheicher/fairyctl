@@ -6,6 +6,7 @@ import pytest
 
 from fairyctl.render import OFF, WHITE, as_shown
 from fairyctl.scenes import daynight, warming, warming_data
+from fairyctl.scenes.knobs import Settings
 
 
 def test_the_data_covers_every_year_from_1880_and_every_band():
@@ -36,10 +37,12 @@ def test_the_arctic_warms_furthest_and_the_sea_stays_black():
             assert (grid[y][x] == OFF) == (kind == ".")
 
 
-def test_the_timeline_plays_the_years_and_holds_the_last():
-    at = warming.timeline(random.Random())
-    assert at(0) == warming.draw(1880)
-    last = (warming.YEARS - 1) * warming.STEPS_PER_YEAR
-    assert at(last) == at(last + warming.HOLD_YEARS) == warming.draw(warming.LAST_YEAR)
-    loop = (warming.YEARS + warming.HOLD_YEARS) * warming.STEPS_PER_YEAR
-    assert at(loop) == at(0)
+def test_the_years_play_round_and_hold_the_last():
+    grids = warming.frames(random.Random(), Settings(flat=1))
+    first = next(grids)
+    assert first == warming.draw(1880)
+    per_loop = (warming.YEARS + warming.HOLD_YEARS) * warming.STEPS_PER_YEAR
+    shown = [next(grids) for _ in range(per_loop)]
+    last = (warming.YEARS - 1) * warming.STEPS_PER_YEAR - 1
+    assert shown[last] == shown[per_loop - 2] == warming.draw(warming.LAST_YEAR)
+    assert shown[-1] == first  # round again

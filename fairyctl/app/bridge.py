@@ -22,7 +22,7 @@ from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine
 from fairyctl.render import as_shown
-from fairyctl.scenes import globe, live, notes, quakes, sky, tides, weather
+from fairyctl.scenes import currents, globe, live, notes, quakes, satellites, sky, tides, weather
 from fairyctl.scenes.knobs import Settings
 
 LIVE_WEATHER = "weather/live"
@@ -31,7 +31,11 @@ LIVE_WEATHER = "weather/live"
 TOP = (
     "live/nightside",
     "live/globe",
+    "live/clouds",
+    "live/satellites",
     "live/quakes",
+    "live/nukes",
+    "live/currents",
     "live/warming",
     "live/pendulum",
     "live/schrodinger",
@@ -74,6 +78,10 @@ _tide: dict[str, tides.Tide | None] = {"levels": None}
 _world: dict[str, globe.Globe | None] = {"weather": None}
 # The last month's earthquakes the page fetched last.
 _quakes: dict[str, tuple[quakes.Quake, ...] | None] = {"list": None}
+# The ocean currents the page fetched last.
+_ocean: dict[str, currents.Currents | None] = {"currents": None}
+# The satellites' orbits the page fetched last, by CelesTrak group.
+_orbits: dict[str, tuple[satellites.Orbit, ...]] = {}
 
 
 def light_settings() -> str:
@@ -212,6 +220,8 @@ def live_open(key: str, name: str, seed: int, home: str = "", utc_offset: int = 
         tide=lambda: _tide["levels"],
         world_weather=lambda: _world["weather"],
         earthquakes=lambda: _quakes["list"],
+        ocean=lambda: _ocean["currents"],
+        orbits=lambda: tuple(o for group in _orbits.values() for o in group) or None,
     )
 
 
@@ -273,6 +283,36 @@ def quakes_request() -> str:
 def quakes_update(data: str) -> None:
     """The earthquakes the page fetched from that URL."""
     _quakes["list"] = quakes.parse_quakes(json.loads(data))
+
+
+def currents_request() -> str:
+    """The URL for the last week's ocean currents at every sea pixel."""
+    return f"{currents.CURRENTS_URL}?{urlencode(currents.currents_query())}"
+
+
+def currents_update(data: str) -> None:
+    """The currents the page fetched from that URL."""
+    _ocean["currents"] = currents.parse_currents(json.loads(data))
+
+
+def satellites_requests() -> str:
+    """[[group, URL], ...] for the satellites' orbits, a request per group."""
+    return json.dumps(
+        [
+            [group, f"{satellites.SATELLITES_URL}?{urlencode(satellites.satellites_query(group))}"]
+            for group in satellites.GROUPS
+        ]
+    )
+
+
+def satellites_update(group: str, data: str) -> None:
+    """One group's orbits the page fetched. CelesTrak answers in plain words instead
+    when the same address asks again within two hours."""
+    try:
+        elements = json.loads(data)
+    except json.JSONDecodeError:
+        raise ValueError(f"CelesTrak sent no {group} orbits: {data.strip()[:80]}") from None
+    _orbits[group] = satellites.parse_orbits(elements, group)
 
 
 def live_next(key: str) -> str:

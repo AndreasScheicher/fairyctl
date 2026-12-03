@@ -9,7 +9,7 @@ from fairyctl import catalog, games, streaming
 from fairyctl.app import bridge, server
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.scenes import advent, ambient, globe, holiday, live, notes, quakes, tides
+from fairyctl.scenes import advent, ambient, currents, globe, holiday, live, notes, quakes, tides
 from fairyctl.scenes.weather_scenarios import SCENARIOS
 
 DAY = "2026-12-06"  # the second Advent Sunday's eve
@@ -275,3 +275,21 @@ def test_stream_draws_nothing_while_a_stepped_scene_waits_or_the_light_is_busy()
     assert waiting == {"packets": []}
     assert "pixels" in json.loads(bridge.stream_frame("detail", now=61, step=1))
     bridge.stream_end(100)
+
+
+def test_currents_and_satellites_draw_what_the_page_fetched():
+    assert bridge.currents_request().startswith(currents.CURRENTS_URL)
+    hourly = {"ocean_current_velocity": [1.0], "ocean_current_direction": [90]}
+    bridge.currents_update(json.dumps([{"hourly": hourly}] * len(currents.SEA)))
+    groups = dict(json.loads(bridge.satellites_requests()))
+    assert "starlink" in groups and "FORMAT=json" in groups["gps-ops"]
+    element = {"OBJECT_NAME": "ISS (ZARYA)", "EPOCH": "2026-12-03T00:00:00",
+               "MEAN_MOTION": 15.5, "ECCENTRICITY": 0.0005, "INCLINATION": 51.6,
+               "RA_OF_ASC_NODE": 0, "ARG_OF_PERICENTER": 0, "MEAN_ANOMALY": 0}  # fmt: skip
+    bridge.satellites_update("stations", json.dumps([element]))
+    with pytest.raises(ValueError, match="CelesTrak sent no starlink"):
+        bridge.satellites_update("starlink", "GP data has not updated since your last download")
+    for name in ("currents", "satellites"):
+        bridge.live_open(name, name, 0)
+        assert len(bridge.live_next(name)) == 400 * 6
+        bridge.live_close(name)

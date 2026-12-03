@@ -11,12 +11,14 @@ as the world as a whole.
 from __future__ import annotations
 
 import bisect
+import itertools
 import random
+from collections.abc import Iterator
 
-from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue, ramp
-from fairyctl.scenes import daynight, warming_data
+from fairyctl.scenes import daynight, earthview, warming_data
+from fairyctl.scenes.knobs import Settings
 
 SIZE = curtain.CURTAIN_COLUMNS
 MAP_ROWS = daynight.MAP_ROWS
@@ -51,9 +53,6 @@ def band_of(latitude: float) -> int:
     return len(souths) - bisect.bisect_right(souths, latitude)
 
 
-_BANDS = [[band_of(centre[0]) for _, centre in row] for row in daynight.PIXELS]
-
-
 def values(year: float) -> tuple[tuple[float, ...], float]:
     """Each band's warming and the globe's at a year, between the yearly values."""
     k = min(max(int(year - warming_data.FIRST_YEAR), 0), YEARS - 1)
@@ -67,32 +66,30 @@ def values(year: float) -> tuple[tuple[float, ...], float]:
     return zones, world
 
 
-def draw(year: float) -> curtain.Grid:
-    """The map, the globe's bar and the year at `year` (fractions between years)."""
+def draw(year: float, view: earthview.View | None = None) -> curtain.Grid:
+    """The Earth, the globe's bar and the year at `year` (fractions between years)."""
+    view = view or earthview.flat()
     zones, world = values(year)
     grid = [[OFF] * SIZE for _ in range(SIZE)]
-    for y, row in enumerate(daynight.PIXELS):
-        for x, (kind, _) in enumerate(row):
-            if kind != ".":
-                grid[y][x] = anomaly_colour(zones[_BANDS[y][x]])
+    for spot in view.spots:
+        if spot.kind != ".":
+            grid[spot.y][spot.x] = anomaly_colour(zones[band_of(spot.lat)])
     for x in range(SIZE):
         level = BAR_LOW + x * BAR_STEP
         if level <= world:
             grid[BAR_ROW][x] = anomaly_colour(level)
-    canvas = render.Canvas()
-    text = str(min(int(year), LAST_YEAR))
-    canvas.text((SIZE - render.SMALL.width(text)) // 2, BAR_ROW + 1, text, WHITE)
-    for y in range(BAR_ROW + 1, SIZE):
-        grid[y] = canvas.grid()[y]
+    earthview.caption(grid, str(min(int(year), LAST_YEAR)))
     return grid
 
 
-def timeline(_: random.Random):
-    """The years at any moment, round and round: 1880 to the last, held a moment."""
+KNOBS = earthview.VIEW_KNOBS
+
+
+def frames(_: random.Random, knobs: Settings) -> Iterator[curtain.Grid]:
+    """The years round and round, 1880 to the last, held a moment, while the globe
+    spins on (Europe and Asia first, where most of the land is)."""
+    turning = earthview.Turning(40.0)
     loop = (YEARS + HOLD_YEARS) * STEPS_PER_YEAR
-
-    def at(step: float) -> curtain.Grid:
-        year = warming_data.FIRST_YEAR + step % loop / STEPS_PER_YEAR
-        return draw(min(year, LAST_YEAR))
-
-    return at
+    for step in itertools.count():
+        year = warming_data.FIRST_YEAR + step % loop // STEPS_PER_YEAR  # whole years:
+        yield draw(min(year, LAST_YEAR), turning.view(knobs))  # the land changes less often

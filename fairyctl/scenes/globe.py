@@ -23,8 +23,8 @@ from typing import Any
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF, RGB, WHITE, hue
-from fairyctl.scenes import daynight, weather
+from fairyctl.render import OFF, WHITE, hue
+from fairyctl.scenes import daynight, earthview, weather
 from fairyctl.scenes.knobs import Knob, Settings, toggle
 from fairyctl.web import FetchError
 
@@ -52,27 +52,27 @@ NOW_MARK, PASSED = hue(55), hue(230)
 # jet stream blows about five times faster, so it gets less time to stay readable.
 WIND_PARTICLES, JET_PARTICLES = 30, 24
 WIND_TIME, JET_TIME = 30_000.0, 9_000.0
-LIFE = (25, 60)  # frames a particle lives before it starts again elsewhere
-METRES_PER_DEGREE = 111_320.0
 
-KNOBS = (
-    Knob(
-        "hour",
-        "Hour",
-        -HOURS,
-        HOURS,
-        1,
-        unit=" h",
-        hint="Hours from now: 0 holds the weather now, -12 shows twelve hours ago.",
-        auto="plays yesterday to tomorrow",
-    ),
+LAYERS = (
     toggle("night", "Night", "The night side dark, the sea black, land purple."),
     toggle("clouds", "Clouds", f"White where {CLOUDY}% or more of the sky is cloud, around there."),
     toggle("rain", "Rain and snow", "Blue where it rains, violet where it snows."),
-    toggle("temperature", "Temperature", "The map coloured by the air temperature at 2 m."),
+    toggle("temperature", "Temperature", "The Earth coloured by the air temperature at 2 m."),
     toggle("wind", "Wind", "Particles riding the winds 10 m above the ground."),
     toggle("jet", "Jet stream", "Particles riding the winds 10 km up, at 250 hPa."),
 )
+HOUR = Knob(
+    "hour",
+    "Hour",
+    -HOURS,
+    HOURS,
+    1,
+    unit=" h",
+    hint="Hours from now: 0 holds the weather now, -12 shows twelve hours ago.",
+    auto="plays yesterday to tomorrow",
+)
+KNOBS = (*LAYERS, *earthview.VIEW_KNOBS, HOUR)
+CLOUD_KNOBS = (LAYERS[2], *earthview.VIEW_KNOBS)  # the clouds now: rain may go on top
 DEFAULTS = {"night": True, "clouds": True, "rain": True}  # the other layers start off
 
 # The place at the centre of each map pixel, row by row: what is fetched.
@@ -206,57 +206,6 @@ def _filled(values: list) -> list[float]:
 # Drawing -------------------------------------------------------------------------------
 
 
-@dataclass
-class _Particle:
-    lat: float
-    lon: float
-    life: int
-
-
-def _spawn(rng: random.Random) -> _Particle:
-    lat = rng.uniform(daynight.SOUTH, daynight.NORTH)
-    return _Particle(lat, rng.uniform(-180, 180), rng.randint(*LIFE))
-
-
-def _sample(flow: Wind, lat: float, lon: float) -> tuple[float, float]:
-    """The wind at a place, between the pixel centres around it."""
-    fx = (lon + 180) % 360 / 360 * SIZE - 0.5
-    fy = (daynight.NORTH - lat) / (daynight.NORTH - daynight.SOUTH) * MAP_ROWS - 0.5
-    fy = min(max(fy, 0.0), MAP_ROWS - 1.0)
-    x0, y0 = math.floor(fx), min(math.floor(fy), MAP_ROWS - 2)
-    sx, sy = fx - x0, fy - y0
-    east = north = 0.0
-    for dy, wy in ((0, 1 - sy), (1, sy)):
-        for dx, wx in ((0, 1 - sx), (1, sx)):
-            e, n = flow[(y0 + dy) * SIZE + (x0 + dx) % SIZE]
-            east += e * wx * wy
-            north += n * wx * wy
-    return east, north
-
-
-def _move(
-    particles: list[_Particle], flow: Wind, seconds: float, rng: random.Random, count: int
-) -> None:
-    """Carry each particle on with the wind for `seconds`; old ones start again."""
-    while len(particles) < count:
-        particles.append(_spawn(rng))
-    for i, p in enumerate(particles):
-        east, north = _sample(flow, p.lat, p.lon)
-        p.lat += north * seconds / METRES_PER_DEGREE
-        p.lon += east * seconds / (METRES_PER_DEGREE * max(math.cos(math.radians(p.lat)), 0.2))
-        p.lon = (p.lon + 180) % 360 - 180
-        p.life -= 1
-        if p.life <= 0 or not daynight.SOUTH < p.lat < daynight.NORTH:
-            particles[i] = _spawn(rng)
-
-
-def _draw_particles(grid: curtain.Grid, particles: list[_Particle], colour: RGB) -> None:
-    for p in particles:
-        spot = daynight.pixel_of((p.lat, p.lon))
-        if spot:
-            grid[spot[1]][spot[0]] = colour
-
-
 def smoothed(field: Field) -> Field:
     """Each pixel averaged with the eight around it (round the back, east and west):
     a single place is a noisy sample of its pixel, and the average shows the shapes
@@ -270,26 +219,34 @@ def smoothed(field: Field) -> Field:
     return tuple(out)
 
 
-def draw_map(data: Globe, when: float, sun: Point, layers: dict[str, bool]) -> curtain.Grid:
-    """The map at `when` (seconds since 1970) with the layers that are on."""
+def draw(
+    data: Globe,
+    when: float,
+    sun: Point,
+    layers: dict[str, bool],
+    view: earthview.View | None = None,
+) -> curtain.Grid:
+    """The Earth at `when` (seconds since 1970) with the layers that are on, on the
+    flat map or a globe."""
+    view = view or earthview.flat()
     grid = [[OFF] * SIZE for _ in range(SIZE)]
-    cloud = smoothed(data.field("cloud", when)) if layers["clouds"] else None
-    rain = data.field("rain", when) if layers["rain"] else None
+    cloud = smoothed(data.field("cloud", when)) if layers.get("clouds") else None
+    rain = data.field("rain", when) if layers.get("rain") else None
     temperature = data.field("temperature", when)
-    for y, row in enumerate(daynight.PIXELS):
-        for x, (kind, centre) in enumerate(row):
-            i = y * SIZE + x
-            if layers["temperature"]:
-                colour = weather.temperature_colour(temperature[i])
-            elif layers["night"]:
-                colour = daynight.lit(kind, daynight.sun_altitude(centre, sun))
-            else:
-                colour = daynight.DAY[kind]
-            if cloud is not None and cloud[i] >= CLOUDY:
-                colour = CLOUD
-            if rain is not None and rain[i] >= WET:
-                colour = SNOW if temperature[i] <= 0 else RAIN
-            grid[y][x] = colour
+    sample = earthview.sample
+    for spot in view.spots:
+        lat, lon = spot.lat, spot.lon
+        if layers.get("temperature"):
+            colour = weather.temperature_colour(sample(temperature, lat, lon))
+        elif layers.get("night"):
+            colour = earthview.lit(spot, sun)
+        else:
+            colour = daynight.DAY[spot.kind]
+        if cloud is not None and sample(cloud, lat, lon) >= CLOUDY:
+            colour = CLOUD
+        if rain is not None and sample(rain, lat, lon) >= WET:
+            colour = SNOW if sample(temperature, lat, lon) <= 0 else RAIN
+        grid[spot.y][spot.x] = colour
     return grid
 
 
@@ -308,7 +265,8 @@ def _bar(grid: curtain.Grid, data: Globe, when: float, now: float) -> None:
     grid[BAR_ROW][shown] = WHITE
 
 
-def _clock(grid: curtain.Grid, when: datetime, home: Point | None, sun: Point) -> None:
+def clock(grid: curtain.Grid, when: datetime, home: Point | None, sun: Point) -> None:
+    """The time below the map, coloured for day or night at home if there is one."""
     colour = daynight.CLOCK
     if home is not None:
         day = daynight.sun_altitude(home, sun) > 0
@@ -320,6 +278,30 @@ def _clock(grid: curtain.Grid, when: datetime, home: Point | None, sun: Point) -
         grid[y] = canvas.grid()[y]
 
 
+def _mark_home(grid: curtain.Grid, view: earthview.View, home: Point | None, blink: bool) -> None:
+    if home is not None and blink:
+        spot = view.pixel(*home)
+        if spot:
+            grid[spot[1]][spot[0]] = WHITE
+
+
+def _waiting(clock_now: datetime, home: Point | None, view: earthview.View, blink: bool):
+    """Until the first fetch comes back: the Earth lit by the Sun, no weather."""
+    if view.flat:
+        return daynight.draw(clock_now, home, blink)
+    sun = daynight.sun_position(clock_now)
+    grid = [[OFF] * SIZE for _ in range(SIZE)]
+    for spot in view.spots:
+        grid[spot.y][spot.x] = earthview.lit(spot, sun)
+    _mark_home(grid, view, home, blink)
+    return grid
+
+
+def _start(home: Point | None) -> float:
+    """The longitude a spinning globe starts at: home's, if there is one."""
+    return home[1] if home else 0.0
+
+
 def frames(
     home: Point | None,
     now: Callable[[], datetime],
@@ -327,44 +309,43 @@ def frames(
     rng: random.Random,
     knobs: Settings,
 ) -> Frames:
-    """The map with its layers, a timelapse of the 48 hours fetched unless the hour
-    knob holds it. Until the first fetch comes back, the plain day-and-night map."""
-    wind: list[_Particle] = []
-    jet: list[_Particle] = []
+    """The Earth with its layers, a timelapse of the 48 hours fetched unless the hour
+    knob holds it. The globe spins on while the timelapse starts again."""
+    turning = earthview.Turning(_start(home))
+    wind = earthview.Drift(WIND_PARTICLES, WIND_TIME, rng)
+    jet = earthview.Drift(JET_PARTICLES, JET_TIME, rng)
     lapse: float | None = None  # seconds since 1970 the timelapse has reached
     held = 0
     blink = True
     while True:
         blink = not blink
-        clock = now()
+        clock_now = now()
         data = feed()
-        layers = {k.name: knobs.on(k.name, DEFAULTS.get(k.name, False)) for k in KNOBS[1:]}
+        layers = {k.name: knobs.on(k.name, DEFAULTS.get(k.name, False)) for k in LAYERS}
+        view = turning.view(knobs)
         if data is None:
             knobs("hour", 0)
-            yield daynight.draw(clock, home, blink)
+            yield _waiting(clock_now, home, view, blink)
             continue
         if lapse is None or lapse < data.times[0]:
             lapse = data.times[0]
-        offset = knobs("hour", round((lapse - clock.timestamp()) / 3600))
+        offset = knobs("hour", round((lapse - clock_now.timestamp()) / 3600))
         if "hour" in knobs.chosen:
-            when = clock + timedelta(hours=offset)
+            when = clock_now + timedelta(hours=offset)
         else:
-            when = datetime.fromtimestamp(lapse, clock.tzinfo)
+            when = datetime.fromtimestamp(lapse, clock_now.tzinfo)
         moment = when.timestamp()
         sun = daynight.sun_position(when)
-        grid = draw_map(data, moment, sun, layers)
+        grid = draw(data, moment, sun, layers, view)
         if layers["wind"]:
-            _move(wind, data.flow("wind", moment), WIND_TIME, rng, WIND_PARTICLES)
-            _draw_particles(grid, wind, WIND)
+            wind.step(data.flow("wind", moment))
+            wind.draw(grid, view, WIND)
         if layers["jet"]:
-            _move(jet, data.flow("jet", moment), JET_TIME, rng, JET_PARTICLES)
-            _draw_particles(grid, jet, JET)
-        if home is not None and blink:
-            spot = daynight.pixel_of(home)
-            if spot:
-                grid[spot[1]][spot[0]] = WHITE
-        _bar(grid, data, moment, clock.timestamp())
-        _clock(grid, when, home, sun)
+            jet.step(data.flow("jet", moment))
+            jet.draw(grid, view, JET)
+        _mark_home(grid, view, home, blink)
+        _bar(grid, data, moment, clock_now.timestamp())
+        clock(grid, when, home, sun)
         yield grid
         if lapse >= data.times[-1]:
             held += 1
@@ -372,3 +353,32 @@ def frames(
                 lapse, held = data.times[0], 0
         else:
             lapse = min(lapse + LAPSE.total_seconds(), data.times[-1])
+
+
+def clouds(
+    home: Point | None,
+    now: Callable[[], datetime],
+    feed: Callable[[], Globe | None],
+    rng: random.Random,
+    knobs: Settings,
+) -> Frames:
+    """The clouds over the Earth right now, on a big globe spinning slowly (or the
+    flat map, with the time below): white where the sky is mostly cloud, lit by
+    the Sun where it is day."""
+    turning = earthview.Turning(_start(home), earthview.LARGE)
+    blink = True
+    while True:
+        blink = not blink
+        clock_now = now()
+        data = feed()
+        layers = {"night": True, "clouds": True, "rain": knobs.on("rain", False)}
+        view = turning.view(knobs)
+        if data is None:
+            yield _waiting(clock_now, home, view, blink)
+            continue
+        sun = daynight.sun_position(clock_now)
+        grid = draw(data, clock_now.timestamp(), sun, layers, view)
+        _mark_home(grid, view, home, blink)
+        if view.flat:
+            clock(grid, clock_now, home, sun)
+        yield grid

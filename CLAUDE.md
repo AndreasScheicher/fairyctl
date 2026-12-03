@@ -137,13 +137,30 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/weather_live.py`: the weather streamed live from a function that
   returns the latest `Weather` (`web.Refreshing` fetches it in the background); the CLI's
   `weather --live` and `stream live/weather`, and the web app from the reply it fetched.
+- `fairyctl/scenes/earthview.py`: the Earth on the flat map or a globe (orthographic,
+  `Globe(turn, tilt, place)`, cached by `globe()`), as `spots` (pixel, place, surface)
+  plus `pixel`/`above` to put places and orbits on it. Scenes with a view take
+  `VIEW_KNOBS` (flat toggle, turn: auto spins on regardless of the scene's clock,
+  tilt) through `Turning`. Also `sample` (a map-pixel field at any place), `Drift`
+  (particles on a flow) and helpers for events on a dark Earth. A spinning globe
+  changes many pixels: keep colours in few distinct steps and measure.
 - `fairyctl/scenes/globe.py`: the whole Earth's weather on the day-night map, from one
   Open-Meteo request for all 280 map pixels (it counts as 280 calls, so the feed
   `globe` refreshes every 3 hours), 24 hours back and ahead, played as a timelapse or
   held by the `hour` knob. Layers are toggle knobs (checkboxes in the app). Clouds
   are averaged with the pixels around, as single points are noisy.
+  `clouds` is the clouds now on a big globe (same feed).
 - `fairyctl/scenes/quakes.py`: the last month's M4.5+ earthquakes from the USGS feed
   (`quakes`), replayed a day a second, coloured by depth.
+- `fairyctl/scenes/currents.py`: a week's mean ocean current at every sea pixel
+  (Open-Meteo marine, feed `currents`, 204 calls, every 6 hours), land dark.
+- `fairyctl/scenes/satellites.py`: CelesTrak's elements (feed `satellites`, three
+  groups; it serves a group to an address once per 2 hours, else plain text), each
+  orbit a Kepler ellipse with J2 precession: Starlink, stations, GPS when far.
+- `fairyctl/scenes/explosions.py`: every nuclear explosion, from `explosions_data.py`
+  (`scripts/make_explosions_data.py`: SIPRI's list to 1998 plus North Korea's six).
+- `fairyctl/scenes/wars.py`: major wars since 1914, a hand-picked list (`WARS`) of
+  fronts with years and a few places each; say so wherever it's described.
 - `fairyctl/scenes/warming.py`: GISTEMP's eight latitude bands, 1880 to last year, on
   the land; `warming_data.py` is written by `scripts/make_warming_data.py` (run it
   each January).

@@ -425,6 +425,43 @@ async function freshenQuakes() {
   }
 }
 
+// The ocean currents, a week's average at every sea pixel: 204 calls to Open-Meteo.
+const CURRENTS_REFRESH = 6 * 60 * 60 * 1000;
+let currentsFetched = 0;
+
+async function freshenCurrents() {
+  if (Date.now() - currentsFetched < CURRENTS_REFRESH) return;
+  currentsFetched = Date.now();
+  try {
+    const response = await fetch(bridge.currents_request());
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    bridge.currents_update(await response.text());
+  } catch (error) {
+    currentsFetched = Date.now() - CURRENTS_REFRESH + 5 * 60000; // try again in five minutes
+    toast(`Could not get the ocean currents: ${errorText(error)}`, true);
+  }
+}
+
+// The satellites' orbits from CelesTrak, which serves each group to an address only
+// once every two hours: fetch twice a day.
+const SATELLITES_REFRESH = 12 * 60 * 60 * 1000;
+let satellitesFetched = 0;
+
+async function freshenSatellites() {
+  if (Date.now() - satellitesFetched < SATELLITES_REFRESH) return;
+  satellitesFetched = Date.now();
+  for (const [group, url] of JSON.parse(bridge.satellites_requests())) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      bridge.satellites_update(group, await response.text());
+    } catch (error) {
+      satellitesFetched = Date.now() - SATELLITES_REFRESH + 2 * 60 * 60000; // in two hours
+      toast(`Could not get the ${group} orbits: ${errorText(error)}`, true);
+    }
+  }
+}
+
 // `quiet`: a gallery card's preview, which shouldn't nag about a missing place (the
 // detail sheet asks for one where it's needed).
 function freshenFeed(item, quiet = false) {
@@ -433,6 +470,8 @@ function freshenFeed(item, quiet = false) {
   if (item.feed === "tide") freshenTide(quiet);
   if (item.feed === "globe") freshenGlobe();
   if (item.feed === "quakes") freshenQuakes();
+  if (item.feed === "currents") freshenCurrents();
+  if (item.feed === "satellites") freshenSatellites();
 }
 
 function freshenWeather(quiet) {

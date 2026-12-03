@@ -29,11 +29,13 @@ from fairyctl.scenes import (
     chaos,
     classical,
     computing,
+    currents,
     daylight,
     daynight,
     earth_map,
     engines,
     epicycles,
+    explosions,
     extras,
     fractals,
     galaxy,
@@ -47,10 +49,12 @@ from fairyctl.scenes import (
     planets,
     quakes,
     quantum,
+    satellites,
     simulations,
     sky,
     tides,
     warming,
+    wars,
     wavefunction,
     weather_live,
 )
@@ -716,7 +720,7 @@ class LiveScene:
     about: str
     brightness: int = 100
     clock: bool = False
-    feed: str = ""  # data from the web it needs: "weather", "iss", "tide", "globe" or "quakes"
+    feed: str = ""  # data from the web it needs, by name (see `frames`)
     knobs: tuple[Knob, ...] = ()  # its frames then take a Settings after the rng
 
 
@@ -805,18 +809,58 @@ SCENES: dict[str, LiveScene] = {
         feed="globe",
         knobs=globe.KNOBS,
     ),
+    "clouds": LiveScene(
+        globe.clouds,
+        globe.FPS,
+        "Earth",
+        "The clouds over the Earth right now, on a turning globe",
+        feed="globe",
+        knobs=globe.CLOUD_KNOBS,
+    ),
     "quakes": LiveScene(
         quakes.quakes,
         quakes.FPS,
         "Earth",
         "The last month's earthquakes, a day a second",
         feed="quakes",
+        knobs=quakes.KNOBS,
     ),
     "warming": LiveScene(
-        Continuous(warming.timeline),
+        warming.frames,
         warming.FPS,
         "Earth",
         "The world warming band by band, 1880 to last year",
+        knobs=warming.KNOBS,
+    ),
+    "currents": LiveScene(
+        currents.currents,
+        currents.FPS,
+        "Earth",
+        "The ocean's currents, the land left dark",
+        feed="currents",
+        knobs=currents.KNOBS,
+    ),
+    "satellites": LiveScene(
+        satellites.satellites,
+        satellites.FPS,
+        "Space",
+        "Starlink, the space stations and GPS, where they are now",
+        feed="satellites",
+        knobs=satellites.KNOBS,
+    ),
+    "nukes": LiveScene(
+        explosions.frames,
+        explosions.FPS,
+        "Earth",
+        "Every nuclear explosion, 1945 to 2017, a year a second",
+        knobs=explosions.KNOBS,
+    ),
+    "wars": LiveScene(
+        wars.frames,
+        wars.FPS,
+        "Earth",
+        "The major wars since 1914, a year a second",
+        knobs=wars.KNOBS,
     ),
     "weather": LiveScene(
         weather_live.frames,
@@ -1311,20 +1355,26 @@ def frames(
     tide: Callable[[], tides.Tide | None] = lambda: None,
     world_weather: Callable[[], globe.Globe | None] = lambda: None,
     earthquakes: Callable[[], tuple[quakes.Quake, ...] | None] = lambda: None,
+    ocean: Callable[[], currents.Currents | None] = lambda: None,
+    orbits: Callable[[], tuple[satellites.Orbit, ...] | None] = lambda: None,
     settings: Settings | None = None,
 ) -> Frames:
     """A scene's frames: random ones from `seed`, clock ones lit for `home` at `now`.
     The feeds return their latest data at each frame, or None while it isn't known:
     `weather` (shown with `flag`), `iss`, the space station's track, `tide`, the
-    sea levels nearest home, `world_weather`, the weather all over the Earth, and
-    `earthquakes`, the last month's. A scene with knobs reads them from `settings`,
+    sea levels nearest home, `world_weather`, the weather all over the Earth,
+    `earthquakes`, the last month's, `ocean`, the sea's currents, and `orbits`,
+    the satellites'. A scene with knobs reads them from `settings`,
     which may be turned while it runs."""
     scene = SCENES[name]
-    if scene.feed == "globe":
+    if scene.feed == "globe":  # the world's weather: the timelapse or the clouds now
         rng = random.Random(seed)
         return scene.frames(home, now, world_weather, rng, settings or Settings())
     if scene.feed == "quakes":
-        return scene.frames(home, now, earthquakes)
+        return scene.frames(home, now, earthquakes, settings or Settings())
+    if scene.feed in ("currents", "satellites"):
+        feed = ocean if scene.feed == "currents" else orbits
+        return scene.frames(home, now, feed, random.Random(seed), settings or Settings())
     if scene.knobs:
         return scene.frames(random.Random(seed), settings or Settings())
     if scene.feed == "weather":
