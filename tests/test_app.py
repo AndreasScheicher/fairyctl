@@ -225,11 +225,23 @@ def test_latest_keeps_the_previous_list_when_nothing_was_added():
     assert server.latest(["a/1"], ["a/1"], None, today) is None
 
 
-def test_ids_at_a_git_ref_lists_that_versions_scenes():
+def test_latest_counts_reworked_ids_as_new():
+    today = server.date(2026, 12, 4)
+    new = server.latest(["a/1", "a/2", "a/3"], ["a/1", "a/2"], None, today, {"a/1"})
+    assert new == {"date": "2026-12-04", "ids": ["a/1", "a/3"]}
+
+
+def test_revised_ids_exist_and_are_dated():
+    assert set(server.REVISED) <= set(server.ids())
+    assert all(server.date.fromisoformat(day) for day in server.REVISED.values())
+
+
+def test_known_at_a_git_ref_lists_that_versions_scenes():
     if subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True).returncode:
         pytest.skip("not in a git checkout")
-    old = server.ids_at("HEAD")
+    old, revised = server.known_at("HEAD")
     assert "live/pendulum" in old and "ambient/fire" in old
+    assert isinstance(revised, dict)
 
 
 def test_build_since_a_ref_writes_latest_or_keeps_the_previous(tmp_path):

@@ -209,7 +209,8 @@ good docs, and avoid over-engineering.
 - `fairyctl/app/`: the browser dashboard (`fairyctl app`). The page runs the package
   in Pyodide via `bridge.py` (JSON in and out, must never import bleak) and writes
   packets with Web Bluetooth from `static/app.js`. Its sections, in order: Latest
-  (ids added since the last push, from `latest.json`), Top (`bridge.TOP`), Live
+  (ids added since the last push, or reworked: dated in `server.REVISED`, from
+  `latest.json`), Top (`bridge.TOP`), Live
   (stream: Python draws each frame and its `Session` picks the packets; the page
   only paces and writes), Games (the same, with buttons from the keyboard, a touch
   pad shown on touch screens while playing, or a gamepad), Remote (the menu, tried

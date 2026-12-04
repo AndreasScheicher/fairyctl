@@ -23,7 +23,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const CARD_FPS = 8; // live previews in the gallery run at most this fast
 const VIEWS = ["Latest", "Top", "Live", "Games", "Remote", "Draw", "Loops", "Colour"];
 const VIEW_NOTES = {
-  Latest: "New since the last update.",
+  Latest: "New or reworked since the last update.",
   Top: "A first look at the best of it, live scenes and loops. Tap one to see it big, read the science behind it and send it to your light.",
   Loops: "Loops are uploaded once, up to 8 frames, and the light plays them on its own. You can close the page afterwards.",
   Live: "Live scenes are real simulations and live data, drawn here and streamed to the light frame by frame, as fast as it can take them. They never repeat, but this page has to stay open and in front. When you stop, the light keeps the last frame. Scenes marked knobs let you turn their settings while they run.",
@@ -623,7 +623,7 @@ function viewNames() {
 function viewNote(name) {
   if (name !== "Latest" || !latest.date) return VIEW_NOTES[name];
   const day = new Date(`${latest.date}T12:00`).toLocaleDateString([], { day: "numeric", month: "long" });
-  return `New in the update of ${day}.`;
+  return `New or reworked in the update of ${day}.`;
 }
 
 function groups(list = viewItems()) {

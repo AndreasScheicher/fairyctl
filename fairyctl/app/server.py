@@ -19,6 +19,7 @@ import sys
 import tempfile
 import webbrowser
 import zipfile
+from collections.abc import Collection
 from datetime import date
 from pathlib import Path
 
@@ -27,6 +28,26 @@ STATIC = Path(__file__).resolve().parent / "static"
 ZIP_NAME = "fairyctl.zip"
 LATEST_NAME = "latest.json"  # what's new since the last push, for the Latest section
 DEFAULT_PORT = 8765
+
+# Loops and scenes reworked enough to show in Latest again, with the day of the
+# rework. One counts as new when its day here isn't the day it had at the earlier
+# ref, so to show one again, give it today's date. Old entries can stay or go.
+REVISED = {
+    # Shaded through every hue where they had a few flat colours.
+    "ambient/fire": "2026-12-04",
+    "ambient/tunnel": "2026-12-04",
+    "ambient/aurora": "2026-12-04",
+    "physics/doubleslit": "2026-12-04",
+    "live/lorenz": "2026-12-04",
+    "live/aquarium": "2026-12-04",
+    # Twilight shading from gold through red to violet.
+    "live/daynight": "2026-12-04",
+    "live/daylapse": "2026-12-04",
+    "live/nightside": "2026-12-04",
+    "live/globe": "2026-12-04",
+    "live/clouds": "2026-12-04",
+    "live/satellites": "2026-12-04",
+}
 
 # Windows can map .js to text/plain from the registry, which browsers refuse to run.
 CONTENT_TYPES = {
@@ -51,19 +72,23 @@ def package_zip() -> bytes:
 
 def build(target: Path, since: str = "", previous: Path | None = None) -> None:
     """Write the static site into `target`, creating it if needed. With `since`, a git
-    ref such as the commit before a push, also latest.json: what has been added since
-    (or, if nothing has, the `previous` build's latest.json, while its items last)."""
+    ref such as the commit before a push, also latest.json: what has been added or
+    reworked (see REVISED) since (or, if nothing has, the `previous` build's
+    latest.json, while its items last)."""
     shutil.copytree(STATIC, target, dirs_exist_ok=True)
     (target / ZIP_NAME).write_bytes(package_zip())
     if since or previous:
         before = previous_latest = None
+        reworked: set[str] = set()
         try:
-            before = ids_at(since) if since else None
+            if since:
+                before, revised_before = known_at(since)
+                reworked = {i for i, day in REVISED.items() if revised_before.get(i) != day}
         except (OSError, subprocess.CalledProcessError) as error:
             print(f"Can't list what {since} had ({error}), so nothing counts as new")
         if previous and previous.is_file():
             previous_latest = json.loads(previous.read_text(encoding="utf-8"))
-        new = latest(ids(), before or ids(), previous_latest, date.today())
+        new = latest(ids(), before or ids(), previous_latest, date.today(), reworked)
         if new:
             (target / LATEST_NAME).write_text(json.dumps(new), encoding="utf-8")
 
@@ -76,7 +101,7 @@ def ids() -> list[str]:
     return [*catalog.ITEMS, *(f"live/{name}" for name in live.SCENES)]
 
 
-# Run in a copy of an older fairyctl, which may not have live scenes yet.
+# Run in a copy of an older fairyctl, which may not have live scenes or REVISED yet.
 _IDS_SCRIPT = """
 import json
 from fairyctl import catalog
@@ -85,12 +110,17 @@ try:
     scenes = [f"live/{name}" for name in live.SCENES]
 except ImportError:
     scenes = []
-print(json.dumps([*catalog.ITEMS, *scenes]))
+try:
+    from fairyctl.app.server import REVISED as revised
+except ImportError:
+    revised = {}
+print(json.dumps({"ids": [*catalog.ITEMS, *scenes], "revised": revised}))
 """
 
 
-def ids_at(ref: str) -> list[str]:
-    """The ids that the package had at a git ref, from a copy of it at that ref."""
+def known_at(ref: str) -> tuple[list[str], dict[str, str]]:
+    """The ids that the package had at a git ref, and its REVISED then, from a copy
+    of it at that ref."""
     repo = PACKAGE.parent
     archive = subprocess.run(
         ["git", "archive", "--format=zip", ref, PACKAGE.name],
@@ -109,15 +139,22 @@ def ids_at(ref: str) -> list[str]:
             text=True,
             check=True,
         ).stdout
-    return json.loads(out)
+    known = json.loads(out)
+    return known["ids"], known["revised"]
 
 
-def latest(now: list[str], before: list[str], previous: dict | None, today: date) -> dict | None:
-    """What the app's Latest section shows: the ids added since `before`, in the
-    app's order, dated today. If none were, the previous list, without the items
-    since removed. None if there's nothing to show."""
+def latest(
+    now: list[str],
+    before: list[str],
+    previous: dict | None,
+    today: date,
+    reworked: Collection[str] = (),
+) -> dict | None:
+    """What the app's Latest section shows: the ids added since `before`, or
+    `reworked`, in the app's order, dated today. If none were, the previous list,
+    without the items since removed. None if there's nothing to show."""
     old = set(before)
-    added = [i for i in now if i not in old]
+    added = [i for i in now if i not in old or i in reworked]
     if added:
         return {"date": today.isoformat(), "ids": added}
     if previous:

@@ -203,8 +203,8 @@ Start-Process fairyctl -ArgumentList cycle -WindowStyle Hidden -RedirectStandard
 
 The [web app](https://andreasscheicher.github.io/fairyctl/) has these sections:
 
-- **Latest**: what the last update added, when it added any scenes. The page opens
-  here, or on Top if there's nothing new.
+- **Latest**: what the last update added or reworked, when it touched any scenes. The
+  page opens here, or on Top if there's nothing new.
 - **Top**: a first look at the best live scenes and loops.
 - **Live**: every live scene, running in the page. **Stream to light** sends it frame
   by frame, at the pace the light keeps up with, until you press **Stop** or start
@@ -221,7 +221,8 @@ The [web app](https://andreasscheicher.github.io/fairyctl/) has these sections:
 - **Colour**: one colour or one of the built-in presets.
 
 Latest comes from the Pages build: `fairyctl app --build DIR --since REF` compares
-the scenes with those at a git ref (the commit before the push), and keeps the
+the scenes with those at a git ref (the commit before the push), counts those
+given a new date in `REVISED` (in `fairyctl/app/server.py`) as new too, and keeps the
 previous list (`--previous-latest`) while a push adds nothing. `fairyctl app --since
 origin/main` previews it locally with what you haven't pushed yet.
 
