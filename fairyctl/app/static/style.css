@@ -408,6 +408,42 @@ input[type="text"] {
 .game-controls { margin: 10px 0 0; font-size: 0.9rem; line-height: 1.4; }
 .keys-hint { margin-top: 6px; }
 
+/* Remote: the menu the light's remote steers, tried out here. */
+.remote { display: grid; gap: 12px; align-items: start; }
+.remote-screen { display: grid; gap: 8px; width: min(100%, 480px, 62vh); justify-self: center; }
+#remote-canvas { width: 100%; aspect-ratio: 1; border-radius: 14px; background: #050608; display: block; }
+.remote-label { margin: 0; min-height: 1.4em; color: var(--muted); text-align: center; }
+.remote-side { display: grid; gap: 12px; }
+.remote-side h2, .remote-side .hint { margin: 0; }
+.remote-pad { display: flex; gap: 14px; justify-content: center; }
+.remote-button {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.3rem;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+}
+.remote-button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.remote-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; }
+.remote-shortcuts button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+@media (min-width: 900px) {
+  .remote { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+
 /* The touch pad, while playing where the main pointer is a finger. */
 .dpad, .ab { display: none; }
 .dpad {

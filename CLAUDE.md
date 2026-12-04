@@ -44,9 +44,21 @@ good docs, and avoid over-engineering.
   `grid[y][x]` of RGB tuples.
 - `fairyctl/cli.py`: argparse CLI. `show <id>` uploads any catalog loop, `stream <id>`
   plays a live scene (or a loop) frame by frame, `play <game>` streams a game played
-  with the terminal's keys; plus scan, info, on, off, color, rgb,
+  with the terminal's keys, `menu` streams the menu steered with the light's own
+  remote; plus scan, info, on, off, color, rgb,
   preset, picture, animation, weather, tram, dashboard, cycle, ambient, holiday, advent,
   drawing, app, demo, listen and raw.
+- `fairyctl/menu.py`: the remote's menu, pure and asked for pictures by time (`at`):
+  every live scene in one carousel strip (`strip`: each category's icon card, then
+  its scenes), the selected one live at 10x10, neighbours at 6x6, each in a frame
+  that slides and grows with it. Three buttons: LEFT, RIGHT, OK. A double OK goes a
+  level up (scenes, categories with Settings first, settings), so a single OK in
+  the menu waits `DOUBLE` seconds. `Corners` draws the weather and next tram over a
+  playing scene, switched in the settings. `icons.py` has its pixel-art icons.
+- `fairyctl/remote.py`: the light's remote as menu buttons, from its status packets
+  (`Reader`), and `steer`, which says what the player does with its stream: keep,
+  stop (light off), restart (a shortcut showed the light's own animation) or reset
+  (`curtain.live_brightness` after brightness -/+, which are LEFT and RIGHT).
 - `fairyctl/render.py`: `Canvas` (with `line`, `ring` and `disc`), pixel fonts (`SMALL` 3x5, `BIG` 4x7), `preview()` for
   the terminal. Pixels can only be a full hue, white or off, so design bold pixel art.
 - `fairyctl/cycle.py`: the outer loop for `fairyctl cycle`: places in turn, the
@@ -200,7 +212,9 @@ good docs, and avoid over-engineering.
   (ids added since the last push, from `latest.json`), Top (`bridge.TOP`), Live
   (stream: Python draws each frame and its `Session` picks the packets; the page
   only paces and writes), Games (the same, with buttons from the keyboard, a touch
-  pad shown on touch screens while playing, or a gamepad), Draw, Loops (upload) and
+  pad shown on touch screens while playing, or a gamepad), Remote (the menu, tried
+  with on-screen buttons or streamed and steered with the light's remote), Draw,
+  Loops (upload) and
   Colour. Loops' frames are drawn lazily (`item_frames`: on screen first, the rest
   when idle), as drawing them all held the page up for seconds. Starting anything on
   the light stops a running stream first. Scenes that need the weather's place

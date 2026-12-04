@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from fairyctl import catalog, games, streaming
+from fairyctl import catalog, games, protocol, streaming
 from fairyctl.app import bridge, server
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
@@ -293,3 +293,39 @@ def test_currents_and_satellites_draw_what_the_page_fetched():
         bridge.live_open(name, name, 0)
         assert len(bridge.live_next(name)) == 400 * 6
         bridge.live_close(name)
+
+
+def test_menu_runs_through_the_bridge():
+    bridge.menu_open(5, now=0.0)
+    first = json.loads(bridge.menu_frame(0.0))
+    assert len(first["pixels"]) == 400 * 6 and not first["browsing"]
+    bridge.menu_press("ok", 1.0)
+    bridge.menu_press("right", 1.5)
+    shown = json.loads(bridge.menu_frame(2.0))
+    assert shown["browsing"] and shown["label"] != first["label"]
+    bridge.menu_jump("Christmas", 2.5)
+    assert json.loads(bridge.menu_frame(3.0))["label"] == "Christmas"
+    bridge.menu_corners(True, True)
+    assert json.loads(bridge.menu_frame(3.1))["corners"] == {"weather": True, "tram": True}
+    bridge.menu_press("ok", 3.5)  # into Christmas, once it can't be a double click
+    bridge.menu_frame(4.5)
+    bridge.menu_press("ok", 5.0)  # and play its first scene
+    assert not json.loads(bridge.menu_frame(6.0))["browsing"]
+
+
+def test_menu_streams_and_the_remote_steers_it():
+    bridge.menu_open(5, now=0.0)
+    begin = json.loads(bridge.menu_stream_begin(0.0))
+    assert begin and all(len(step) == 2 for step in begin)
+    assert json.loads(bridge.menu_stream_frame(0.1))["packets"]  # the first frame, whole
+    assert json.loads(bridge.menu_stream_frame(0.2, send=False))["packets"] == []
+    dimmer = protocol.frame(0x01, bytes.fromhex("00 00 00 01 02 c9 00 37"))  # 55 %
+    note = json.loads(bridge.menu_notified(dimmer.hex(), 1.0))
+    assert note["pressed"] == "left" and note["action"] == "reset"
+    assert note["packets"] == ["aad0040046640028"]
+    santa = protocol.frame(0x01, bytes.fromhex("00 00 00 01 02 01 00 37"))
+    note = json.loads(bridge.menu_notified(santa.hex(), 2.0))
+    assert note["pressed"] == "Christmas" and note["action"] == "restart"
+    assert json.loads(bridge.menu_frame(2.5))["label"] == "Christmas"
+    assert json.loads(bridge.menu_notified("aa0200ac", 3.0)) == {"action": "keep"}
+    bridge.stream_end(70)

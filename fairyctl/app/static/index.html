@@ -149,6 +149,35 @@
         <button id="game-stream" class="button primary wide needs-light" disabled>Play on the light</button>
       </div>
     </section>
+    <section id="remote" class="remote" hidden>
+      <div class="remote-screen">
+        <canvas id="remote-canvas" width="480" height="480" role="img" aria-label="The curtain, 20 by 20 pixels"></canvas>
+        <p id="remote-label" class="remote-label" aria-live="polite"></p>
+      </div>
+      <div class="panel remote-side">
+        <h2>Remote</h2>
+        <p class="hint">
+          A try-out of the menu the light's own remote will steer. While a scene plays, the
+          brightness buttons switch scenes and the 4-way arrows open the menu; in the menu they
+          move through it and pick. Keyboard: ← and →, Enter or Space.
+        </p>
+        <div class="remote-pad">
+          <button class="remote-button" data-menu="left" aria-label="Brightness minus: back">☀−</button>
+          <button class="remote-button" data-menu="ok" aria-label="4-way arrows: menu and pick">✥</button>
+          <button class="remote-button" data-menu="right" aria-label="Brightness plus: next">☀+</button>
+        </div>
+        <button id="remote-stream" class="button primary wide needs-light" disabled>Stream to the light</button>
+        <button id="remote-stop" class="button wide" hidden>Stop streaming</button>
+        <p class="hint">
+          While it streams, the light's own remote steers the menu too: brightness − and +,
+          the 4-way arrows (or speed), and the shortcut buttons below.
+        </p>
+        <p class="hint">Shortcuts jump to a category. On the light they first flash its own animation.</p>
+        <div id="remote-shortcuts" class="remote-shortcuts"></div>
+        <label class="check"><input id="corner-weather" type="checkbox"> Weather in the corner</label>
+        <label class="check"><input id="corner-tram" type="checkbox"> Next tram in the corner (made up here)</label>
+      </div>
+    </section>
   </main>
 
   <aside id="detail" class="detail" hidden aria-labelledby="detail-title">

@@ -14,15 +14,26 @@ from __future__ import annotations
 import dataclasses
 import json
 import random
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from urllib.parse import urlencode
 
-from fairyctl import catalog, drawing, flags, games, protocol, streaming
+from fairyctl import catalog, drawing, flags, games, icons, menu, protocol, remote, streaming
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine
 from fairyctl.render import as_shown
-from fairyctl.scenes import currents, globe, live, notes, quakes, satellites, sky, tides, weather
+from fairyctl.scenes import (
+    currents,
+    globe,
+    live,
+    notes,
+    quakes,
+    satellites,
+    sky,
+    tides,
+    tram,
+    weather,
+)
 from fairyctl.scenes.knobs import Settings
 
 LIVE_WEATHER = "weather/live"
@@ -68,6 +79,9 @@ _settings: dict[str, Settings] = {}
 _session: streaming.Session | None = None
 _streamed: curtain.Grid | None = None  # the last picture the stream sent
 _play: engine.Play | None = None
+_menu: menu.Menu | None = None  # the remote's menu, and the page's time zone for it
+_menu_zone: tzinfo = UTC
+_reader = remote.Reader()  # presses on the light's remote, read while the menu streams
 # The weather the page fetched last, and its flag, for the live weather scene.
 _weather: dict[str, weather.Weather | str | None] = {"now": None, "flag": None}
 # The space station's track the page fetched last, for the ISS scene.
@@ -96,6 +110,7 @@ def light_settings() -> str:
             "weather_query": weather.query(0, 0),
             "weather_url": weather.API_URL,
             "top": TOP,
+            "menu_brightness": remote.HOME_BRIGHTNESS,
         }
     )
 
@@ -205,10 +220,14 @@ def live_scenes() -> str:
 def live_open(key: str, name: str, seed: int, home: str = "", utc_offset: int = 0) -> None:
     """Start a live scene's frames under `key`. `home` is JSON [latitude, longitude]
     or empty; `utc_offset` is the browser's in minutes, as Pyodide's clock is UTC."""
+    _step_of[key] = 0
+    _live[key] = _timeline(name, seed, home, utc_offset)
+
+
+def _timeline(name: str, seed: int, home: str, utc_offset: int) -> live.Timeline:
     zone = timezone(timedelta(minutes=utc_offset))
     place = tuple(json.loads(home)) if home else None
-    _step_of[key] = 0
-    _live[key] = live.timeline(
+    return live.timeline(
         name,
         seed,
         settings=_settings_of(name),
@@ -410,6 +429,111 @@ def game_tick(pressed: str, held: str, now: float) -> str:
             "over": _play.over,
         }
     )
+
+
+def menu_open(seed: int, home: str = "", utc_offset: int = 0, now: float = 0.0) -> None:
+    """Start the remote's menu (fairyctl.menu) over every live scene, the Top ones
+    first. `now` is in seconds, on the clock the page keeps using for the menu."""
+    global _menu, _menu_zone
+    rng = random.Random(seed)
+    zone = timezone(timedelta(minutes=utc_offset))
+
+    def open_scene(name: str) -> tuple[live.Timeline, float]:
+        return _timeline(name, rng.randrange(2**31), home, utc_offset), live.SCENES[name].fps
+
+    favourites = [i.removeprefix("live/") for i in TOP if i.removeprefix("live/") in live.SCENES]
+    cards = menu.strip({name: s.group for name, s in live.SCENES.items()}, favourites)
+    corners = menu.Corners(weather=lambda: _weather["now"] or DEMO_WEATHER, tram=_demo_tram)
+    _menu, _menu_zone = menu.Menu(cards, open_scene, now, corners=corners), zone
+
+
+def menu_press(button: str, now: float) -> None:
+    """A press of LEFT, RIGHT or OK (the remote's brightness -, + and 4-way arrows)."""
+    _the_menu().press(button, now)
+
+
+def menu_jump(group: str, now: float) -> None:
+    """A shortcut button: open the menu at a category."""
+    _the_menu().jump(group, now)
+
+
+def menu_corners(show_weather: bool, show_tram: bool) -> None:
+    """Show the weather (the page's last, else made up) and a made-up next tram in
+    the corners while a scene plays, as the menu's settings do. The browser can't
+    ask OVapi for the real tram."""
+    _the_menu().corners.show.update({icons.WEATHER: show_weather, icons.TRAM: show_tram})
+
+
+def menu_frame(now: float) -> str:
+    """The menu's picture at `now`, as shown colours, and what it shows in words."""
+    the_menu = _the_menu()
+    grid = the_menu.at(now)
+    return json.dumps(_menu_state(the_menu, grid))
+
+
+def _menu_state(the_menu: menu.Menu, grid: curtain.Grid) -> dict:
+    return {
+        "pixels": _pixels(grid),
+        "label": the_menu.label(),
+        "browsing": the_menu.browsing,
+        "corners": the_menu.corners.show,
+    }
+
+
+DEMO_WEATHER = weather.Weather(8.0, 6.0, 4.0, 80, 61, True)  # made up: 8 °C and rain
+
+
+def menu_stream_begin(now: float) -> str:
+    """Start (or start again) streaming the menu: the packets that open a live
+    session, at the brightness the remote's presses are read against."""
+    global _session, _streamed
+    _reader.brightness = remote.HOME_BRIGHTNESS
+    _session, _streamed = streaming.Session(now), None
+    return _steps(curtain.live_begin(remote.HOME_BRIGHTNESS))
+
+
+def menu_stream_frame(now: float, send: bool = True) -> str:
+    """The menu's picture at `now` and, if `send` and the light can take more, the
+    packets to send now (stream_frame for the menu)."""
+    global _streamed
+    the_menu = _the_menu()
+    grid = the_menu.at(now)
+    packets = []
+    ready = send and _session is not None and _session.ready(now)
+    if ready and (grid is not _streamed or _session.behind):
+        packets = _session.packets(grid, now)
+        _streamed = grid
+    return json.dumps(_menu_state(the_menu, grid) | {"packets": [p.hex() for p in packets]})
+
+
+def menu_notified(hex_bytes: str, now: float) -> str:
+    """Every notification while the menu streams: info replies set the pace, and a
+    status is a press on the light's remote, which steers the menu. What was
+    pressed, the status in words, and what to do with the stream: "keep", "stop"
+    (the light is off), "restart" (menu_stream_begin again) or "reset" (send the
+    packets that come with it: they set the brightness back)."""
+    stream_notified(hex_bytes, now)
+    status = protocol.parse_notification(bytes.fromhex(hex_bytes)).status
+    if status is None:
+        return json.dumps({"action": remote.KEEP})
+    pressed, action = remote.steer(_the_menu(), _reader, status, now)
+    packets = [remote.RESET_PACKET.hex()] if action == remote.RESET else []
+    return json.dumps(
+        {"pressed": pressed, "status": str(status), "action": action, "packets": packets}
+    )
+
+
+def _the_menu() -> menu.Menu:
+    if _menu is None:
+        raise RuntimeError("no menu: call menu_open first")
+    return _menu
+
+
+def _demo_tram() -> tuple[tram.Departure, datetime]:
+    """A made-up tram every ten minutes, so the corner counts down."""
+    now = datetime.now(_menu_zone).replace(tzinfo=None)
+    due = now.replace(second=0, microsecond=0) + timedelta(minutes=10 - now.minute % 10)
+    return tram.Departure("1", "Demo", due), now
 
 
 def describe(hex_bytes: str) -> str:

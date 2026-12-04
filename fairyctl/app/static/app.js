@@ -21,13 +21,14 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const CARD_FPS = 8; // live previews in the gallery run at most this fast
-const VIEWS = ["Latest", "Top", "Live", "Games", "Draw", "Loops", "Colour"];
+const VIEWS = ["Latest", "Top", "Live", "Games", "Remote", "Draw", "Loops", "Colour"];
 const VIEW_NOTES = {
   Latest: "New since the last update.",
   Top: "A first look at the best of it, live scenes and loops. Tap one to see it big, read the science behind it and send it to your light.",
   Loops: "Loops are uploaded once, up to 8 frames, and the light plays them on its own. You can close the page afterwards.",
   Live: "Live scenes are real simulations and live data, drawn here and streamed to the light frame by frame, as fast as it can take them. They never repeat, but this page has to stay open and in front. When you stop, the light keeps the last frame. Scenes marked knobs let you turn their settings while they run.",
   Games: "Games played here and streamed live to the light: arrows on a keyboard, the touch pad on a phone, or a gamepad. Keep this page open and in front.",
+  Remote: "The menu for the light's own remote, tried out here before it runs on the light.",
   Draw: "Draw your own pictures and loops of up to 8 frames.",
   Colour: "One colour for the whole light, or one of its built-in presets.",
 };
@@ -168,7 +169,8 @@ const light = {
       const notify = await service.getCharacteristic(settings.notify);
       notify.addEventListener("characteristicvaluechanged", (event) => {
         const hex = toHex(new Uint8Array(event.target.value.buffer)).replaceAll(" ", "");
-        if (streaming.item) bridge.stream_notified(hex, clock());
+        if (streaming.item && streaming.item.menu) remote.notes.push(hex);
+        else if (streaming.item) bridge.stream_notified(hex, clock());
         else log(`<- ${bridge.describe(hex)}`);
       });
       await notify.startNotifications();
@@ -676,6 +678,8 @@ function showView(name) {
   $("games").hidden = name !== "Games";
   if (name !== "Games") stopGame();
   else if (!game.running) showGame(load("game", null));
+  $("remote").hidden = name !== "Remote";
+  if (name === "Remote") showRemote();
   $("gallery").hidden = !GALLERIES.includes(name);
   const weatherTab = name === "Loops" && groupTab.Loops === "Weather";
   $("weather-live").hidden = !weatherTab;
@@ -1939,6 +1943,137 @@ function wireGestures() {
   for (const type of ["pointerup", "pointercancel"]) area.addEventListener(type, onGestureEnd);
 }
 
+// Remote: the menu the light's own remote steers (fairyctl.menu), tried out here.
+// Python draws each picture; this page keeps the pace and turns clicks and keys into
+// the remote's three clean buttons, plus its shortcut buttons.
+
+const REMOTE_FPS = 30;
+const REMOTE_KEYS = { ArrowLeft: "left", ArrowRight: "right", Enter: "ok", " ": "ok" };
+// The remote's shortcut buttons, by their picture, and the category each opens.
+const SHORTCUTS = [
+  ["❤️", "Favourites"], ["🎅", "Christmas"], ["🐾", "Life"], ["🔲", "Computing"],
+  ["🎆", "Ambient"], ["T", "Maths"], ["🏪", "Machines"], ["🎃", "Space"],
+  ["🎨", "Physics"], ["🎵", "Quantum"], ["⬇️", "Earth"],
+];
+const remote = { opened: false, last: 0, notes: [] }; // notes: notifications while streaming
+
+function showRemote() {
+  if (!remote.opened) {
+    const place = load("place", null);
+    const home = place ? JSON.stringify([place.lat, place.lon]) : "";
+    bridge.menu_open(randomSeed(), home, -new Date().getTimezoneOffset(), clock());
+    remote.opened = true;
+    setCorners();
+  }
+  requestAnimationFrame(remoteTick);
+}
+
+function remoteTick(time) {
+  if (view !== "Remote") return;
+  const streamingMenu = streaming.item && streaming.item.menu; // the stream draws then
+  if (!streamingMenu && !document.hidden && time - remote.last >= 1000 / REMOTE_FPS) {
+    remote.last = time;
+    showRemoteFrame(JSON.parse(bridge.menu_frame(clock())));
+  }
+  requestAnimationFrame(remoteTick);
+}
+
+function showRemoteFrame(frame) {
+  const canvas = $("remote-canvas");
+  drawFrame(canvas.getContext("2d"), fromHex(frame.pixels), canvas.width);
+  $("remote-label").textContent = frame.browsing ? `Menu · ${frame.label}` : frame.label;
+  // The menu's own settings may have switched a corner: keep the boxes in step.
+  $("corner-weather").checked = frame.corners.weather;
+  $("corner-tram").checked = frame.corners.tram;
+}
+
+// Stream the menu: Python draws it and picks the packets, as for a live scene, and the
+// light's notifications come back to Python, where its remote's presses steer the menu.
+async function streamRemote() {
+  await withLight(async () => {
+    if (!remote.opened) showRemote();
+    remote.notes = [];
+    await light.run(JSON.parse(bridge.menu_stream_begin(clock())));
+    Object.assign(streaming, { item: { name: "the menu", menu: true }, stop: false });
+    setBusy(true);
+    updateRemoteButtons();
+    log("streaming the menu");
+    let due = performance.now();
+    let paused = false; // the light was switched off with its remote
+    try {
+      while (!streaming.stop && light.connected) {
+        for (const hex of remote.notes.splice(0)) {
+          const note = JSON.parse(bridge.menu_notified(hex, clock()));
+          if (note.status) log(`remote: ${note.pressed || "-"} (${note.status})`);
+          paused = note.action === "stop" || (paused && note.action !== "restart");
+          if (note.action === "restart") await light.run(JSON.parse(bridge.menu_stream_begin(clock())));
+          for (const packet of note.packets || []) await light.send(fromHex(packet), true);
+        }
+        const frame = JSON.parse(bridge.menu_stream_frame(clock(), !paused));
+        if (!document.hidden) showRemoteFrame(frame);
+        for (const hex of frame.packets) await light.send(fromHex(hex), true);
+        due = Math.max(due + 1000 / MAX_FPS, performance.now()); // don't race to catch up
+        await sleep(due - performance.now());
+      }
+    } finally {
+      const end = JSON.parse(bridge.stream_end(settings.menu_brightness));
+      streaming.item = null;
+      if (light.connected && !paused) await light.run(end);
+      updateRemoteButtons();
+      log("stopped streaming the menu");
+    }
+  });
+}
+
+function updateRemoteButtons() {
+  const on = Boolean(streaming.item && streaming.item.menu);
+  $("remote-stream").hidden = on;
+  $("remote-stop").hidden = !on;
+}
+
+function remotePress(button) {
+  if (!remote.opened) return;
+  bridge.menu_press(button, clock());
+  const el = document.querySelector(`[data-menu="${button}"]`);
+  el.classList.add("on");
+  setTimeout(() => el.classList.remove("on"), 150);
+}
+
+function setCorners() {
+  const corners = { weather: $("corner-weather").checked, tram: $("corner-tram").checked };
+  save("menu-corners", corners);
+  if (remote.opened) bridge.menu_corners(corners.weather, corners.tram);
+}
+
+function wireRemote() {
+  $("remote-stream").addEventListener("click", streamRemote);
+  $("remote-stop").addEventListener("click", stopStream);
+  document.querySelectorAll("[data-menu]").forEach((button) =>
+    button.addEventListener("click", () => remotePress(button.dataset.menu)),
+  );
+  $("remote-shortcuts").replaceChildren(
+    ...SHORTCUTS.map(([picture, group]) => {
+      const button = document.createElement("button");
+      button.textContent = picture;
+      button.title = button.ariaLabel = `${group}`;
+      button.addEventListener("click", () => remote.opened && bridge.menu_jump(group, clock()));
+      return button;
+    }),
+  );
+  const corners = load("menu-corners", { weather: false, tram: false });
+  $("corner-weather").checked = corners.weather;
+  $("corner-tram").checked = corners.tram;
+  for (const id of ["corner-weather", "corner-tram"]) $(id).addEventListener("change", setCorners);
+  document.addEventListener("keydown", (event) => {
+    if (view !== "Remote" || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    if (event.target.closest && event.target.closest("input, select, textarea")) return;
+    const button = REMOTE_KEYS[event.key];
+    if (!button) return;
+    event.preventDefault();
+    remotePress(button);
+  });
+}
+
 function wireGames() {
   wireGestures();
   document.addEventListener("keydown", (event) => onKey(event, true));
@@ -2033,6 +2168,7 @@ async function boot() {
   wire();
   wireEditor();
   wireGames();
+  wireRemote();
   // Fetched while Python loads. latest.json only exists on the published site.
   const archive = fetch("fairyctl.zip").then((response) => {
     if (!response.ok) throw new Error(`fairyctl.zip: HTTP ${response.status}`);
