@@ -242,7 +242,11 @@ good docs, and avoid over-engineering.
   `DA` packet at once and keeps the pixels not sent, so frames can be streamed as diffs
   (`fairyctl stream`). Found in the app's own Android log, which prints every packet.
   The app's `C4` (no reply) and `D0` action `06` aren't understood or sent.
-- Not yet decoded: status notifications (`aa 01 ...`) and what most presets look like.
+- Status notifications (`aa 01 ...`, confirmed): sent after every press on the light's
+  remote, also during fairyctl's pictures and streams (which report as scene 201), with
+  power, mode, scene, brightness and timer; `Notification.status` decodes them. Plan:
+  the Pi steers its programs with the remote this way.
+- Not yet decoded: the status's music mode bytes and what most presets look like.
 - The `AA <cmd> <len> <payload> <checksum>` frame is inferred, not documented anywhere,
   but every packet seen so far fits it.
 - Reconnecting right after a command usually times out once on Windows. `Light.connect`

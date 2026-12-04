@@ -1,7 +1,9 @@
 import pytest
 
 from fairyctl.protocol import (
+    Mode,
     NotificationKind,
+    Status,
     checksum,
     frame,
     from_hex,
@@ -57,6 +59,38 @@ def test_parse_status():
     note = parse_notification(bytes.fromhex("aa 01 02 01 00 ae"))
     assert note.kind is NotificationKind.STATUS
     assert note.checksum_ok
+
+
+def test_status_in_scene_mode():
+    # Layout seen on real hardware after remote presses: timer, power, mode, scene, brightness.
+    note = parse_notification(frame(0x01, bytes.fromhex("00 00 0e 01 02 2a 00 37")))
+    assert note.status == Status(on=True, mode=Mode.SCENE, timer=14, scene=0x2A, brightness=55)
+    assert str(note).endswith("(on, scene, #42, 55%, timer 14)")
+
+
+def test_status_off():
+    status = parse_notification(frame(0x01, bytes.fromhex("00 00 00 00 02 05 00 64"))).status
+    assert not status.on
+    assert status.scene == 5
+
+
+def test_status_in_colour_mode():
+    note = parse_notification(frame(0x01, bytes.fromhex("00 00 00 01 01 00 78 01 f4 03 e8")))
+    assert note.status == Status(
+        on=True, mode=Mode.COLOUR, timer=0, hue=120, saturation=500, brightness=100
+    )
+
+
+def test_status_in_unknown_layout_keeps_what_is_shared():
+    # Music mode sends a longer payload that isn't decoded yet.
+    payload = bytes.fromhex("00 00 00 01 03 10 20 03 e8 00 00 03 e8")
+    status = parse_notification(frame(0x01, payload)).status
+    assert status == Status(on=True, mode=Mode.MUSIC, timer=0)
+
+
+def test_status_is_none_for_short_or_other_notifications():
+    assert parse_notification(bytes.fromhex("aa 01 02 01 00 ae")).status is None
+    assert parse_notification(bytes.fromhex("aa 02 00 ac")).status is None
 
 
 def test_short_status_is_not_mistaken_for_ack():

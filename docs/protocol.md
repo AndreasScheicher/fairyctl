@@ -88,11 +88,16 @@ Presets I've identified so far:
 |--------|-----------------|
 | 1      | Santa animation |
 
+The status packet (below) reports more of the light's own animations by number,
+chosen with the remote. These haven't been tried with the preset command yet:
+2 snow, 7 pumpkin, 18 flower, 58 text, 64 dinosaur, 68 Einstein, 116 fireworks,
+124 shopping figure, 125 sale sign, 126 price tag.
+
 ## Notifications
 
 | Starts with | Length | Meaning                         |
 |-------------|--------|---------------------------------|
-| `AA 01`     | varies | status packet, not decoded yet  |
+| `AA 01`     | varies | status, see below               |
 | `AA ..`     | 4      | ACK, for example `AA 02 00 AC`  |
 
 ✅ My light acknowledges every command I've tested with a 4-byte ACK:
@@ -105,6 +110,51 @@ Presets I've identified so far:
 
 💭 The ACK seems to be an empty frame (`AA <command> 00 <checksum>`) that echoes
 the command byte of the packet it acknowledges.
+
+### Command `01`: status ✅
+
+The light sends its state after every press on its remote control, even a press
+that changes nothing (brightness already at its limit). It does this in every mode
+I've tried: its own animations, an uploaded picture and a live stream. So a
+connected program can notice the remote and react to it.
+
+In scene mode the payload has 8 bytes:
+
+```
+AA 01 08 00 <timer> <timer> <power> 02 <scene> 00 <brightness> <checksum>
+```
+
+| Byte       | Values seen                                                       |
+|------------|-------------------------------------------------------------------|
+| timer      | `00` none, `0E` after the remote's 1H, `38` after 4H (both bytes) |
+| power      | `00` off, `01` on                                                 |
+| mode       | `01` colour, `02` scene, `03` music                               |
+| scene      | the built-in animation's number; `C9` (201) while a picture or stream from fairyctl shows |
+| brightness | percent, 25 to 100 in steps of 15 from the remote                 |
+
+In colour mode the payload has 11 bytes: the same first five, then hue (0–359),
+saturation (0–1000) and brightness (0–1000), two bytes each, like the colour
+command. Music mode sends 13 bytes that aren't decoded yet. `fairyctl listen`
+decodes the rest, for example `(on, scene, #125, 40%, timer 14)`.
+
+What each remote button reports:
+
+| Button                         | Status change                                  |
+|--------------------------------|------------------------------------------------|
+| power                          | power byte                                     |
+| brightness + / −               | brightness ±15                                 |
+| 1H, 4H, timer off              | timer bytes                                    |
+| up / down arrows               | scene ±1 (from 201, up gives scene 1)          |
+| theme buttons (Santa, pumpkin, …) | a scene from that theme; pressed again, the next one |
+| palette                        | colour mode                                    |
+| music note                     | music mode                                     |
+| speed ±, 4-way arrows, mirror  | nothing changes, but the status is still sent  |
+| play/skip                      | nothing is sent                                |
+
+Pressing a theme button or an arrow ends fairyctl's picture or stream: the light
+starts its own animation. A stream that keeps sending pixels then mixes into that
+animation (flashing lines, a too-fast snow), so a program should stop streaming as
+soon as the scene leaves 201.
 
 ### Command `04`: power countdown
 
@@ -354,6 +404,7 @@ pixels that changed.
 
 ## Open questions
 
-- What do the status packets contain (power, mode, colour)? I haven't seen an `AA 01` yet.
+- What do the status's music mode bytes and its first byte mean, and why does the timer
+  count 14 an hour? Are its scene numbers the same as the preset command's?
 - What do presets 2–58 look like, and are they the same on every Hello Fairy model?
 - Are there commands for speed, timers or music mode?
