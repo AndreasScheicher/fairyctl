@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import dataclasses
 import io
 import itertools
@@ -17,11 +18,24 @@ from pathlib import Path
 
 from bleak.exc import BleakDeviceNotFoundError, BleakError
 
-from fairyctl import catalog, config, cycle, display, drawing, games, patterns, protocol, render
+from fairyctl import (
+    catalog,
+    config,
+    cycle,
+    display,
+    drawing,
+    games,
+    menu,
+    patterns,
+    protocol,
+    remote,
+    render,
+)
 from fairyctl.device import Light, NotificationHandler, scan
 from fairyctl.drivers import hello_fairy as hf
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.games import engine, keyboard
+from fairyctl.icons import TRAM, WEATHER
 from fairyctl.scenes import (
     advent,
     ambient,
@@ -606,6 +620,89 @@ async def cmd_app(args: argparse.Namespace) -> None:
         server.serve(args.port, open_browser=not args.no_browser, since=args.since)
 
 
+async def cmd_menu(args: argparse.Namespace) -> None:
+    """The menu of live scenes, streamed and steered with the light's own remote."""
+    from fairyctl.app.bridge import TOP
+
+    home = home_point(args.config)
+
+    def open_scene(name: str) -> tuple[live.Timeline, float]:
+        timeline, pace, _ = stream_source(f"live/{name}", home)
+        return timeline, pace
+
+    favourites = [i.removeprefix("live/") for i in TOP if i.removeprefix("live/") in live.SCENES]
+    cards = menu.strip({name: s.group for name, s in live.SCENES.items()}, favourites)
+    clock = time.perf_counter
+    the_menu = menu.Menu(cards, open_scene, clock(), corners=menu_corners(args))
+    reader = remote.Reader()
+    statuses: asyncio.Queue[protocol.Status] = asyncio.Queue()
+
+    def on_note(data: bytes) -> None:
+        status = protocol.parse_notification(data).status
+        if status is not None:
+            statuses.put_nowait(status)
+
+    light = Light(args.address, hf.WRITE_CHAR, hf.NOTIFY_CHAR, on_notification=on_note)
+    task: asyncio.Task | None = None
+
+    async def restart() -> asyncio.Task:
+        """Stream the menu afresh, at the brightness the reader expects."""
+        nonlocal task
+        await stop()
+        reader.brightness = remote.HOME_BRIGHTNESS
+        task = asyncio.create_task(
+            display.play(light, lambda _: the_menu.at(clock()), 1.0, 1.0, remote.HOME_BRIGHTNESS)
+        )
+        return task
+
+    async def stop() -> None:
+        nonlocal task
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            task = None
+
+    print("Streaming the menu. On the remote: brightness - and + step, the 4-way arrows")
+    print("open the menu and pick. Ctrl+C to stop.", flush=True)
+    async with light:
+        await restart()
+        while True:
+            status = await statuses.get()
+            pressed, action = remote.steer(the_menu, reader, status, clock())
+            stamp = datetime.now().strftime("%H:%M:%S")
+            print(f"{stamp}  {pressed or '-':10} ({status})", flush=True)
+            if task is not None and task.done():
+                task.result()  # the stream failed: say why
+            if action == remote.STOP:
+                await stop()
+            elif action == remote.RESTART:
+                await restart()  # our picture back
+            elif action == remote.RESET:
+                await light.send(remote.RESET_PACKET)  # the brightness back
+
+
+def menu_corners(args: argparse.Namespace) -> menu.Corners:
+    """The weather and the next tram for the corners, fetched in the background,
+    if the config says where. The flags (or the menu's settings) switch them on."""
+    corners = menu.Corners(show={WEATHER: args.weather_corner, TRAM: args.tram_corner})
+    with contextlib.suppress(config.ConfigError):
+        place = config.weather_place(args.config)
+        corners.weather = Refreshing(
+            lambda: weather.fetch(place.latitude, place.longitude), weather_live.REFRESH
+        )
+    with contextlib.suppress(config.ConfigError):
+        stop = config.tram_stop(args.config)
+        departures = Refreshing(lambda: tram.fetch(stop), 60.0)
+
+        def next_tram() -> tuple[tram.Departure | None, datetime]:
+            now = datetime.now()
+            soon = tram.upcoming(departures() or [], now, 1)
+            return (soon[0] if soon else None), now
+
+        corners.tram = next_tram
+    return corners
+
+
 async def cmd_listen(args: argparse.Namespace) -> None:
     async with connect(args.address, print_timed_notification):
         print("Listening for notifications, Ctrl+C to stop.")
@@ -771,6 +868,10 @@ def build_parser(default_address: str | None = None) -> argparse.ArgumentParser:
         type=percent,
         help="how fast the frames switch, percent (default: per item)",
     )
+
+    p = add("menu", cmd_menu, "stream the menu of live scenes, steered with the light's remote")
+    p.add_argument("--weather-corner", action="store_true", help="the weather in a corner")
+    p.add_argument("--tram-corner", action="store_true", help="the next tram in a corner")
 
     p = add("stream", cmd_stream, "play a live scene or loop frame by frame (no id: list)")
     p.add_argument("item", nargs="?", help="an id such as live/pond or ambient/fire")
