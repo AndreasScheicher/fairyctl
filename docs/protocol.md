@@ -151,10 +151,21 @@ What each remote button reports:
 | speed ±, 4-way arrows, mirror  | nothing changes, but the status is still sent  |
 | play/skip                      | nothing is sent                                |
 
-Pressing a theme button or an arrow ends fairyctl's picture or stream: the light
-starts its own animation. A stream that keeps sending pixels then mixes into that
-animation (flashing lines, a too-fast snow), so a program should stop streaming as
-soon as the scene leaves 201.
+Pressing a theme button, an arrow, palette or music ends fairyctl's picture or
+stream: the light starts its own animation. A stream that keeps sending pixels then
+mixes into that animation (flashing lines, a too-fast snow), so a program should
+stop streaming as soon as the scene leaves 201.
+
+✅ It can then put its content back. Uploading the picture again took 3.6 s from the
+status (Santa or blank showing meanwhile); restarting a stream took 0.85 s, a short
+flash. From 201 the buttons report: up, Santa and rainbow cycle 1, down 200, pumpkin
+7, heart 18, T 58, paw 64, chip 68, fireworks 116, shop 124, palette colour mode
+(hue 0, saturation 0), music mode.
+
+Some buttons leave scene 201 alone. The timer buttons flash red or blue but the
+content stays. Brightness ± dims it. Speed ± made no visible change to a picture or
+stream. The 4-way arrows scroll a still picture upwards in a loop, but made no visible
+change to a stream.
 
 ### Command `04`: power countdown
 
