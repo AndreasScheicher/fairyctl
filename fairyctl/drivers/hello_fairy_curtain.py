@@ -243,6 +243,13 @@ def live_begin(brightness: int = 100) -> list[tuple[bytes, float]]:
     ]
 
 
+def live_brightness(brightness: int) -> bytes:
+    """Set the brightness during live updates: the begin packet alone, with the new
+    brightness. Tried after the remote's brightness buttons: the light goes back to
+    it at once, with a slight glitch, and the stream goes on."""
+    return diy_mode(DIY_ACTION_BEGIN, brightness=brightness)
+
+
 def live_end(brightness: int = 100) -> list[tuple[bytes, float]]:
     """The packets that close live updates; the light keeps showing the last frame."""
 

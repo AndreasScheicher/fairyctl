@@ -389,6 +389,13 @@ packet per connection event). Once, streaming a scene, a connection managed only
 about 3 a second throughout; why is unknown. Sent faster, the queue grows, and the
 light goes on playing it long after the sender stops.
 
+✅ The begin packet alone (`D0`, action `00`) with a new brightness sets the
+brightness during a live session: after a press on the remote's brightness buttons
+the curtain went straight back to it, with only a slight glitch, and the stream
+went on. A whole new session (end, then begin) showed a short black screen instead.
+`fairyctl menu` sends it after every brightness press, which the menu uses as left
+and right.
+
 ✅ The info request (`AA 00 00 AA`) works during a live session and its reply waits
 behind the queued pixel packets: overloading the light for 4 s, the reply time grew
 steadily from 0.1 to 3.3 s, and the pixels sent afterwards still showed.
