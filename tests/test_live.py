@@ -8,7 +8,7 @@ import pytest
 from fairyctl import streaming
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE
-from fairyctl.scenes import ambient, live
+from fairyctl.scenes import ambient, daynight, live
 
 RANDOM = [name for name, scene in live.SCENES.items() if not (scene.clock or scene.feed)]
 CONTINUOUS = [name for name in RANDOM if isinstance(live.SCENES[name].frames, live.Continuous)]
@@ -92,6 +92,11 @@ def test_lorenz_head_is_white():
     assert all(any(WHITE in row for row in grid) for grid in take("lorenz", 30))
 
 
+def test_lorenz_tail_shades_smoothly_from_yellow_to_blue():
+    grid = take("lorenz", 300)[-1]
+    assert len({p for row in grid for p in row} - {OFF, WHITE}) >= 15
+
+
 @pytest.mark.parametrize(
     ("lat", "lon", "kind"),
     [
@@ -164,9 +169,11 @@ def test_aurora_has_substorms_with_pink_edges():
     assert calm > len(frames) / 2  # mostly calm green
 
 
-def test_aquarium_water_is_blue():
+def test_aquarium_water_is_blue_and_deepens():
     for grid in take("aquarium", 50):
-        assert sum(p == live.WATER for row in grid for p in row) > 200
+        assert sum(p == live.water_colour(y) for y, row in enumerate(grid) for p in row) > 200
+    top, bottom = (curtain.pixel_byte(*live.water_colour(y)) for y in (0, live.SIZE - 1))
+    assert bottom - top >= 15  # at least 30 degrees bluer at the bottom
 
 
 def test_aquarium_fish_stay_in_view():
@@ -227,8 +234,8 @@ def test_night_side_is_lit_by_the_real_sun():
     frames = take("nightside", 5, now=lambda: datetime(2026, 12, 21, 12, tzinfo=UTC))
     # It starts over midnight: the side facing us is dark but for the city lights...
     middle = {p for row in frames[0][4:16] for p in row[4:16]}
-    assert middle <= {OFF, live.NIGHT_GROUND, live.CITY_LIGHTS}
-    assert live.NIGHT_GROUND in middle
+    assert middle <= {OFF, daynight.NIGHT_LAND, live.CITY_LIGHTS}
+    assert daynight.NIGHT_LAND in middle
     # ...while the South Pole, in December, has the Sun all day.
     assert any(p != OFF for p in frames[0][-1])
 

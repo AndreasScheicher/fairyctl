@@ -34,10 +34,19 @@ def test_sun_altitude():
 def test_map_shows_day_twilight_and_night():
     grid = daynight.draw(datetime(2026, 3, 20, 12, tzinfo=UTC))
     colours = {pixel for row in grid[: daynight.MAP_ROWS] for pixel in row}
-    assert {daynight.DUSK, daynight.SUN, daynight.NIGHT_LAND, daynight.DAY["."]} <= colours
+    assert {daynight.SUN, daynight.NIGHT_LAND, daynight.DAY["."]} <= colours
+    twilight = colours - {daynight.SUN, daynight.NIGHT_LAND, OFF, *daynight.DAY.values()}
+    assert len(twilight) >= 3  # shades from gold through red to violet
     # At noon in Greenwich the far side of the world, at 180 degrees, is in the dark.
     assert grid[7][0] in (OFF, daynight.NIGHT_LAND)
     assert grid[7][10] in daynight.DAY.values() or grid[7][10] == daynight.SUN
+
+
+def test_twilight_shades_from_gold_to_violet():
+    low, high = daynight.TWILIGHT
+    assert daynight.lit("#", high - 0.01) == render.hue(daynight.DUSK[0])
+    assert daynight.lit("#", low + 0.01) == render.ramp(*daynight.DUSK, 1)
+    assert daynight.lit(".", low - 1) == OFF
 
 
 def test_pixel_of():

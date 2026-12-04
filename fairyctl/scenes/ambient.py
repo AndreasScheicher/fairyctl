@@ -35,13 +35,14 @@ def _turn(step: int) -> float:
 
 # Fire ------------------------------------------------------------------------------
 
+FIRE_HUES = (55, 0)  # from the yellow base of the flames to their red tips
 SPARK_COLUMNS = (2, 6, 9, 13, 17)
 SPARK_REACH = 7  # rows above the flames that sparks rise through
 
 
 def fire(step: int) -> curtain.Grid:
-    """Flames lick up from the bottom: yellow at the base, orange, then red tips with
-    holes that rise one row a frame. Sparks rise above them."""
+    """Flames lick up from the bottom, shading from yellow at the base through orange
+    to red tips, with holes that rise one row a frame. Sparks rise above them."""
     canvas = render.Canvas()
     t = _turn(step)
     for x in range(SIZE):
@@ -53,8 +54,7 @@ def fire(step: int) -> curtain.Grid:
             share = depth / height
             if share > 0.55 and _noise(x, (depth - step) % FRAMES) < 0.3:
                 continue  # holes rising through the tips
-            colour = hue(50) if share < 0.35 else hue(25) if share < 0.7 else hue(0)
-            canvas.set(x, SIZE - 1 - depth, colour)
+            canvas.set(x, SIZE - 1 - depth, render.ramp(*FIRE_HUES, share))
         if x in SPARK_COLUMNS:
             for y in range(SIZE - height - SPARK_REACH, SIZE - height - 1):
                 if (y + step + x * 3) % FRAMES == 0:
@@ -125,14 +125,14 @@ def plasma(step: int) -> curtain.Grid:
 
 
 def tunnel(step: int) -> curtain.Grid:
-    """Rings of colour flowing out of the centre, one pixel a frame, with a dark ring
-    every fourth."""
+    """Rainbow rings flowing out of the centre, one pixel a frame, with a dark ring
+    every fourth. The colour turns smoothly outwards, 45 degrees a pixel."""
     grid = []
     for y in range(SIZE):
         row = []
         for x in range(SIZE):
-            ring = math.floor(math.hypot(x - CENTRE, y - CENTRE)) - step
-            row.append(OFF if ring % 4 == 3 else hue(ring * 45))
+            out = math.hypot(x - CENTRE, y - CENTRE) - step  # pixels out, flowing
+            row.append(OFF if math.floor(out) % 4 == 3 else hue(out * 45))
         grid.append(row)
     return grid
 
@@ -164,11 +164,14 @@ LANDSCAPE = (
     "WWWWWWWWWWWWWWWWWWWW",
 )
 AURORA_STARS = ((1, 1), (6, 0), (12, 2), (17, 1), (3, 13), (16, 12), (10, 14))
+AURORA_HUES = (125, 75)  # green at the lower edge to yellow-green at the tallest tips
+AURORA_TALLEST = 7  # rows from the lower edge to the top of the tallest ray
 
 
 def aurora(step: int) -> curtain.Grid:
-    """Northern lights rippling over a snowy hill: rays that are green below and
-    purple at the top, a wave that drifts across, and a few twinkling stars."""
+    """Northern lights rippling over a snowy hill: green rays that turn yellow-green
+    towards the tips of the tallest, where red light from higher up mixes in, a wave
+    that drifts across, and a few twinkling stars."""
     canvas = render.Canvas()
     t = _turn(step)
     for index, (x, y) in enumerate(AURORA_STARS):
@@ -179,9 +182,7 @@ def aurora(step: int) -> curtain.Grid:
         length = 3 + 3 * (0.5 + 0.5 * math.sin(2 * math.pi * (x / 7 - 2 * t)))
         bottom, top = round(bottom), round(bottom - length)
         for y in range(top, bottom + 1):
-            from_top = y - top
-            colour = hue(290) if from_top == 0 else hue(170) if from_top == 1 else hue(120)
-            canvas.set(x, y, colour)
+            canvas.set(x, y, render.ramp(*AURORA_HUES, (bottom - y) / AURORA_TALLEST))
     canvas.bitmap(0, SIZE - len(LANDSCAPE), LANDSCAPE, {"g": hue(120), "W": WHITE})
     return canvas.grid()
 

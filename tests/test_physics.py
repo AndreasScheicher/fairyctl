@@ -152,3 +152,8 @@ def test_water_shades_from_deep_blue_to_cyan_with_white_crests():
     assert physics.water(1.0) == WHITE
     shades = {physics.water(w / 50 - 1) for w in range(80)}  # up to the crest
     assert len(shades) > 20  # every hue on the way
+
+
+def test_double_slit_screen_shades_the_fringes():
+    screen = {physics.double_slit(0)[y][physics.SCREEN_X] for y in range(physics.SIZE)}
+    assert len(screen - {OFF, WHITE}) >= 4  # red, orange and yellow between dark and white

@@ -158,7 +158,7 @@ fairyctl stream live/boids -k align=0 -k gather=2
 | Name       | What you see |
 |------------|--------------|
 | `earth`    | The Earth turning eastwards as seen from the Sun, equator across the middle, with oceans, land, deserts and ice from [Natural Earth](https://www.naturalearthdata.com/)'s public-domain map, and stars twinkling around it |
-| `daynight` | Where on Earth it is day and night right now: a world map lit by the real Sun (the Astronomical Almanac's formulas), with the twilight band, the point where the Sun is overhead, the local time, and your home from the config blinking. The clock is yellow while the Sun is up there, blue after dark |
+| `daynight` | Where on Earth it is day and night right now: a world map lit by the real Sun (the Astronomical Almanac's formulas), with the twilight band shading from gold where the Sun has just set through red to violet, the point where the Sun is overhead, the local time, and your home from the config blinking. The clock is yellow while the Sun is up there, blue after dark |
 | `nightside` | The Earth lit by the real Sun right now, seen from a spacecraft flying round it: the day side in colour, the night side purple with the lights of some 50 of the largest cities, the sea black. The line between them is where the Sun is setting or rising at this moment, and in December the Antarctic stays lit all day |
 | `daylapse` | The same map running through a whole day in 24 seconds. The clock shows your local time: the computer's timezone, or the browser's in the web app |
 | `weather`  | The weather at home, live (`fairyctl weather --live` for any place or `--scenario`): clouds drift at the real wind's speed and direction, the sun's rays turn, stars twinkle with the odd shooting star, rain and snow fall hour by hour as forecast, lightning in a thunderstorm, streaks of wind in a gale, and a light running along the temperature curve. Fetched afresh every 15 minutes |
@@ -308,7 +308,7 @@ White dots show gas flowing through the ports.
 |------------|--------------|
 | `life`     | The Game of Life on a board whose edges wrap round, cells ageing from white through cyan to red, with fresh cells dropping in when it goes stale |
 | `aurora`   | Northern lights as they look: a calm green curtain whose lower edge folds in long, slow waves, with straight rays slowly growing and shrinking and turning yellow-green towards their tips. In a substorm it brightens and reaches higher, while pink flickers along the lower edge and red and violet dance above |
-| `aquarium` | Four fish wandering on their own through blue water |
+| `aquarium` | Four fish wandering on their own through water that deepens from azure to blue |
 | `matrix`   | Digital rain whose streams respawn at new speeds |
 | `spiral`   | The rainbow spiral, turning smoothly |
 

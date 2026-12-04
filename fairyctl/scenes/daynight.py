@@ -26,7 +26,7 @@ J2000 = datetime(2000, 1, 1, 12, tzinfo=UTC)
 
 DAY = {".": hue(225), "#": hue(110), "d": hue(40), "i": WHITE}
 NIGHT_LAND = hue(265)  # land, desert and ice in the dark; the sea goes black
-DUSK = hue(15)
+DUSK = (45, -80)  # twilight hues: gold as the Sun sets, through red, to violet
 SUN = hue(58)
 CLOCK_DAY, CLOCK_NIGHT, CLOCK = hue(55), hue(235), WHITE
 
@@ -99,10 +99,13 @@ PIXELS = _pixel_surfaces()
 
 
 def lit(kind: str, altitude: float) -> RGB:
+    """A surface's colour with the Sun `altitude` degrees up: its own by day, black sea
+    and violet land by night, and in between the twilight, shading from gold where
+    the Sun has just set through red to the violet of the night."""
     if altitude > TWILIGHT[1]:
         return DAY[kind]
     if altitude > TWILIGHT[0]:
-        return DUSK
+        return render.ramp(*DUSK, (TWILIGHT[1] - altitude) / (TWILIGHT[1] - TWILIGHT[0]))
     return OFF if kind == "." else NIGHT_LAND
 
 

@@ -225,6 +225,7 @@ WAVE_PERIOD = FRAMES * STEPS_PER_FRAME  # time steps per wave: one loop is one w
 WAVE_SPEED = 0.5  # cells per step, so the wavelength is 8 cells: 4 pixels
 SETTLE_PERIODS = 30  # waves to send before the pattern stops changing
 NODE = 0.3  # amplitude, as a share of the largest, below which a pixel is a dark line
+FRINGE_DARK, FRINGE_WHITE = 0.05, 0.72  # screen brightness (share of the most) shown dark, white
 
 
 def _sponge(i: int, cells: int) -> float:
@@ -287,7 +288,8 @@ def double_slit(step: int) -> curtain.Grid:
     """Young's double slit, simulated: straight waves from the left hit a wall with
     two slits, and the rings from each slit interfere. Where they cancel the water
     stays still, leaving dark lines. The screen on the right shows how much wave
-    arrives at each height over a whole loop: bright and dark fringes."""
+    arrives at each height over a whole loop: bright and dark fringes, shaded from
+    white through yellow and orange to red as the waves arriving weaken."""
     waves = slit_waves()
     peak = [[max(abs(frame[y][x]) for frame in waves) for x in range(SIZE)] for y in range(SIZE)]
     # The rings weaken as they spread, so judge each pixel against a ring's own fall-off.
@@ -307,13 +309,21 @@ def double_slit(step: int) -> curtain.Grid:
             if x == BARRIER_X:
                 grid[y][x] = OFF if y in SLITS else hue(30)
             elif x == SCREEN_X:
-                share = arrived[y] / brightest
-                grid[y][x] = WHITE if share > 0.7 else hue(50) if share > 0.3 else OFF
+                grid[y][x] = _fringe_colour(arrived[y] / brightest)
             elif x > BARRIER_X and spread[y][x] < NODE * loudest:
                 continue  # a dark line, where the two waves cancel
             elif peak[y][x] > 0:
                 grid[y][x] = water(waves[step % FRAMES][y][x] / peak[y][x])
     return grid
+
+
+def _fringe_colour(share: float) -> RGB:
+    """The screen's brightness, as the black hole's glow: red, orange, yellow, white."""
+    if share >= FRINGE_WHITE:
+        return WHITE
+    if share < FRINGE_DARK:
+        return OFF
+    return ramp(0, 50, (share - FRINGE_DARK) / (FRINGE_WHITE - FRINGE_DARK))
 
 
 # Flames (a heat simulation) --------------------------------------------------------

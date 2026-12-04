@@ -127,7 +127,7 @@ def _life_colour(age: int) -> RGB:
 
 LORENZ_STEPS = 1  # integration steps per frame: one small packet, so 20 fps is easy
 LORENZ_TAIL = 240  # positions remembered for the tail
-LORENZ_BANDS = 8  # tail colours; a band at a time changes, which keeps the stream small
+LORENZ_HUES = (60, -150)  # the tail cools from yellow at the head through red to blue
 
 
 LORENZ_KNOBS = (
@@ -166,8 +166,8 @@ def lorenz(rng: random.Random, knobs: Settings | None = None) -> Frames:
             )
             if spot not in drawn:
                 drawn.add(spot)
-                band = age * LORENZ_BANDS // LORENZ_TAIL
-                colour = WHITE if age < LORENZ_STEPS else hue((60 - 30 * band) % 360)
+                share = age / LORENZ_TAIL
+                colour = WHITE if age < LORENZ_STEPS else render.ramp(*LORENZ_HUES, share)
                 canvas.set(*spot, colour)
         yield canvas.grid()
 
@@ -417,7 +417,6 @@ def earth(rng: random.Random) -> Frames:
 
 # The Earth at night ----------------------------------------------------------------
 
-NIGHT_GROUND = hue(275)  # land in the dark: purple, and the sea goes black
 CITY_LIGHTS = hue(30)
 NIGHT_TURN = 1.0  # degrees per frame that we fly round the Earth: once in 36 s at 10 fps
 # Some of the world's largest metropolitan areas, (latitude, longitude), rounded.
@@ -460,8 +459,8 @@ def city_pixel(place: daynight.Point, centre: float) -> tuple[int, int] | None:
 def night_earth(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames:
     """The Earth lit by the real Sun right now, as a spacecraft flying round it sees
     it: the day side in its colours, the night side purple with the lights of the
-    biggest cities, and the dark sea black. The line between them is where the Sun
-    is setting or rising at this moment."""
+    biggest cities, and the dark sea black. Between them, shading from gold through
+    red to violet, the twilight of everywhere the Sun is setting or rising now."""
     rng = random.Random()
     space = [i for i, s in enumerate(_earth_samples()) if not s]
     stars: dict[int, int] = {}
@@ -473,13 +472,11 @@ def night_earth(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames
         frame: list[RGB] = []
         for i, p in enumerate(_globe(centre)):
             spot = centres[i]
-            day = spot is not None and daynight.sun_altitude((spot[0], centre + spot[1]), sun) > 0
+            altitude = daynight.sun_altitude((spot[0], centre + spot[1]), sun) if spot else -90
             if not isinstance(p, str):  # space, or the rim, which is lit only by day
-                frame.append(WHITE if i in stars else p if day else OFF)
-            elif day:
-                frame.append(EARTH_COLOURS[p])
+                frame.append(WHITE if i in stars else p if altitude > 0 else OFF)
             else:
-                frame.append(OFF if p == "." else NIGHT_GROUND)
+                frame.append(daynight.lit(p, altitude))
         grid = [frame[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
         for city in CITIES:
             spot = city_pixel(city, centre)
@@ -630,7 +627,7 @@ def startrails(rng: random.Random) -> Frames:
 
 # Aquarium --------------------------------------------------------------------------
 
-WATER = hue(230)
+WATER = (200, 240)  # hues from the sunlit top of the tank to the deep water by the sand
 EYE = OFF  # black against the water
 FISH = {  # facing right (tail on the left); mirrored to swim left
     "clownfish": (("o.Wo.", "ooWok", "o.Wo."), {"o": hue(25), "W": WHITE, "k": EYE}),
@@ -654,9 +651,10 @@ class _Fish:
 
 
 def aquarium(rng: random.Random) -> Frames:
-    """A reef tank: four fish wander about on their own, each at its own pace,
-    turning round, changing depth and sometimes stopping to hover, over swaying
-    weed and sand, with now and then a stream of bubbles rising."""
+    """A reef tank, its water deepening from azure to blue towards the bottom: four
+    fish wander about on their own, each at its own pace, turning round, changing
+    depth and sometimes stopping to hover, over swaying weed and sand, with now and
+    then a stream of bubbles rising."""
     fish = []
     for rows, palette in FISH.values():
         speed = rng.uniform(0.15, 0.45) * rng.choice((-1, 1))
@@ -667,7 +665,8 @@ def aquarium(rng: random.Random) -> Frames:
     while True:
         t += 1
         canvas = render.Canvas()
-        canvas.fill(0, 0, SIZE, SIZE, WATER)
+        for y in range(SIZE):
+            canvas.fill(0, y, SIZE, 1, water_colour(y))
         for column, height in WEED_SPOTS:
             for up in range(height):
                 sway = math.sin(t / 9 + column) * up / height
@@ -684,6 +683,11 @@ def aquarium(rng: random.Random) -> Frames:
             canvas.bitmap(round(f.x), round(f.y), rows, f.palette)
         canvas.bitmap(0, SIZE - len(SAND), SAND, {"y": hue(45)})
         yield canvas.grid()
+
+
+def water_colour(row: int) -> RGB:
+    """The tank's water at `row`: paler near the top, where the light comes in."""
+    return render.ramp(*WATER, row / (SIZE - 1))
 
 
 def _swim(f: _Fish, rng: random.Random) -> None:

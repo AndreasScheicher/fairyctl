@@ -51,3 +51,9 @@ def test_matrix_is_green_and_white():
 
 def test_aquarium_fish_spacing_matches_one_column_a_frame():
     assert ambient.FISH_GAP == ambient.FRAMES
+
+
+@pytest.mark.parametrize("name", ["fire", "tunnel", "aurora"])
+def test_continuous_things_shade_through_many_hues(name):
+    shown = {as_shown(rgb) for grid in ambient.frames(name) for row in grid for rgb in row}
+    assert len(shown) >= 10
