@@ -66,3 +66,11 @@ def test_the_scene_shows_the_stations_and_far_shows_gps():
         )
     )
     assert len(frames) == 2  # runs without orbits too
+
+
+def test_only_satellites_behind_the_earth_from_the_sun_are_in_shadow():
+    sun = (1.0, 0.0, 0.0)
+    assert satellites.in_shadow((-1.1, 0.0, 0.0), sun)
+    assert not satellites.in_shadow((1.1, 0.0, 0.0), sun)  # the day side
+    assert not satellites.in_shadow((-1.1, 1.05, 0.0), sun)  # beside the shadow
+    assert not satellites.in_shadow((0.0, 1.1, 0.0), sun)  # over the terminator

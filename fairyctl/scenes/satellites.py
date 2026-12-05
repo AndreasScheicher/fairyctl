@@ -36,7 +36,9 @@ SPEED = 30.0  # seconds of orbit a frame: 300 times faster than life at 10 fps
 STATIONS = ("ISS (ZARYA)", "CSS (TIANHE)")  # the crewed stations, by their names
 NEAR = (10.0, 10.0, 8.4)  # the globe filling the curtain, the shells just round it
 FAR = (10.0, 10.0, 2.2)  # small enough for GPS's orbits round it
-STARLINK, GPS = hue(185), hue(55)
+# Satellites shine only in sunlight: lit ones white (GPS yellow, to tell them apart
+# when far), and in the Earth's shadow a dim indigo, so they wink out at night.
+STARLINK, GPS, SHADOWED = WHITE, hue(55), hue(250)
 
 MU = 398_600.4418  # km³/s², the Earth's gravity
 EARTH_RADIUS = 6378.137  # km at the equator
@@ -138,6 +140,16 @@ def position(o: Orbit, when: float) -> earthview.Vector:
     return x * math.cos(turn) + y * math.sin(turn), -x * math.sin(turn) + y * math.cos(turn), z
 
 
+def in_shadow(point: earthview.Vector, towards_sun: earthview.Vector) -> bool:
+    """Whether a point (in Earth radii) is in the Earth's shadow: behind it as seen
+    from the Sun, within its radius of the line through the Sun and the centre."""
+    along = sum(a * b for a, b in zip(point, towards_sun, strict=True))
+    if along >= 0:
+        return False
+    off = sum((a - along * b) ** 2 for a, b in zip(point, towards_sun, strict=True))
+    return off < 1
+
+
 def sidereal(when: float) -> float:
     """Greenwich sidereal time in degrees: how far the Earth has turned."""
     days = (when - daynight.J2000.timestamp()) / 86400
@@ -151,8 +163,9 @@ def satellites(
     rng: random.Random,
     knobs: Settings,
 ) -> Frames:
-    """The Earth lit by the Sun, Starlinks in cyan, GPS in yellow (far), and the
-    crewed stations blinking red and white, all moving 300 times faster than life."""
+    """The Earth lit by the Sun, sunlit Starlinks white and GPS yellow (far), those
+    in the Earth's shadow dim indigo, and the crewed stations blinking red and
+    white, all moving 300 times faster than life."""
     near = earthview.Turning(home[1] if home else 0.0, NEAR)
     far = earthview.Turning(home[1] if home else 0.0, FAR)
     start = now().timestamp()
@@ -172,15 +185,17 @@ def satellites(
         if is_far:
             shown += [o for o in orbits if o.group == "gps-ops"]
         shown += [o for o in orbits if o.name in STATIONS]
+        towards_sun = earthview.vector(*sun)
         for o in shown:
-            spot = view.above(position(o, when))
-            if spot:
-                colour = (
-                    STARLINK
-                    if o.group == "starlink"
-                    else GPS
-                    if o.group == "gps-ops"
-                    else (WHITE if frame % 4 < 2 else RED)
-                )
-                grid[spot[1]][spot[0]] = colour
+            point = position(o, when)
+            spot = view.above(point)
+            if not spot:
+                continue
+            if o.name in STATIONS:
+                colour = WHITE if frame % 4 < 2 else RED
+            elif in_shadow(point, towards_sun):
+                colour = SHADOWED
+            else:
+                colour = GPS if o.group == "gps-ops" else STARLINK
+            grid[spot[1]][spot[0]] = colour
         yield grid

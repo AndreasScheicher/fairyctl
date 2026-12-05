@@ -856,7 +856,7 @@ SCENES: dict[str, LiveScene] = {
         satellites.satellites,
         satellites.FPS,
         "Space",
-        "Starlink, the space stations and GPS, where they are now",
+        "Starlink, the space stations and GPS, where they are now, lit by the Sun",
         feed="satellites",
         knobs=satellites.KNOBS,
     ),
