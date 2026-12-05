@@ -23,7 +23,7 @@ from typing import Any
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF, WHITE, hue
+from fairyctl.render import OFF, RGB, WHITE, hue
 from fairyctl.scenes import daynight, earthview, weather
 from fairyctl.scenes.knobs import Knob, Settings, toggle
 from fairyctl.web import FetchError
@@ -41,7 +41,10 @@ FPS = 10
 LAPSE = timedelta(minutes=10)  # per frame in the timelapse: 48 hours in 29 s
 HOLD = 20  # frames the timelapse waits at the end before starting again
 
-CLOUDY = 80  # % cloud cover, averaged with the pixels around, from which a pixel is cloud
+CLOUDY = 90  # % cloud cover, averaged with the pixels around, from which a pixel is white
+THIN = 75  # % from which a pixel shows thin cloud, pale azure deepening to cyan
+THIN_HUES = (195, 172)  # free hues: the sea is 225, land 32 to 135
+CENTRE_WEIGHT = 4  # a pixel's own cloud against each of the eight around it
 WET = 0.2  # mm an hour of rain or snow from which a pixel shows it
 CLOUD = WHITE
 RAIN, SNOW = hue(195), hue(290)
@@ -55,7 +58,11 @@ WIND_TIME, JET_TIME = 30_000.0, 9_000.0
 
 LAYERS = (
     toggle("night", "Night", "The night side dark, the sea black, land purple."),
-    toggle("clouds", "Clouds", f"White where {CLOUDY}% or more of the sky is cloud, around there."),
+    toggle(
+        "clouds",
+        "Clouds",
+        f"Thin cloud ({THIN}% of the sky) pale azure, deepening to cyan, white from {CLOUDY}%.",
+    ),
     toggle("rain", "Rain and snow", "Blue where it rains, violet where it snows."),
     toggle("temperature", "Temperature", "The Earth coloured by the air temperature at 2 m."),
     toggle("wind", "Wind", "Particles riding the winds 10 m above the ground."),
@@ -207,16 +214,27 @@ def _filled(values: list) -> list[float]:
 
 
 def smoothed(field: Field) -> Field:
-    """Each pixel averaged with the eight around it (round the back, east and west):
-    a single place is a noisy sample of its pixel, and the average shows the shapes
-    weather has, such as storm tracks and the clear subtropics."""
+    """Each pixel averaged with the eight around it (round the back, east and west),
+    its own value counting CENTRE_WEIGHT times: a single place is a noisy sample of
+    its pixel, and the average shows the shapes weather has, such as storm tracks
+    and the clear subtropics, while keeping clouds a pixel or two across."""
     out = []
     for y in range(MAP_ROWS):
         rows = range(max(y - 1, 0), min(y + 2, MAP_ROWS))
         for x in range(SIZE):
             values = [field[r * SIZE + (x + dx) % SIZE] for r in rows for dx in (-1, 0, 1)]
-            out.append(sum(values) / len(values))
+            own = field[y * SIZE + x] * (CENTRE_WEIGHT - 1)
+            out.append((sum(values) + own) / (len(values) + CENTRE_WEIGHT - 1))
     return tuple(out)
+
+
+def cloud_colour(cover: float) -> RGB | None:
+    """A pixel's cloud for its cover (%), or None where the sky is mostly clear."""
+    if cover >= CLOUDY:
+        return CLOUD
+    if cover >= THIN:
+        return render.ramp(*THIN_HUES, (cover - THIN) / (CLOUDY - THIN))
+    return None
 
 
 def draw(
@@ -242,8 +260,8 @@ def draw(
             colour = earthview.lit(spot, sun)
         else:
             colour = daynight.DAY[spot.kind]
-        if cloud is not None and sample(cloud, lat, lon) >= CLOUDY:
-            colour = CLOUD
+        if cloud is not None:
+            colour = cloud_colour(sample(cloud, lat, lon)) or colour
         if rain is not None and sample(rain, lat, lon) >= WET:
             colour = SNOW if sample(temperature, lat, lon) <= 0 else RAIN
         grid[spot.y][spot.x] = colour
@@ -363,8 +381,8 @@ def clouds(
     knobs: Settings,
 ) -> Frames:
     """The clouds over the Earth right now, on a big globe spinning slowly (or the
-    flat map, with the time below): white where the sky is mostly cloud, lit by
-    the Sun where it is day."""
+    flat map, with the time below): thin cloud pale azure deepening to cyan, white
+    where the sky is mostly cloud, over the Earth lit by the Sun."""
     turning = earthview.Turning(_start(home), earthview.LARGE)
     blink = True
     while True:

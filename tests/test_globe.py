@@ -86,13 +86,21 @@ def test_without_night_the_whole_map_is_lit():
     assert grid[5][2] == daynight.DAY[daynight.PIXELS[5][2][0]]
 
 
-def test_smoothing_averages_the_pixels_around():
+def test_smoothing_averages_the_pixels_around_weighing_its_own_more():
     field = [0.0] * len(globe.POINTS)
-    field[5 * 20 + 0] = 90.0
+    field[5 * 20 + 0] = 120.0
     smooth = globe.smoothed(tuple(field))
-    assert smooth[5 * 20 + 0] == pytest.approx(10)
-    assert smooth[5 * 20 + 19] == pytest.approx(10)  # its neighbour round the back
+    weights = 8 + globe.CENTRE_WEIGHT
+    assert smooth[5 * 20 + 0] == pytest.approx(120 * globe.CENTRE_WEIGHT / weights)
+    assert smooth[5 * 20 + 19] == pytest.approx(120 / weights)  # its neighbour round the back
     assert smooth[0] == 0
+
+
+def test_thin_cloud_shades_towards_cyan_and_thick_is_white():
+    assert globe.cloud_colour(globe.THIN - 1) is None
+    thin = {globe.cloud_colour(c) for c in range(globe.THIN, globe.CLOUDY)}
+    assert len(thin) >= 5 and WHITE not in thin
+    assert globe.cloud_colour(globe.CLOUDY) == WHITE
 
 
 def test_particles_ride_the_wind_east():
