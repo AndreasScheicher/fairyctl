@@ -78,3 +78,15 @@ def test_now_is_marked_white_on_the_curve():
     when = datetime.fromtimestamp(START + 3600 * 12, UTC)
     grid = next(tides.tides(None, lambda: when, lambda: tide))
     assert any(WHITE in row for row in grid[: tides.CURVE_ROWS[1] + 1])
+
+
+def test_the_boat_shows_its_keel_only_when_lifted_out_of_the_water():
+    keels = []
+    for frame in range(40):
+        grid = [[tides.OFF] * tides.SIZE for _ in range(tides.SIZE)]
+        tides._harbour(grid, 14.0, frame)
+        keels.append(sum(grid[y][x] == tides.BOAT_COLOURS["k"] for y in range(13, 17)
+                         for x in range(tides.BOAT_LEFT, tides.SIZE)))  # fmt: skip
+    hull = tides.BOAT[-2].count("r")
+    assert min(keels) == hull  # just the hull, the keel under water
+    assert max(keels) > hull  # lifted on a trough, the keel shows

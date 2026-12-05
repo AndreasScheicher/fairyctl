@@ -30,7 +30,17 @@ CURVE_BEFORE = 6  # hours shown before now; each column is 1.2 hours
 HIGH_ROW, LOW_ROW = 9, 18  # the water's surface at high and low tide
 POST = 2  # the column of the tide gauge on the harbour wall
 WALL = hue(30)
-BOAT_LEFT = 11
+BOAT_LEFT = 12
+# The boat from its mast's top down to the keel, the hull's row on the water line.
+BOAT = (
+    "..W...",
+    "..Wy..",
+    ".oWyy.",
+    "ooWyyy",
+    "rrrrrr",
+    ".kkkk.",  # the keel: shown only where it's lifted out of the water
+)
+BOAT_COLOURS = {"W": WHITE, "y": hue(50), "o": hue(20), "r": hue(0), "k": hue(0)}
 
 
 @dataclass(frozen=True)
@@ -125,20 +135,22 @@ def _harbour(grid: curtain.Grid, surface: float, frame: int) -> None:
     for y in range(HIGH_ROW - 1, SIZE):  # the wall and its gauge
         grid[y][POST - 1] = WALL
         grid[y][POST] = WHITE if (y - HIGH_ROW) % 3 == 0 else WALL
+    tops = {}
     for x in range(POST + 1, SIZE):
         wave = 0.45 * math.sin(x * 0.9 - frame * 0.35) + 0.25 * math.sin(x * 0.4 + frame * 0.2)
-        top = round(surface + wave)
+        top = tops[x] = round(surface + wave)
         for y in range(max(top, 0), SIZE):
             depth = (y - top) / (SIZE - top) if top < SIZE else 0
             grid[y][x] = ramp(195, 235, depth)
         if 0 <= top < SIZE and math.sin(x * 0.9 - frame * 0.35) > 0.85:
             grid[top][x] = WHITE  # a crest catching the light
     bob = round(surface + 0.45 * math.sin(BOAT_LEFT * 0.9 + 1.5 - frame * 0.35))
-    for dx, colour in enumerate((hue(0), hue(0), hue(0), hue(0))):  # hull
-        if 0 <= bob - 1 < SIZE:
-            grid[bob - 1][BOAT_LEFT + dx] = colour
-    for dy in range(2, 5):  # mast and sail
-        if 0 <= bob - dy < SIZE:
-            grid[bob - dy][BOAT_LEFT + 1] = WHITE
-            if dy < 4:
-                grid[bob - dy][BOAT_LEFT + 2] = hue(50)
+    for i, row in enumerate(BOAT):
+        y = bob - len(BOAT) + 1 + i  # the keel's row is the water line
+        for dx, c in enumerate(row):
+            x = BOAT_LEFT + dx
+            if c == "." or not (0 <= y < SIZE and x < SIZE):
+                continue
+            if c == "k" and y >= tops[x]:
+                continue  # under water
+            grid[y][x] = BOAT_COLOURS[c]
