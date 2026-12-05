@@ -467,13 +467,15 @@ async function freshenSatellites() {
 // `quiet`: a gallery card's preview, which shouldn't nag about a missing place (the
 // detail sheet asks for one where it's needed).
 function freshenFeed(item, quiet = false) {
-  if (item.feed === "weather") freshenWeather(quiet);
-  if (item.feed === "iss") freshenIss();
-  if (item.feed === "tide") freshenTide(quiet);
-  if (item.feed === "globe") freshenGlobe();
-  if (item.feed === "quakes") freshenQuakes();
-  if (item.feed === "currents") freshenCurrents();
-  if (item.feed === "satellites") freshenSatellites();
+  for (const feed of (item.feed || "").split("+")) {  // a scene may need several
+    if (feed === "weather") freshenWeather(quiet);
+    if (feed === "iss") freshenIss();
+    if (feed === "tide") freshenTide(quiet);
+    if (feed === "globe") freshenGlobe();
+    if (feed === "quakes") freshenQuakes();
+    if (feed === "currents") freshenCurrents();
+    if (feed === "satellites") freshenSatellites();
+  }
 }
 
 function freshenWeather(quiet) {

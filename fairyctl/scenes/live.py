@@ -43,6 +43,7 @@ from fairyctl.scenes import (
     growth,
     maths,
     mechanisms,
+    now,
     nuclear,
     orbitals,
     physics,
@@ -414,24 +415,7 @@ def earth(rng: random.Random) -> Frames:
 
 # The Earth at night ----------------------------------------------------------------
 
-CITY_LIGHTS = WHITE  # bright against the night, and unlike any land by day
-NIGHT_SEA = hue(245)  # deep indigo, apart from the day's azure
-NIGHT_LAND = (270, 310)  # hues of land at night, from forest (violet) to desert (magenta)
 NIGHT_TURN = 1.0  # degrees per frame that we fly round the Earth: once in 36 s at 10 fps
-# Some of the world's largest metropolitan areas, (latitude, longitude), rounded.
-CITIES = (
-    (35.7, 139.7), (34.7, 135.5), (37.6, 127.0), (39.9, 116.4), (31.2, 121.5),
-    (23.1, 113.3), (29.6, 106.5), (22.3, 114.2), (25.0, 121.5), (14.6, 121.0),
-    (13.8, 100.5), (10.8, 106.7), (1.3, 103.8), (-6.2, 106.8), (23.8, 90.4),
-    (22.6, 88.4), (28.6, 77.2), (19.1, 72.9), (13.1, 80.3), (24.9, 67.0),
-    (31.5, 74.3), (35.7, 51.4), (33.3, 44.4), (24.7, 46.7), (25.2, 55.3),
-    (41.0, 29.0), (30.0, 31.2), (6.5, 3.4), (-4.3, 15.3), (-26.2, 28.0),
-    (-1.3, 36.8), (9.0, 38.7), (55.8, 37.6), (52.5, 13.4), (48.9, 2.4),
-    (51.5, -0.1), (40.4, -3.7), (41.9, 12.5), (40.7, -74.0), (41.9, -87.6), (43.7, -79.4),
-    (34.1, -118.2), (37.8, -122.4), (29.8, -95.4), (33.7, -84.4), (25.8, -80.2),
-    (19.4, -99.1), (4.7, -74.1), (-12.0, -77.0), (-23.5, -46.6), (-22.9, -43.2),
-    (-34.6, -58.4), (-33.4, -70.7), (-33.9, 151.2), (-37.8, 145.0), (-36.8, 174.8),
-)  # fmt: skip
 
 
 @cache
@@ -455,14 +439,6 @@ def city_pixel(place: daynight.Point, centre: float) -> tuple[int, int] | None:
     return math.floor(SIZE / 2 + u * EARTH_RADIUS), math.floor(SIZE / 2 - v * EARTH_RADIUS)
 
 
-def night_colour(kind: str) -> RGB:
-    """A surface on the night side: indigo sea, land by how green it is, ice violet."""
-    if kind == ".":
-        return NIGHT_SEA
-    green = int(kind) / 9 if kind.isdigit() else 1.0  # ice and tundra as forest
-    return render.ramp(*NIGHT_LAND, 1 - green)
-
-
 def night_earth(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames:
     """The Earth lit by the real Sun right now, as a spacecraft flying round it sees
     it: the day side in its colours, the night side in night ones, the sea indigo
@@ -484,13 +460,13 @@ def night_earth(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames
             if not isinstance(p, str):  # space, or the rim, which is lit only by day
                 frame.append(WHITE if i in stars else p if altitude > 0 else OFF)
             else:
-                frame.append(EARTH_COLOURS[p] if altitude > 0 else night_colour(p))
+                frame.append(EARTH_COLOURS[p] if altitude > 0 else daynight.night_colour(p))
         grid = [frame[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
-        for city in CITIES:
+        for city in daynight.CITIES:
             spot = city_pixel(city, centre)
             if spot and daynight.sun_altitude(city, sun) < 0:
                 x, y = spot
-                grid[y][x] = CITY_LIGHTS
+                grid[y][x] = daynight.CITY_LIGHTS
         yield grid
         centre -= NIGHT_TURN
 
@@ -732,7 +708,7 @@ class LiveScene:
     about: str
     brightness: int = 100
     clock: bool = False
-    feed: str = ""  # data from the web it needs, by name (see `frames`)
+    feed: str = ""  # data from the web it needs, by name, several joined by "+" (see `frames`)
     knobs: tuple[Knob, ...] = ()  # its frames then take a Settings after the rng
 
 
@@ -803,6 +779,15 @@ def _wreath(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames:
 
 
 SCENES: dict[str, LiveScene] = {
+    # Earth: what is happening now first, then the last day, the last weeks, the years.
+    "now": LiveScene(
+        now.earth_now,
+        now.FPS,
+        "Earth",
+        "The Earth now: lights, clouds, rain, heat, wind, satellites",
+        feed="globe+satellites",
+        knobs=now.KNOBS,
+    ),
     "earth": LiveScene(
         earth, 16, "Earth", "The Earth turning as seen from the Sun, with deserts and ice"
     ),
@@ -813,13 +798,12 @@ SCENES: dict[str, LiveScene] = {
         "Flying round the Earth lit by the Sun now: city lights",
         clock=True,
     ),
-    "globe": LiveScene(
-        globe.frames,
-        globe.FPS,
+    "daynight": LiveScene(
+        _daynight,
+        1,
         "Earth",
-        "The whole Earth's weather, yesterday to tomorrow, in layers",
-        feed="globe",
-        knobs=globe.KNOBS,
+        "Where it is day and night right now, lit by the real Sun",
+        clock=True,
     ),
     "clouds": LiveScene(
         globe.clouds,
@@ -828,6 +812,69 @@ SCENES: dict[str, LiveScene] = {
         "The clouds over the Earth right now, on a turning globe",
         feed="globe",
         knobs=globe.CLOUD_KNOBS,
+    ),
+    "weather": LiveScene(
+        weather_live.frames,
+        weather_live.FPS,
+        "Earth",
+        "The weather at home, live: drifting clouds, rain, stars",
+        feed="weather",
+    ),
+    "iss": LiveScene(
+        sky.iss,
+        2,
+        "Earth",
+        "The space station now, lighting up when it passes home",
+        clock=True,
+        feed="iss",
+    ),
+    "moon": LiveScene(
+        sky.moon, 2, "Earth", "Tonight's Moon in its phase, and where it is in your sky", clock=True
+    ),
+    "tides": LiveScene(
+        tides.tides,
+        tides.FPS,
+        "Earth",
+        "The tide at the sea nearest home, rising and falling",
+        clock=True,
+        feed="tide",
+    ),
+    "orrery": LiveScene(
+        extras.orrery,
+        10,
+        "Earth",
+        "The planets where they are today, then a year in 18 s",
+        clock=True,
+    ),
+    "globe": LiveScene(
+        globe.frames,
+        globe.FPS,
+        "Earth",
+        "The whole Earth's weather, yesterday to tomorrow, in layers",
+        feed="globe",
+        knobs=globe.KNOBS,
+    ),
+    "daylapse": LiveScene(
+        _daylapse,
+        10,
+        "Earth",
+        "A day of sunlight in 24 s; the clock is in local time",
+        clock=True,
+    ),
+    "daylight": LiveScene(
+        daylight.daylight,
+        daylight.FPS,
+        "Earth",
+        "Today's arc of the Sun and the day lengths through the year",
+        clock=True,
+    ),
+    "currents": LiveScene(
+        currents.currents,
+        currents.FPS,
+        "Earth",
+        "Ocean currents: specks drift, the sea cyan where it's fast",
+        feed="currents",
+        knobs=currents.KNOBS,
     ),
     "quakes": LiveScene(
         quakes.quakes,
@@ -844,22 +891,6 @@ SCENES: dict[str, LiveScene] = {
         "The world warming band by band, 1880 to last year",
         knobs=warming.KNOBS,
     ),
-    "currents": LiveScene(
-        currents.currents,
-        currents.FPS,
-        "Earth",
-        "The ocean's currents: specks drift with the water, the sea cyan where it's fast",
-        feed="currents",
-        knobs=currents.KNOBS,
-    ),
-    "satellites": LiveScene(
-        satellites.satellites,
-        satellites.FPS,
-        "Space",
-        "Starlink, the space stations and GPS, where they are now, lit by the Sun",
-        feed="satellites",
-        knobs=satellites.KNOBS,
-    ),
     "nukes": LiveScene(
         explosions.frames,
         explosions.FPS,
@@ -874,59 +905,13 @@ SCENES: dict[str, LiveScene] = {
         "The major wars since 1914, a year a second",
         knobs=wars.KNOBS,
     ),
-    "weather": LiveScene(
-        weather_live.frames,
-        weather_live.FPS,
-        "Earth",
-        "The weather at home, live: drifting clouds, rain, stars",
-        feed="weather",
-    ),
-    "daynight": LiveScene(
-        _daynight,
-        1,
-        "Earth",
-        "Where it is day and night right now, lit by the real Sun",
-        clock=True,
-    ),
-    "daylapse": LiveScene(
-        _daylapse,
-        10,
-        "Earth",
-        "A day of sunlight in 24 s; the clock is in local time",
-        clock=True,
-    ),
-    "moon": LiveScene(
-        sky.moon, 2, "Earth", "Tonight's Moon in its phase, and where it is in your sky", clock=True
-    ),
-    "iss": LiveScene(
-        sky.iss,
-        2,
-        "Earth",
-        "The space station now, lighting up when it passes home",
-        clock=True,
-        feed="iss",
-    ),
-    "orrery": LiveScene(
-        extras.orrery,
-        10,
-        "Earth",
-        "The planets where they are today, then a year in 18 s",
-        clock=True,
-    ),
-    "daylight": LiveScene(
-        daylight.daylight,
-        daylight.FPS,
-        "Earth",
-        "Today's arc of the Sun and the day lengths through the year",
-        clock=True,
-    ),
-    "tides": LiveScene(
-        tides.tides,
-        tides.FPS,
-        "Earth",
-        "The tide at the sea nearest home, rising and falling",
-        clock=True,
-        feed="tide",
+    "satellites": LiveScene(
+        satellites.satellites,
+        satellites.FPS,
+        "Space",
+        "Starlink, stations and GPS where they are, lit by the Sun",
+        feed="satellites",
+        knobs=satellites.KNOBS,
     ),
     "mercury": LiveScene(
         smooth(planets.mercury, 720), 16, "Space", "Mercury turning, its craters' rays bright"
@@ -1317,7 +1302,7 @@ SCENES: dict[str, LiveScene] = {
         smooth(classical.rainbow, 240 * classical.ORDERS),
         12,
         "Physics",
-        "Light in a raindrop: the first three rainbows, and why the first is at 42 degrees",
+        "The first three rainbows, and why the first is at 42°",
     ),
     "lens": LiveScene(
         smooth(classical.lens, 120), 12, "Physics", "A lens forming an image, upside down"
@@ -1379,6 +1364,9 @@ def frames(
     the satellites'. A scene with knobs reads them from `settings`,
     which may be turned while it runs."""
     scene = SCENES[name]
+    if scene.feed == "globe+satellites":  # the Earth now
+        rng = random.Random(seed)
+        return scene.frames(home, now, world_weather, orbits, rng, settings or Settings())
     if scene.feed == "globe":  # the world's weather: the timelapse or the clouds now
         rng = random.Random(seed)
         return scene.frames(home, now, world_weather, rng, settings or Settings())

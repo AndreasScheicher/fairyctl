@@ -38,6 +38,34 @@ CLOCK_DAY, CLOCK_NIGHT, CLOCK = hue(55), hue(235), WHITE
 
 Point = tuple[float, float]  # (latitude, longitude) in degrees
 
+# The night side as seen from space (nightside and the Earth now): an indigo sea,
+# land by how green it is, and the lights of the biggest cities.
+CITY_LIGHTS = WHITE  # bright against the night, and unlike any land by day
+NIGHT_SEA = hue(245)  # deep indigo, apart from the day's azure
+NIGHT_SHADES = (270, 310)  # hues of land at night, from forest (violet) to desert (magenta)
+# Some of the world's largest metropolitan areas, (latitude, longitude), rounded.
+CITIES = (
+    (35.7, 139.7), (34.7, 135.5), (37.6, 127.0), (39.9, 116.4), (31.2, 121.5),
+    (23.1, 113.3), (29.6, 106.5), (22.3, 114.2), (25.0, 121.5), (14.6, 121.0),
+    (13.8, 100.5), (10.8, 106.7), (1.3, 103.8), (-6.2, 106.8), (23.8, 90.4),
+    (22.6, 88.4), (28.6, 77.2), (19.1, 72.9), (13.1, 80.3), (24.9, 67.0),
+    (31.5, 74.3), (35.7, 51.4), (33.3, 44.4), (24.7, 46.7), (25.2, 55.3),
+    (41.0, 29.0), (30.0, 31.2), (6.5, 3.4), (-4.3, 15.3), (-26.2, 28.0),
+    (-1.3, 36.8), (9.0, 38.7), (55.8, 37.6), (52.5, 13.4), (48.9, 2.4),
+    (51.5, -0.1), (40.4, -3.7), (41.9, 12.5), (40.7, -74.0), (41.9, -87.6), (43.7, -79.4),
+    (34.1, -118.2), (37.8, -122.4), (29.8, -95.4), (33.7, -84.4), (25.8, -80.2),
+    (19.4, -99.1), (4.7, -74.1), (-12.0, -77.0), (-23.5, -46.6), (-22.9, -43.2),
+    (-34.6, -58.4), (-33.4, -70.7), (-33.9, 151.2), (-37.8, 145.0), (-36.8, 174.8),
+)  # fmt: skip
+
+
+def night_colour(kind: str) -> RGB:
+    """A surface on the night side: indigo sea, land by how green it is, ice violet."""
+    if kind == ".":
+        return NIGHT_SEA
+    green = int(kind) / 9 if kind.isdigit() else 1.0  # ice and tundra as forest
+    return render.ramp(*NIGHT_SHADES, 1 - green)
+
 
 def sun_position(when: datetime) -> Point:
     """The point on Earth where the Sun is straight overhead at `when` (timezone-aware)."""

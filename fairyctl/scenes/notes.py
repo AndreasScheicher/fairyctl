@@ -33,6 +33,13 @@ BACKGROUND: dict[str, str] = {
         "sea barely changes. Ten kilometres up, the jet stream blows west to east at "
         "up to 400 km/h, meandering in great waves that steer the storms below."
     ),
+    "live/now": (
+        "Everything here is happening as you watch: the cities' lights come on as the "
+        "line of sunset sweeps west over them, the clouds and rain are the models' "
+        "picture of this hour, and the satellites are where their orbits put them now. "
+        "Some 8,000 Starlinks circle 550 km up; they shine only while the Sun reaches "
+        "them, which is why they are seen just after dusk and before dawn."
+    ),
     "live/clouds": (
         "At any moment about two thirds of the Earth is under cloud. Clouds reflect "
         "sunlight back to space, cooling the planet by day, and hold its warmth in by "

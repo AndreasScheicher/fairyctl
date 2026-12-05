@@ -158,6 +158,10 @@ good docs, and avoid over-engineering.
   tilt) through `Turning`. Also `sample` (a map-pixel field at any place), `Drift`
   (particles on a flow) and helpers for events on a dark Earth. A spinning globe
   changes many pixels: keep colours in few distinct steps and measure.
+- `fairyctl/scenes/now.py`: the Earth now, the live layers (city lights, clouds, rain,
+  temperature, winds, satellites) in turn on one `Turning` globe, each sweeping in from
+  the west, an icon in the top-left corner. Its feed is `globe+satellites`: a scene's
+  `feed` may join several with `+`. The Earth group runs from now to the years.
 - `fairyctl/scenes/globe.py`: the whole Earth's weather on the day-night map, from one
   Open-Meteo request for all 280 map pixels (it counts as 280 calls, so the feed
   `globe` refreshes every 3 hours), 24 hours back and ahead, played as a timelapse or

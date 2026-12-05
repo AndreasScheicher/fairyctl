@@ -140,6 +140,39 @@ def position(o: Orbit, when: float) -> earthview.Vector:
     return x * math.cos(turn) + y * math.sin(turn), -x * math.sin(turn) + y * math.cos(turn), z
 
 
+def draw(
+    grid: curtain.Grid,
+    view: earthview.View,
+    orbits: tuple[Orbit, ...],
+    when: float,
+    sun: Point,
+    frame: int,
+    count: int = COUNT,
+    far: bool = False,
+) -> None:
+    """The satellites at `when` over a view: `count` of the Starlinks, GPS if `far`,
+    the crewed stations blinking (by `frame`), lit or in the Earth's shadow."""
+    starlinks = [o for o in orbits if o.group == "starlink"]
+    step = max(len(starlinks) / count, 1.0) if count else 0
+    shown = [starlinks[int(i * step)] for i in range(min(count, len(starlinks)))]
+    if far:
+        shown += [o for o in orbits if o.group == "gps-ops"]
+    shown += [o for o in orbits if o.name in STATIONS]
+    towards_sun = earthview.vector(*sun)
+    for o in shown:
+        point = position(o, when)
+        spot = view.above(point)
+        if not spot:
+            continue
+        if o.name in STATIONS:
+            colour = WHITE if frame % 4 < 2 else RED
+        elif in_shadow(point, towards_sun):
+            colour = SHADOWED
+        else:
+            colour = GPS if o.group == "gps-ops" else STARLINK
+        grid[spot[1]][spot[0]] = colour
+
+
 def in_shadow(point: earthview.Vector, towards_sun: earthview.Vector) -> bool:
     """Whether a point (in Earth radii) is in the Earth's shadow: behind it as seen
     from the Sun, within its radius of the line through the Sun and the centre."""
@@ -178,24 +211,5 @@ def satellites(
         grid = [[OFF] * SIZE for _ in range(SIZE)]
         for spot in view.spots:
             grid[spot.y][spot.x] = earthview.lit(spot, sun)
-        orbits = feed() or ()
-        starlinks = [o for o in orbits if o.group == "starlink"]
-        step = max(len(starlinks) / count, 1.0) if count else 0
-        shown = [starlinks[int(i * step)] for i in range(min(count, len(starlinks)))]
-        if is_far:
-            shown += [o for o in orbits if o.group == "gps-ops"]
-        shown += [o for o in orbits if o.name in STATIONS]
-        towards_sun = earthview.vector(*sun)
-        for o in shown:
-            point = position(o, when)
-            spot = view.above(point)
-            if not spot:
-                continue
-            if o.name in STATIONS:
-                colour = WHITE if frame % 4 < 2 else RED
-            elif in_shadow(point, towards_sun):
-                colour = SHADOWED
-            else:
-                colour = GPS if o.group == "gps-ops" else STARLINK
-            grid[spot[1]][spot[0]] = colour
+        draw(grid, view, feed() or (), when, sun, frame, count, is_far)
         yield grid

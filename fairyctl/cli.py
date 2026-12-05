@@ -340,19 +340,20 @@ def stream_source(
         scene = live.SCENES[name]
         settings = knob_settings(scene, knobs or [])
         feeds = {}
-        if scene.feed == "iss":
+        wanted = set(scene.feed.split("+"))
+        if "iss" in wanted:
             feeds["iss"] = Refreshing(fetch_iss, sky.ISS_REFRESH)
-        if scene.feed == "tide" and home is not None:
+        if "tide" in wanted and home is not None:
             feeds["tide"] = Refreshing(lambda: fetch_tide(home), tides.TIDE_REFRESH)
-        if scene.feed == "weather" and home is not None:
+        if "weather" in wanted and home is not None:
             feeds["weather"] = Refreshing(lambda: weather.fetch(*home), weather_live.REFRESH)
-        if scene.feed == "globe":
+        if "globe" in wanted:
             feeds["world_weather"] = Refreshing(fetch_globe, globe.GLOBE_REFRESH)
-        if scene.feed == "quakes":
+        if "quakes" in wanted:
             feeds["earthquakes"] = Refreshing(fetch_quakes, quakes.QUAKES_REFRESH)
-        if scene.feed == "currents":
+        if "currents" in wanted:
             feeds["ocean"] = Refreshing(fetch_currents, currents.CURRENTS_REFRESH)
-        if scene.feed == "satellites":
+        if "satellites" in wanted:
             feeds["orbits"] = Refreshing(fetch_orbits, satellites.SATELLITES_REFRESH)
         timeline = live.timeline(name, home=home, settings=settings, **feeds)
         return timeline, scene.fps, scene.brightness
