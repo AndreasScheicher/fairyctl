@@ -40,13 +40,39 @@ REVISED = {
     "physics/doubleslit": "2026-12-04",
     "live/lorenz": "2026-12-04",
     "live/aquarium": "2026-12-04",
-    # Twilight shading from gold through red to violet.
-    "live/daynight": "2026-12-04",
-    "live/daylapse": "2026-12-04",
-    "live/nightside": "2026-12-04",
-    "live/globe": "2026-12-04",
-    "live/clouds": "2026-12-04",
-    "live/satellites": "2026-12-04",
+    # Land shaded from desert to forest, and the globes turning east.
+    "live/earth": "2026-12-05",
+    "live/nightside": "2026-12-05",  # with night colours and white city lights
+    "live/daynight": "2026-12-05",
+    "live/daylapse": "2026-12-05",
+    "live/iss": "2026-12-05",
+    "live/globe": "2026-12-05",
+    "live/clouds": "2026-12-05",  # thin clouds too
+    "live/currents": "2026-12-05",  # green land, shaded sea, tails
+    "live/satellites": "2026-12-05",  # lit white, in shadow indigo
+    "live/quakes": "2026-12-05",
+    "live/warming": "2026-12-05",
+    "live/nukes": "2026-12-05",
+    "live/wars": "2026-12-05",
+    # The planets shaded from their dark ground to their light.
+    "live/mercury": "2026-12-05",
+    "live/venus": "2026-12-05",
+    "live/mars": "2026-12-05",
+    "live/jupiter": "2026-12-05",
+    "live/saturn": "2026-12-05",
+    "live/uranus": "2026-12-05",
+    "live/neptune": "2026-12-05",
+    # One by one.
+    "live/tides": "2026-12-05",  # a bigger boat with a keel
+    "live/doppler": "2026-12-05",  # waves coloured by pitch
+    "live/rainbow": "2026-12-05",  # the first three rainbows
+    "live/schrodinger": "2026-12-05",  # calm waves, cyan to violet
+    "live/tunnelling": "2026-12-05",
+    "live/orbitals": "2026-12-05",  # the orbital's name in the corner
+    "live/wreath": "2026-12-05",  # a thicker ring
+    "advent/wreath": "2026-12-05",
+    "live/galton": "2026-12-05",  # every ball shows
+    "live/montecarlo": "2026-12-05",  # darts per pixel, the estimate bottom left
 }
 
 # Windows can map .js to text/plain from the registry, which browsers refuse to run.
