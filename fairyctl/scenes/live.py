@@ -1314,10 +1314,10 @@ SCENES: dict[str, LiveScene] = {
         smooth(engines.v_twin, 64), 12, "Machines", "A 45 degree V-twin and its uneven beat"
     ),
     "rainbow": LiveScene(
-        smooth(classical.rainbow, 240),
+        smooth(classical.rainbow, 240 * classical.ORDERS),
         12,
         "Physics",
-        "Light in a raindrop: why the rainbow is at 42 degrees",
+        "Light in a raindrop: the first three rainbows, and why the first is at 42 degrees",
     ),
     "lens": LiveScene(
         smooth(classical.lens, 120), 12, "Physics", "A lens forming an image, upside down"

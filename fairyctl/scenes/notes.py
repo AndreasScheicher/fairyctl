@@ -327,7 +327,9 @@ BACKGROUND: dict[str, str] = {
         "globe of water, and Newton explained its colours. Every drop sends the bow's "
         "light back at about 42 degrees from the point opposite the Sun, so everyone "
         "sees their own rainbow, centred on the shadow of their head. A second "
-        "reflection inside the drops makes the fainter outer bow, its colours reversed."
+        "reflection inside the drops makes the fainter outer bow, its colours reversed, "
+        "and a third sends light back towards the Sun, where its glare hides it: it "
+        "was first photographed in 2011."
     ),
     "live/lens": (
         "The lens equation, 1/u + 1/v = 1/f, follows from Snell's law at the lens's "

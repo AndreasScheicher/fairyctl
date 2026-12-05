@@ -11,10 +11,11 @@ import math
 import random
 from collections import deque
 from collections.abc import Iterator
+from functools import cache
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF, WHITE, hue, ramp
+from fairyctl.render import OFF, RGB, WHITE, hue, ramp
 from fairyctl.scenes import ambient
 
 SIZE = curtain.CURTAIN_COLUMNS
@@ -154,13 +155,29 @@ SOUND = 0.6  # pixels per step
 WAVE_GAP = 6  # steps between wavefronts
 CROSSING = 60  # steps for each run, so the source crosses the picture
 DOTS = 20  # points per wavefront
+# Each point of a wavefront is coloured by the pitch heard in its direction: red
+# (lower) behind, magenta unchanged, blue (higher) ahead. Only that part of the
+# colour wheel, so the waves stay calm to look at.
+PITCH_HUES = (0, -120)  # red, through magenta, to blue
+OCTAVE_SPAN = 1.0  # a pitch this many octaves up or down takes the end hue
+
+
+def pitch_colour(mach: float, ahead: float) -> RGB:
+    """The colour for the pitch heard where a source moving at `mach` times the
+    speed of sound sent a wave, `ahead` the cosine of the angle from its path: the
+    frequency is 1 / (1 - mach x ahead) times its own (as much as the colours go
+    where that blows up, at and past the speed of sound)."""
+    squeeze = 1 - mach * ahead
+    octaves = math.log2(1 / squeeze) if squeeze > 0 else OCTAVE_SPAN
+    return render.ramp(*PITCH_HUES, 0.5 + octaves / (2 * OCTAVE_SPAN))
 
 
 def doppler(t: float) -> curtain.Grid:
     """The Doppler effect and the sound barrier: a source (white) moving at half the
     speed of sound, at it, then faster. Its wavefronts crowd together ahead of it
-    and spread out behind; at the speed of sound they pile into a wall, and faster
-    than sound they trail behind in a Mach cone."""
+    and spread out behind, coloured by the pitch heard there: blue (higher) ahead,
+    red (lower) behind. At the speed of sound they pile into a wall, and faster than
+    sound they trail behind in a Mach cone."""
     share = _share(t) * len(SPEEDS)
     run = math.floor(share)
     now = (share % 1) * CROSSING
@@ -176,7 +193,7 @@ def doppler(t: float) -> curtain.Grid:
             canvas.set(
                 round(cx + radius * math.cos(a)),
                 round(CENTRE + radius * math.sin(a)),
-                hue(200 - 40 * run),
+                pitch_colour(SPEEDS[run], math.cos(a)),
             )
         emitted += WAVE_GAP
     canvas.set(round(start + speed * now), round(CENTRE), WHITE)
@@ -407,10 +424,15 @@ def optics(t: float) -> curtain.Grid:
 DROP = (13.0, 6.5)  # the drop's centre
 DROP_RADIUS = 6.0
 WATER = hue(200)
-# Refractive index for each colour of the rainbow, red to violet (real water: 1.331
-# for red to 1.343 for violet, spread five times).
+# Refractive index across the rainbow, (hue, index) from red to violet (real water:
+# 1.331 for red to 1.343 for violet, spread five times); colours between take the
+# index between.
 SPECTRUM = ((0, 1.31), (30, 1.32), (58, 1.33), (120, 1.34), (220, 1.355), (270, 1.37))
-SWEEP_SAMPLES = 60  # rays a loop, the ones so far leaving their marks on the edge
+COLOURS = 16  # wavelengths traced
+ORDERS = 3  # rainbows shown in turn: light reflected once inside the drop, twice, three times
+SWEEP_SAMPLES = 240  # rays an order, the ones so far leaving their marks on the edge
+REACH = 0.999  # the share of the radius swept: the outer bows turn near the rim
+CROWD = 0.5  # of the most rays of one colour on any pixel, that a pixel needs to show
 
 
 Vector = tuple[float, float]
@@ -437,30 +459,50 @@ def _across(p: Vector, d: Vector) -> Vector:
     return p[0] + s * d[0], p[1] + s * d[1]
 
 
-def rainbow_path(height: float, index: float) -> tuple[Vector, Vector, Vector, Vector]:
-    """A ray of sunlight from the left entering the drop `height` (0 to 1, as a share
-    of the radius) above its middle, in water of refractive `index`: where it goes
-    in, reflects and comes out, and its direction leaving (y down)."""
+def _normal(p: Vector) -> Vector:
+    return (p[0] - DROP[0]) / DROP_RADIUS, (p[1] - DROP[1]) / DROP_RADIUS
+
+
+def rainbow_path(
+    height: float, index: float, reflections: int = 1
+) -> tuple[tuple[Vector, ...], Vector]:
+    """A ray of sunlight from the left entering the drop `height` (-1 to 1, as a
+    share of the radius) above its middle, in water of refractive `index`: the
+    points where it goes in, reflects `reflections` times and comes out, and its
+    direction leaving (y down)."""
     entry = (DROP[0] - DROP_RADIUS * math.sqrt(1 - height**2), DROP[1] - DROP_RADIUS * height)
-    n = ((entry[0] - DROP[0]) / DROP_RADIUS, (entry[1] - DROP[1]) / DROP_RADIUS)
-    inside = _refract((1.0, 0.0), n, index)
-    assert inside is not None
-    back = _across(entry, inside)
-    n = ((back[0] - DROP[0]) / DROP_RADIUS, (back[1] - DROP[1]) / DROP_RADIUS)
-    dot = inside[0] * n[0] + inside[1] * n[1]
-    bounced = (inside[0] - 2 * dot * n[0], inside[1] - 2 * dot * n[1])
-    out = _across(back, bounced)
-    n = ((DROP[0] - out[0]) / DROP_RADIUS, (DROP[1] - out[1]) / DROP_RADIUS)
-    leaving = _refract(bounced, n, 1 / index)
-    assert leaving is not None
-    return entry, back, out, leaving
+    d = _refract((1.0, 0.0), _normal(entry), index)
+    assert d is not None
+    points = [entry]
+    for _ in range(reflections):
+        p = _across(points[-1], d)
+        n = _normal(p)
+        dot = d[0] * n[0] + d[1] * n[1]
+        d = (d[0] - 2 * dot * n[0], d[1] - 2 * dot * n[1])
+        points.append(p)
+    out = _across(points[-1], d)
+    nx, ny = _normal(out)
+    leaving = _refract(d, (-nx, -ny), 1 / index)
+    assert leaving is not None  # light that got in at an angle gets out at it
+    return (*points, out), leaving
 
 
-def rainbow_angle(height: float, index: float) -> float:
+def rainbow_angle(height: float, index: float, reflections: int = 1) -> float:
     """The angle (degrees) between the light leaving and the sunlight going in the
-    other way: 42 degrees at most, for real red light."""
-    *_, (dx, dy) = rainbow_path(height, index)
+    other way: 42 degrees at most, for real red light reflected once."""
+    _, (dx, dy) = rainbow_path(height, index, reflections)
     return math.degrees(math.atan2(dy, -dx))
+
+
+def wavelengths() -> list[tuple[float, float]]:
+    """(hue, refractive index) for each colour traced, red to violet."""
+    out = []
+    for i in range(COLOURS):
+        colour = SPECTRUM[-1][0] * i / (COLOURS - 1)
+        k = max(j for j in range(len(SPECTRUM) - 1) if SPECTRUM[j][0] <= colour)
+        (h0, n0), (h1, n1) = SPECTRUM[k], SPECTRUM[k + 1]
+        out.append((colour, n0 + (n1 - n0) * (colour - h0) / (h1 - h0)))
+    return out
 
 
 def _edge(start: Vector, d: Vector) -> tuple[int, int]:
@@ -471,30 +513,67 @@ def _edge(start: Vector, d: Vector) -> tuple[int, int]:
     return min(max(math.floor(x), 0), SIZE - 1), min(max(math.floor(y), 0), SIZE - 1)
 
 
+def _sweep_height(i: int) -> float:
+    """The height of the i-th ray of a sweep, from the top of the drop to the bottom."""
+    return REACH * (1 - 2 * i / SWEEP_SAMPLES)
+
+
+@cache
+def _crowded(reflections: int) -> int:
+    """The rays of one colour a pixel needs by the end of a sweep to show the bow."""
+    counts: dict[tuple[tuple[int, int], float], int] = {}
+    for marks in _marks(reflections):
+        for mark in marks:
+            counts[mark] = counts.get(mark, 0) + 1
+    return max(2, math.ceil(CROWD * max(counts.values())))
+
+
+@cache
+def _marks(reflections: int) -> tuple[tuple[tuple[tuple[int, int], float], ...], ...]:
+    """For each ray of a sweep, where each colour leaves the picture: (pixel, hue)."""
+    return tuple(
+        tuple(
+            (_edge(points[-1], leaving), colour)
+            for colour, index in wavelengths()
+            for points, leaving in [rainbow_path(_sweep_height(i), index, reflections)]
+        )
+        for i in range(SWEEP_SAMPLES + 1)
+    )
+
+
 def rainbow(t: float) -> curtain.Grid:
-    """Sunlight (white) entering a raindrop ever further from its middle. Inside, the
-    colours bend by different amounts, reflect off the back and leave towards the
-    lower left. Where each leaves along the bottom it leaves a mark: they crowd at
-    the largest angle they reach, 42 degrees for red, a little less for violet. That
-    crowding of light at a slightly different angle for each colour is the rainbow."""
-    share = _share(t)
-    height = 0.98 * share
+    """Sunlight (white) sweeping down a raindrop, reflected once inside it, then
+    twice, then three times: the first three rainbows, the order in the corner.
+    Inside, the colours bend by different amounts and leave at different angles.
+    Where they leave the picture they leave marks, and where many rays of a colour
+    crowd at the angle they turn back at, that colour shows: the bow. Once
+    reflected, red is on the outside at 42 degrees; twice, the order turns over at
+    51; three times the light comes back round towards the Sun."""
+    share = _share(t) * ORDERS
+    reflections = math.floor(share) + 1
+    sweep = share % 1
+    done = math.floor(sweep * SWEEP_SAMPLES) + 1
     canvas = render.Canvas()
     canvas.ring(*DROP, DROP_RADIUS, WATER)
-    for i in range(math.floor(share * SWEEP_SAMPLES) + 1):
-        h = 0.98 * i / SWEEP_SAMPLES
-        for colour, index in SPECTRUM:
-            _, _, out, leaving = rainbow_path(h, index)
-            x, y = _edge(out, leaving)
-            if y == SIZE - 1:  # along the bottom, where the bow forms
-                canvas.set(x, y, hue(colour))
+    canvas.text(SIZE - 4, SIZE - 6, str(reflections), WHITE)
+    counts: dict[tuple[int, int], dict[float, int]] = {}
+    for marks in _marks(reflections)[:done]:
+        for pixel, colour in marks:
+            seen = counts.setdefault(pixel, {})
+            seen[colour] = seen.get(colour, 0) + 1
+    for (x, y), seen in counts.items():
+        colour = max(seen, key=lambda c: seen[c])
+        if seen[colour] >= _crowded(reflections):
+            canvas.set(x, y, hue(colour))
     # Inside the drop the colours are too close to tell apart: drawn white.
-    entry, back, out, _ = rainbow_path(height, SPECTRUM[2][1])
-    canvas.line((0, entry[1]), entry, WHITE)
-    canvas.line(entry, back, WHITE)
-    canvas.line(back, out, WHITE)
-    for colour, index in reversed(SPECTRUM):  # red on top
-        *_, out, leaving = rainbow_path(height, index)
+    height = _sweep_height(min(done - 1, SWEEP_SAMPLES))
+    points, _ = rainbow_path(height, SPECTRUM[2][1], reflections)
+    canvas.line((0, points[0][1]), points[0], WHITE)
+    for a, b in zip(points, points[1:], strict=False):
+        canvas.line(a, b, WHITE)
+    for colour, index in reversed(wavelengths()):  # red on top
+        points, leaving = rainbow_path(height, index, reflections)
+        out = points[-1]
         canvas.line(out, (out[0] + 30 * leaving[0], out[1] + 30 * leaving[1]), hue(colour))
     return canvas.grid()
 

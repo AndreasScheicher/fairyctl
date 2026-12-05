@@ -7,7 +7,7 @@ import random
 import pytest
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF
+from fairyctl.render import OFF, WHITE
 from fairyctl.scenes import classical as c
 
 LOOPS = [c.pendulum_wave, c.standing, c.doppler, c.kepler, c.optics, c.rainbow, c.lens]
@@ -84,6 +84,28 @@ def test_real_water_sends_the_rainbow_back_at_42_degrees():
     violet = max(c.rainbow_angle(h / 200, 1.343) for h in range(1, 200))
     assert red == pytest.approx(42.4, abs=0.1)
     assert violet == pytest.approx(40.6, abs=0.1)
+
+
+def test_twice_reflected_the_bow_is_at_51_degrees_with_its_colours_turned_over():
+    red = min(abs(c.rainbow_angle(-h / 1000, 1.331, 2)) for h in range(1, 1000))
+    violet = min(abs(c.rainbow_angle(-h / 1000, 1.343, 2)) for h in range(1, 1000))
+    assert red == pytest.approx(50.4, abs=0.1)
+    assert violet == pytest.approx(53.5, abs=0.1)  # violet outside, red inside
+
+
+def test_the_rainbow_shows_each_order_with_its_number_and_a_bow():
+    for order in range(1, c.ORDERS + 1):
+        end = c.rainbow(c.LOOP * (order - 0.01) / c.ORDERS)
+        digit = [row[c.SIZE - 4 : c.SIZE - 1] for row in end[c.SIZE - 6 : c.SIZE - 1]]
+        assert any(WHITE in row for row in digit)
+        edge = [*end[0], *end[-1], *(row[0] for row in end), *(row[-1] for row in end)]
+        assert len(set(edge) - {OFF, WHITE}) >= 4  # a bow of several colours
+
+
+def test_doppler_colours_the_pitch_higher_ahead_and_lower_behind():
+    ahead, behind, side = (c.pitch_colour(0.5, a) for a in (1, -1, 0))
+    assert ahead == c.render.hue(240)  # a whole octave up: blue
+    assert behind != ahead and side == c.render.hue(-60)  # unchanged: magenta
 
 
 def test_lens_equation():
