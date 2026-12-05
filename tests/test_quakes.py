@@ -79,5 +79,5 @@ def test_the_month_is_replayed_with_the_date_and_a_bar():
 
 def test_waits_on_the_dark_map():
     grid = next(quakes.quakes(None, lambda: NOW, lambda: None, Settings(flat=1)))
-    dark = earthview.dark(earthview.flat(), quakes.LAND)
-    assert grid[: quakes.MAP_ROWS] == dark[: quakes.MAP_ROWS]
+    plain = earthview.plain(earthview.flat())
+    assert grid[: quakes.MAP_ROWS] == plain[: quakes.MAP_ROWS]

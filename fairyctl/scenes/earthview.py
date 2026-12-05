@@ -177,7 +177,8 @@ def globe(turn: float, tilt: float, place: tuple[float, float, float]) -> Globe:
     return Globe(turn, tilt, place)
 
 
-def _place(point: Vector) -> Point:
+def place_of(point: Vector) -> Point:
+    """The place under a point: its latitude and longitude."""
     x, y, z = point
     return math.degrees(math.asin(max(-1.0, min(1.0, z)))), math.degrees(math.atan2(y, x))
 
@@ -285,9 +286,10 @@ class Drift:
                 grid[spot[1]][spot[0]] = colour
 
 
-# Events on a dark Earth (earthquakes, explosions, wars) -----------------------------
+# Events on a plain Earth (earthquakes, explosions, warming, wars) -------------------
 
 DARK_LAND = hue(265)  # land in the dark: purple, and the sea black
+PLAIN_LAND, PLAIN_SEA = hue(120), hue(225)  # green land, blue sea: events in other hues
 
 
 def dark(view: View, land: RGB = DARK_LAND) -> curtain.Grid:
@@ -299,14 +301,24 @@ def dark(view: View, land: RGB = DARK_LAND) -> curtain.Grid:
     return grid
 
 
+def plain(view: View, land: RGB = PLAIN_LAND, sea: RGB = PLAIN_SEA) -> curtain.Grid:
+    """The Earth plain: all land one colour, all sea another, space black."""
+    grid = [[OFF] * SIZE for _ in range(SIZE)]
+    for spot in view.spots:
+        grid[spot.y][spot.x] = sea if spot.kind == "." else land
+    return grid
+
+
 def ring(grid: curtain.Grid, view: View, cx: int, cy: int, radius: int, colour: RGB) -> None:
-    """A square ring round a pixel, within the Earth's rows (round the back on the map)."""
-    for dy in range(-radius, radius + 1):
-        for dx in range(-radius, radius + 1):
+    """A round ring about a pixel (the pixels whose centres lie within 0.4 of a pixel
+    of the circle), within the Earth's rows (round the back on the map)."""
+    for dy in range(-radius - 1, radius + 2):
+        for dx in range(-radius - 1, radius + 2):
             x, y = cx + dx, cy + dy
             if view.flat:
                 x %= SIZE
-            if max(abs(dx), abs(dy)) == radius and 0 <= y < MAP_ROWS and 0 <= x < SIZE:
+            on = abs(math.hypot(dx, dy) - radius) < 0.4  # radius 1: a plus, not a square
+            if on and 0 <= y < MAP_ROWS and 0 <= x < SIZE:
                 grid[y][x] = colour
 
 

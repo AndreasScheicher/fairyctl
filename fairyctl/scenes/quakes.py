@@ -2,7 +2,8 @@
 the USGS recorded worldwide, a day a second, with the date below the map.
 
 Each flashes white where it struck and stays, coloured by how deep it was:
-shallow red, intermediate yellow, deep cyan. The strongest send a ring out. By the
+shallow red, intermediate yellow, deep magenta, on green land and a blue sea. The
+strongest send a ring out. By the
 end of the month the plates' edges have drawn themselves: the Pacific's Ring of
 Fire, the Alpine-Himalayan belt, the mid-ocean ridges, and deep quakes only where
 one plate dives under another.
@@ -38,8 +39,7 @@ LAPSE = timedelta(days=0.1)  # per frame: a day a second
 HOLD = 40  # frames the whole month stays up before it starts again
 FLASH = 4  # frames a new quake shows white
 
-LAND = earthview.DARK_LAND
-SHALLOW, MIDDLE, DEEP = hue(0), hue(50), hue(185)
+SHALLOW, MIDDLE, DEEP = hue(0), hue(55), hue(300)
 PASSED = hue(30)
 # Rings by magnitude: (from magnitude, the frames each ring radius shows)
 RINGS = ((7.0, (1, 2, 3)), (6.0, (1, 2)))
@@ -71,7 +71,7 @@ def parse_quakes(data: Any) -> tuple[Quake, ...]:
 
 
 def depth_colour(depth: float) -> RGB:
-    """Shallow (under 70 km) red, intermediate yellow, deep (over 300 km) cyan."""
+    """Shallow (under 70 km) red, intermediate yellow, deep (over 300 km) magenta."""
     return SHALLOW if depth < 70 else MIDDLE if depth < 300 else DEEP
 
 
@@ -85,10 +85,10 @@ def draw(
     end: float,
     view: earthview.View | None = None,
 ) -> curtain.Grid:
-    """The quakes from `start` up to `when`, new ones flashing, on the dark Earth,
+    """The quakes from `start` up to `when`, new ones flashing, on the plain Earth,
     with a bar for the month below."""
     view = view or earthview.flat()
-    grid = earthview.dark(view, LAND)
+    grid = earthview.plain(view)
     strongest: dict[tuple[int, int], Quake] = {}
     flashes: list[tuple[tuple[int, int], Quake, int]] = []
     frame_seconds = LAPSE.total_seconds()
@@ -124,7 +124,7 @@ def quakes(
     knobs: Settings,
 ) -> Frames:
     """The month replayed, a day a second, then held a moment and played again with
-    whatever has come in since; the globe spins on throughout. The dark Earth alone
+    whatever has come in since; the globe spins on throughout. The plain Earth alone
     until the list has come."""
     turning = earthview.Turning(140.0)  # the western Pacific, its busiest side
     when: datetime | None = None
@@ -134,7 +134,7 @@ def quakes(
         clock = now()
         view = turning.view(knobs)
         if latest is None:
-            grid = earthview.dark(view, LAND)
+            grid = earthview.plain(view)
             earthview.caption(grid, f"{clock.day}.{clock.month}")
             yield grid
             continue

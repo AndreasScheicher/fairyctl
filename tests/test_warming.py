@@ -4,8 +4,8 @@ import random
 
 import pytest
 
-from fairyctl.render import OFF, WHITE, as_shown
-from fairyctl.scenes import daynight, warming, warming_data
+from fairyctl.render import as_shown, hue
+from fairyctl.scenes import daynight, earthview, warming, warming_data
 from fairyctl.scenes.knobs import Settings
 
 
@@ -20,21 +20,22 @@ def test_band_of(lat, band):
     assert warming.band_of(lat) == band
 
 
-def test_colours_run_from_blue_through_white_to_red():
-    assert warming.anomaly_colour(0.0) == WHITE
-    r, g, b = as_shown(warming.anomaly_colour(-0.6))
-    assert b > r and b > g
-    r, g, b = as_shown(warming.anomaly_colour(1.2))
+def test_colours_run_from_green_through_yellow_to_red_and_never_the_seas_blue():
+    assert warming.anomaly_colour(0.0) == earthview.PLAIN_LAND
+    assert as_shown(warming.anomaly_colour(0.4)) == as_shown(hue(60))  # yellow
+    r, g, b = as_shown(warming.anomaly_colour(1.4))
     assert r > g and r > b
+    shades = {warming.anomaly_colour(c / 20) for c in range(-12, 50)}
+    assert earthview.PLAIN_SEA not in shades and len(shades) > 30
 
 
-def test_the_arctic_warms_furthest_and_the_sea_stays_black():
+def test_the_arctic_warms_furthest_and_the_sea_stays_blue():
     zones, world = warming.values(warming.LAST_YEAR)
     assert zones[0] > world > warming.values(1900)[1]
     grid = warming.draw(warming.LAST_YEAR)
     for y, row in enumerate(daynight.PIXELS):
         for x, (kind, _) in enumerate(row):
-            assert (grid[y][x] == OFF) == (kind == ".")
+            assert (grid[y][x] == earthview.PLAIN_SEA) == (kind == ".")
 
 
 def test_the_years_play_round_and_hold_the_last():
