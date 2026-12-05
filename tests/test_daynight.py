@@ -32,14 +32,14 @@ def test_sun_altitude():
     assert daynight.sun_altitude((0, 180), (0, 0)) == pytest.approx(-90)
 
 
-def test_map_shows_day_twilight_and_night():
+def test_map_shows_day_and_night():
     grid = daynight.draw(datetime(2026, 3, 20, 12, tzinfo=UTC))
     colours = {pixel for row in grid[: daynight.MAP_ROWS] for pixel in row}
-    assert {daynight.SUN, daynight.NIGHT_LAND, daynight.DAY["."]} <= colours
-    twilight = colours - {daynight.SUN, daynight.NIGHT_LAND, OFF, *daynight.DAY.values()}
-    assert len(twilight) >= 3  # shades from gold through red to violet
+    night = {daynight.night_colour(k) for k in ".it0123456789"}
+    assert {daynight.SUN, daynight.DAY["."], OFF} <= colours
+    assert colours <= {daynight.SUN, *night, *daynight.DAY.values()}  # no twilight band
     # At noon in Greenwich the far side of the world, at 180 degrees, is in the dark.
-    assert grid[7][0] in (OFF, daynight.NIGHT_LAND)
+    assert grid[7][0] in night
     assert grid[7][10] in daynight.DAY.values() or grid[7][10] == daynight.SUN
 
 
@@ -51,11 +51,10 @@ def test_land_shades_from_desert_to_forest():
     assert hues == sorted(set(hues))  # ten distinct steps from sand to forest
 
 
-def test_twilight_shades_from_gold_to_violet():
-    low, high = daynight.TWILIGHT
-    assert daynight.lit("5", high - 0.01) == render.hue(daynight.DUSK[0])
-    assert daynight.lit("5", low + 0.01) == render.ramp(*daynight.DUSK, 1)
-    assert daynight.lit(".", low - 1) == OFF
+def test_day_and_night_meet_at_a_sharp_line():
+    assert daynight.lit("5", 0.01) == daynight.DAY["5"]
+    assert daynight.lit("5", -0.01) == daynight.night_colour("5")
+    assert daynight.lit(".", -1) == OFF
 
 
 def test_pixel_of():

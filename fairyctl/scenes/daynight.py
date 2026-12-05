@@ -2,7 +2,7 @@
 
 The Sun's position comes from the Astronomical Almanac's low-precision formulas
 (good to about 0.01 degrees, far finer than a pixel). Each pixel is coloured by
-how high the Sun stands there: day, twilight or night. A clock shows local time,
+whether the Sun is up there: day or night. A clock shows local time,
 and the home location from the config file, if any, blinks.
 """
 
@@ -21,7 +21,6 @@ SIZE = curtain.CURTAIN_COLUMNS
 MAP_ROWS = 14
 NORTH, SOUTH = 75.0, -65.0  # latitudes at the top and bottom of the map
 SAMPLES = 3  # per side of a pixel
-TWILIGHT = (-12.0, 3.0)  # sun altitudes (degrees) shown as the band of dusk and dawn
 J2000 = datetime(2000, 1, 1, 12, tzinfo=UTC)
 
 LAND = (32, 135)  # hues of land from bare desert ("0" on the map) to dense forest ("9")
@@ -31,17 +30,15 @@ DAY = {
     "t": hue(165),  # tundra: grey-green, apart from forest and from the sea
     **{str(grade): render.ramp(*LAND, grade / 9) for grade in range(10)},
 }
-NIGHT_LAND = hue(265)  # land, desert and ice in the dark; the sea goes black
-DUSK = (45, -80)  # twilight hues: gold as the Sun sets, through red, to violet
 SUN = hue(58)
 CLOCK_DAY, CLOCK_NIGHT, CLOCK = hue(55), hue(235), WHITE
 
 Point = tuple[float, float]  # (latitude, longitude) in degrees
 
-# The night side as seen from space (nightside and the Earth now): an indigo sea,
+# The night side as seen from space (nightside and the Earth now): a black sea,
 # land by how green it is, and the lights of the biggest cities.
-CITY_LIGHTS = WHITE  # bright against the night, and unlike any land by day
-NIGHT_SEA = hue(245)  # deep indigo, apart from the day's azure
+CITY_LIGHTS = hue(36)  # the yellow-orange of sodium street lights
+NIGHT_SEA = OFF
 NIGHT_SHADES = (270, 310)  # hues of land at night, from forest (violet) to desert (magenta)
 # Some of the world's largest metropolitan areas, (latitude, longitude), rounded.
 CITIES = (
@@ -60,7 +57,7 @@ CITIES = (
 
 
 def night_colour(kind: str) -> RGB:
-    """A surface on the night side: indigo sea, land by how green it is, ice violet."""
+    """A surface on the night side: black sea, land by how green it is, ice violet."""
     if kind == ".":
         return NIGHT_SEA
     green = int(kind) / 9 if kind.isdigit() else 1.0  # ice and tundra as forest
@@ -147,14 +144,10 @@ PIXELS = _pixel_surfaces()
 
 
 def lit(kind: str, altitude: float) -> RGB:
-    """A surface's colour with the Sun `altitude` degrees up: its own by day, black sea
-    and violet land by night, and in between the twilight, shading from gold where
-    the Sun has just set through red to the violet of the night."""
-    if altitude > TWILIGHT[1]:
-        return DAY[kind]
-    if altitude > TWILIGHT[0]:
-        return render.ramp(*DUSK, (TWILIGHT[1] - altitude) / (TWILIGHT[1] - TWILIGHT[0]))
-    return OFF if kind == "." else NIGHT_LAND
+    """A surface's colour with the Sun `altitude` degrees up: its own by day, its
+    night colour after dark, with a sharp line between them (a twilight band drew a
+    stripe across everything shown on top)."""
+    return DAY[kind] if altitude > 0 else night_colour(kind)
 
 
 def draw(when: datetime, home: Point | None = None, blink: bool = True) -> curtain.Grid:
