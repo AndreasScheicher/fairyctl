@@ -94,7 +94,9 @@ good docs, and avoid over-engineering.
   the stream light: check pixels and packets per frame before adding one, and leave
   scenes that change most of the picture every frame (plasma, tunnel, kerr) as loops.
   `earth_map.py` is a 3-degree world map written by `scripts/make_earth_map.py` from
-  Natural Earth (public domain).
+  Natural Earth (public domain) and Solar System Scope's Earth texture (CC BY 4.0;
+  needs Pillow): sea, ice, tundra and land graded 0 (desert) to 9 (forest), coloured
+  by `daynight.DAY`; `daynight.commonest` sums a pixel's samples.
 - `fairyctl/scenes/wavefunction.py`: the Schrödinger equation on a 40x40 grid
   (Visscher's method) in a random landscape, phase as colour, measured and relaunched
   once the packet has spread (`live/schrodinger`), and the same in 1D as a graph with

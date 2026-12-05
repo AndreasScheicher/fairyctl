@@ -140,7 +140,7 @@ def test_the_globe_spins_on_while_the_timelapse_starts_again():
     for _ in range(6 + globe.HOLD + 5):
         next(grids)
         turns.append(settings.used["turn"])
-    steps = {round((b - a) % 360, 3) for a, b in zip(turns, turns[1:], strict=False)}
+    steps = {round((a - b) % 360, 3) for a, b in zip(turns, turns[1:], strict=False)}
     assert steps == {earthview.SPIN}  # never jumps back when the hours start again
 
 

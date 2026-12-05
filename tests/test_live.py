@@ -98,19 +98,20 @@ def test_lorenz_tail_shades_smoothly_from_yellow_to_blue():
 
 
 @pytest.mark.parametrize(
-    ("lat", "lon", "kind"),
+    ("lat", "lon", "kinds"),
     [
-        (23, 10, "d"),  # the Sahara
+        (23, 10, "012"),  # the Sahara
         (0, -150, "."),  # the Pacific
         (72, -40, "i"),  # Greenland's ice sheet
         (-80, 0, "i"),  # Antarctica
-        (-10, -55, "#"),  # the Amazon
-        (50, 10, "#"),  # Germany
-        (-28, 128, "d"),  # the Great Victoria Desert
+        (-10, -55, "789"),  # the Amazon
+        (50, 10, "6789"),  # Germany
+        (-28, 128, "012"),  # the Great Victoria Desert
+        (67, -100, "t"),  # Canada's Arctic tundra
     ],
 )
-def test_earth_map_knows_famous_places(lat, lon, kind):
-    assert live._surface(lat, lon) == kind
+def test_earth_map_knows_famous_places(lat, lon, kinds):
+    assert live._surface(lat, lon) in kinds
 
 
 def test_earth_map_is_a_full_grid():
@@ -118,7 +119,7 @@ def test_earth_map_is_a_full_grid():
 
     assert len(earth_map.MAP) == 180 // earth_map.STEP
     assert {len(row) for row in earth_map.MAP} == {360 // earth_map.STEP}
-    assert set("".join(earth_map.MAP)) == set(".#di")
+    assert set("".join(earth_map.MAP)) == set(".it0123456789")
 
 
 def test_earth_has_north_up_and_east_on_the_right():

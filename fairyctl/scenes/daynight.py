@@ -24,7 +24,13 @@ SAMPLES = 3  # per side of a pixel
 TWILIGHT = (-12.0, 3.0)  # sun altitudes (degrees) shown as the band of dusk and dawn
 J2000 = datetime(2000, 1, 1, 12, tzinfo=UTC)
 
-DAY = {".": hue(225), "#": hue(110), "d": hue(40), "i": WHITE}
+LAND = (32, 135)  # hues of land from bare desert ("0" on the map) to dense forest ("9")
+DAY = {
+    ".": hue(225),
+    "i": WHITE,
+    "t": hue(165),  # tundra: grey-green, apart from forest and from the sea
+    **{str(grade): render.ramp(*LAND, grade / 9) for grade in range(10)},
+}
 NIGHT_LAND = hue(265)  # land, desert and ice in the dark; the sea goes black
 DUSK = (45, -80)  # twilight hues: gold as the Sun sets, through red, to violet
 SUN = hue(58)
@@ -67,6 +73,21 @@ def pixel_of(place: Point) -> tuple[int, int] | None:
     return (x, y) if 0 <= y < MAP_ROWS else None
 
 
+def commonest(kinds: list[str]) -> str:
+    """The surface a pixel shows from its samples' kinds: sea, ice, tundra or land,
+    whichever most samples are (land wins a tie with the sea), and for land how green
+    its land samples are on average."""
+    counts: dict[str, int] = {}
+    for kind in kinds:
+        group = kind if kind in ".it" else "land"
+        counts[group] = counts.get(group, 0) + 1
+    group = max(counts, key=lambda k: (counts[k], k != "."))
+    if group != "land":
+        return group
+    grades = [int(kind) for kind in kinds if kind.isdigit()]
+    return str(round(sum(grades) / len(grades)))
+
+
 def _surface(lat: float, lon: float) -> str:
     row = min(int((90 - lat) / earth_map.STEP), len(earth_map.MAP) - 1)
     return earth_map.MAP[row][int((lon + 180) % 360 / earth_map.STEP)]
@@ -78,14 +99,13 @@ def _pixel_surfaces() -> list[list[tuple[str, Point]]]:
     for y in range(MAP_ROWS):
         row = []
         for x in range(SIZE):
-            counts: dict[str, int] = {}
+            kinds = []
             for sy in range(SAMPLES):
                 for sx in range(SAMPLES):
                     lat = NORTH - (y + (sy + 0.5) / SAMPLES) * (NORTH - SOUTH) / MAP_ROWS
                     lon = -180 + (x + (sx + 0.5) / SAMPLES) * 360 / SIZE
-                    kind = _surface(lat, lon)
-                    counts[kind] = counts.get(kind, 0) + 1
-            kind = max(counts, key=lambda k: (counts[k], k != "."))  # land wins a tie
+                    kinds.append(_surface(lat, lon))
+            kind = commonest(kinds)
             centre = (
                 NORTH - (y + 0.5) * (NORTH - SOUTH) / MAP_ROWS,
                 -180 + (x + 0.5) * 360 / SIZE,

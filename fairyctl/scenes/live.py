@@ -323,7 +323,7 @@ EARTH_SAMPLES = 4  # per side of a pixel, so coastlines move smoothly
 EARTH_RADIUS = SIZE / 2 - 0.5  # pixels: the atmosphere reaches into the outer rows
 ATMOSPHERE_SHARE = 0.1  # a pixel this much on the globe shows the atmosphere
 ARCTIC_ICE = 78  # degrees north: the Arctic Ocean's sea ice, even in late summer
-EARTH_COLOURS = {".": hue(225), "#": hue(110), "d": hue(40), "i": WHITE}
+EARTH_COLOURS = daynight.DAY
 ATMOSPHERE = hue(195)  # a pixel only partly on the globe
 STAR_CHANCE = 0.3  # per frame, that a star flashes up somewhere
 STAR_FRAMES = (2, 5)  # how long one shines: 0.1 to 0.3 s at 16 fps
@@ -378,11 +378,7 @@ def _globe(centre: float) -> list[str | RGB]:
         if len(points) * 2 < full:  # mostly space
             pixels.append(_rim(len(points), full) or OFF)
             continue
-        counts: dict[str, int] = {}
-        for lat, lon in points:
-            kind = _surface(lat, centre + lon)
-            counts[kind] = counts.get(kind, 0) + 1
-        pixels.append(max(counts, key=lambda k: (counts[k], k != ".")))
+        pixels.append(daynight.commonest([_surface(lat, centre + lon) for lat, lon in points]))
     return pixels
 
 
@@ -399,8 +395,9 @@ def _twinkle(rng: random.Random, stars: dict[int, int], space: list[int]) -> Non
 
 def earth(rng: random.Random) -> Frames:
     """The Earth turning, as seen from the Sun at an equinox: the axis upright and the
-    equator across the middle. Oceans, green land, deserts and ice from a real map
-    (Natural Earth), the Arctic's sea ice, a thin rim of atmosphere, and stars that
+    equator across the middle. Oceans, ice, and land shaded from desert sand through
+    grass to deep forest by how green it is from space (Natural Earth's coasts and
+    NASA's Blue Marble), tundra, the Arctic's sea ice, a thin rim of atmosphere, and stars that
     flash up for a moment here and there in the dark."""
     space = [i for i, s in enumerate(_earth_samples()) if not s]
     stars: dict[int, int] = {}  # pixel: frames left to shine

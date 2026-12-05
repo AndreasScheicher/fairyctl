@@ -157,7 +157,7 @@ fairyctl stream live/boids -k align=0 -k gather=2
 
 | Name       | What you see |
 |------------|--------------|
-| `earth`    | The Earth turning eastwards as seen from the Sun, equator across the middle, with oceans, land, deserts and ice from [Natural Earth](https://www.naturalearthdata.com/)'s public-domain map, and stars twinkling around it |
+| `earth`    | The Earth turning eastwards as seen from the Sun, equator across the middle, with oceans, ice, tundra, and land shaded in ten steps from desert sand through grass to deep forest: the coasts from [Natural Earth](https://www.naturalearthdata.com/)'s public-domain map, how green the land is from Solar System Scope's Earth texture (CC BY 4.0, from NASA's Blue Marble). Stars twinkle around it |
 | `daynight` | Where on Earth it is day and night right now: a world map lit by the real Sun (the Astronomical Almanac's formulas), with the twilight band shading from gold where the Sun has just set through red to violet, the point where the Sun is overhead, the local time, and your home from the config blinking. The clock is yellow while the Sun is up there, blue after dark |
 | `nightside` | The Earth lit by the real Sun right now, seen from a spacecraft flying round it: the day side in colour, the night side purple with the lights of some 50 of the largest cities, the sea black. The line between them is where the Sun is setting or rising at this moment, and in December the Antarctic stays lit all day |
 | `daylapse` | The same map running through a whole day in 24 seconds. The clock shows your local time: the computer's timezone, or the browser's in the web app |

@@ -6,6 +6,7 @@ from itertools import islice
 import pytest
 
 from fairyctl import render
+from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE
 from fairyctl.scenes import daynight, live
 
@@ -42,10 +43,18 @@ def test_map_shows_day_twilight_and_night():
     assert grid[7][10] in daynight.DAY.values() or grid[7][10] == daynight.SUN
 
 
+def test_land_shades_from_desert_to_forest():
+    assert daynight.commonest(["2", "4", "."]) == "3"  # land wins, its greenness averaged
+    assert daynight.commonest([".", ".", "9"]) == "."
+    assert daynight.commonest(["t", "t", "5"]) == "t"
+    hues = [curtain.pixel_byte(*daynight.DAY[str(g)]) for g in range(10)]
+    assert hues == sorted(set(hues))  # ten distinct steps from sand to forest
+
+
 def test_twilight_shades_from_gold_to_violet():
     low, high = daynight.TWILIGHT
-    assert daynight.lit("#", high - 0.01) == render.hue(daynight.DUSK[0])
-    assert daynight.lit("#", low + 0.01) == render.ramp(*daynight.DUSK, 1)
+    assert daynight.lit("5", high - 0.01) == render.hue(daynight.DUSK[0])
+    assert daynight.lit("5", low + 0.01) == render.ramp(*daynight.DUSK, 1)
     assert daynight.lit(".", low - 1) == OFF
 
 

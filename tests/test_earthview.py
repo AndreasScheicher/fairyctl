@@ -37,7 +37,7 @@ def test_a_point_in_orbit_shows_beside_the_earth_but_not_behind_it():
 def test_spots_know_their_surface():
     view = earthview.Globe(20, 0, earthview.LARGE)
     kinds = {s.kind for s in view.spots}
-    assert {".", "#", "d"} <= kinds  # Africa: sea, land and the Sahara
+    assert {".", "1", "8"} <= kinds  # Africa: sea, the Sahara and the rainforest
 
 
 def test_turning_spins_on_auto_and_holds_where_turned():
@@ -45,12 +45,20 @@ def test_turning_spins_on_auto_and_holds_where_turned():
     settings = Settings()
     turning.view(settings)
     turning.view(settings)
-    assert settings.used["turn"] == pytest.approx(10 + earthview.SPIN)
+    assert settings.used["turn"] == pytest.approx(10 - earthview.SPIN)
     settings.chosen["turn"] = 90.0
     turning.view(settings)
     turning.view(settings)
     assert settings.used["turn"] == 90.0
     assert turning.view(Settings(flat=1)).flat
+
+
+def test_the_globe_turns_east_so_places_move_right():
+    turning = earthview.Turning(0.0, earthview.LARGE)
+    before = turning.view(Settings()).pixel(0, 0)
+    for _ in range(10):
+        after = turning.view(Settings()).pixel(0, 0)
+    assert after[0] > before[0]
 
 
 def test_sample_is_between_the_pixel_centres():

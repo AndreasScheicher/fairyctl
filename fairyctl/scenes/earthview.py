@@ -54,7 +54,7 @@ Vector = tuple[float, float, float]  # Earth-fixed, in Earth radii: x to 0°E, z
 
 class Spot(NamedTuple):
     """A pixel showing the Earth: where, the place at its centre, and its surface
-    ("." sea, "#" land, "d" desert, "i" ice)."""
+    (the map's: "." sea, "i" ice, "t" tundra, "0" to "9" land from desert to forest)."""
 
     x: int
     y: int
@@ -135,11 +135,7 @@ class Globe(View):
                 )
                 places.append((math.degrees(math.asin(max(-1.0, min(1.0, gz)))),
                                math.degrees(math.atan2(gy, gx))))  # fmt: skip
-            counts: dict[str, int] = {}
-            for lat, lon in places[1:]:
-                kind = surface(lat, lon)
-                counts[kind] = counts.get(kind, 0) + 1
-            kind = max(counts, key=lambda k: (counts[k], k != "."))  # land wins a tie
+            kind = daynight.commonest([surface(lat, lon) for lat, lon in places[1:]])
             yield Spot(x, y, places[0][0], places[0][1], kind)
 
     def above(self, point: Vector) -> tuple[int, int] | None:
@@ -206,7 +202,7 @@ class Turning:
         if "turn" in knobs.chosen:
             self.turn = turn  # auto spins on from wherever the viewer left it
         else:
-            self.turn += SPIN
+            self.turn -= SPIN  # the ground turns east, so the longitude facing us falls
         return flat() if is_flat else globe(round(turn % 360, 1), tilt, self.place)
 
 

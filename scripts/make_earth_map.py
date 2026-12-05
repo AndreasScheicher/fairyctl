@@ -1,37 +1,52 @@
-"""Write fairyctl/scenes/earth_map.py: a small world map for the Earth scene.
+"""Write fairyctl/scenes/earth_map.py: a small world map for the Earth scenes.
 
-Rasterises Natural Earth's land, glaciers and deserts (public domain,
-naturalearthdata.com) to one character per 3 x 3 degrees:
-"." sea, "#" land, "d" desert, "i" ice.
+Rasterises Natural Earth's land and glaciers (public domain, naturalearthdata.com)
+to one character per 3 x 3 degrees, and grades the land by how green it is from
+Solar System Scope's Earth texture (CC BY 4.0, solarsystemscope.com, made from
+NASA's Blue Marble): the hue of the cell's land pixels, from the sand of deserts
+(about 20 degrees) to forest (about 90). Cold land that shows grey (no hue to
+speak of) is tundra.
 
-    python scripts/make_earth_map.py [folder with the .geojson files]
+"." sea, "i" ice, "t" tundra, "0" to "9" land from bare desert to dense forest.
 
-Without a folder, the files are downloaded from Natural Earth's GitHub repository.
+    pip install pillow
+    python scripts/make_earth_map.py [folder with the .geojson files and 2k_earth_daymap.jpg]
+
+Without a folder, the files are downloaded.
 """
 
 from __future__ import annotations
 
+import colorsys
+import io
 import json
 import sys
 import urllib.request
 from pathlib import Path
 
+from PIL import Image
+
 SOURCE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/"
+TEXTURES = "https://www.solarsystemscope.com/textures/download/"
 LAND = "ne_110m_land.geojson"
 ICE = "ne_110m_glaciated_areas.geojson"
-REGIONS = "ne_50m_geography_regions_polys.geojson"
-NOT_DESERT = {"CAATINGAS", "PUNJAB"}  # scrubland and farmland, classed as desert
+DAYMAP = "2k_earth_daymap.jpg"
 STEP = 3  # degrees per character
+COLUMNS, ROWS = 360 // STEP, 180 // STEP
+BARE, LUSH = 20.0, 92.0  # true hues (degrees) of the barest and the greenest land
+GREY = 0.1  # saturation below which a cold cell is tundra, not a colour
+TUNDRA_LATITUDE = 50  # degrees north or south from which grey land is tundra
 OUT = Path(__file__).resolve().parent.parent / "fairyctl" / "scenes" / "earth_map.py"
 
 Ring = list[tuple[float, float]]
 
 
-def load(name: str, folder: Path | None) -> dict:
+def load(name: str, folder: Path | None) -> bytes:
     if folder:
-        return json.loads((folder / name).read_text(encoding="utf-8"))
-    with urllib.request.urlopen(SOURCE + name, timeout=60) as response:
-        return json.loads(response.read())
+        return (folder / name).read_bytes()
+    url = (TEXTURES if name.endswith(".jpg") else SOURCE) + name
+    with urllib.request.urlopen(url, timeout=60) as response:
+        return response.read()
 
 
 def polygons(features: list[dict]) -> list[tuple[tuple[float, float, float, float], list[Ring]]]:
@@ -70,34 +85,62 @@ def covers(shapes, x: float, y: float) -> bool:
     return False
 
 
+def land_colour(image: Image.Image, column: int, row: int) -> tuple[float, float] | None:
+    """The (hue in degrees, saturation) of a cell's land pixels, leaving out water
+    (bluer than it is red or green), or None if it is all water in the texture."""
+    width, height = image.size
+    pixels = image.load()
+    total = [0, 0, 0]
+    count = 0
+    for y in range(row * height // ROWS, (row + 1) * height // ROWS):
+        for x in range(column * width // COLUMNS, (column + 1) * width // COLUMNS):
+            r, g, b = pixels[x, y]
+            if b > r and b >= g:
+                continue
+            total = [total[0] + r, total[1] + g, total[2] + b]
+            count += 1
+    if not count:
+        return None
+    h, s, _ = colorsys.rgb_to_hsv(*(c / count / 255 for c in total))
+    return h * 360, s
+
+
+def grade(colour: tuple[float, float] | None, lat: float) -> str:
+    """A land cell's character: tundra, or how green it is from 0 to 9."""
+    if colour is None:
+        return "5"  # a coastal cell the texture shows as water: middling
+    hue, saturation = colour
+    if saturation < GREY and abs(lat) > TUNDRA_LATITUDE:
+        return "t"
+    share = (min(hue, 180) - BARE) / (LUSH - BARE)
+    return str(round(min(max(share, 0.0), 1.0) * 9))
+
+
 def main() -> None:
     folder = Path(sys.argv[1]) if len(sys.argv) > 1 else None
-    land = polygons(load(LAND, folder)["features"])
-    ice = polygons(load(ICE, folder)["features"])
-    deserts = polygons(
-        f
-        for f in load(REGIONS, folder)["features"]
-        if f["properties"].get("FEATURECLA") == "Desert"
-        and f["properties"].get("NAME") not in NOT_DESERT
-    )
+    land = polygons(json.loads(load(LAND, folder))["features"])
+    ice = polygons(json.loads(load(ICE, folder))["features"])
+    daymap = Image.open(io.BytesIO(load(DAYMAP, folder))).convert("RGB")
     rows = []
-    for i in range(180 // STEP):
+    for i in range(ROWS):
         lat = 90 - STEP * (i + 0.5)  # cell centres, north to south
         row = []
-        for j in range(360 // STEP):
+        for j in range(COLUMNS):
             lon = -180 + STEP * (j + 0.5)
             if not covers(land, lon, lat):
                 row.append(".")
             elif lat < -60 or covers(ice, lon, lat):  # the glaciers leave out Antarctica
                 row.append("i")
             else:
-                row.append("d" if covers(deserts, lon, lat) else "#")
+                row.append(grade(land_colour(daymap, j, i), lat))
         rows.append("".join(row))
     lines = "\n".join(f'    "{row}",' for row in rows)
     OUT.write_text(
         '"""The world at 3 x 3 degrees, written by scripts/make_earth_map.py from Natural\n'
-        'Earth (public domain). "." sea, "#" land, "d" desert, "i" ice. Rows run from the\n'
-        'north pole to the south, columns east from 180 degrees west."""\n\n'
+        "Earth (public domain) and Solar System Scope's Earth texture (CC BY 4.0,\n"
+        'solarsystemscope.com, from NASA\'s Blue Marble). "." sea, "i" ice, "t" tundra,\n'
+        '"0" to "9" land from bare desert to dense forest. Rows run from the north pole\n'
+        'to the south, columns east from 180 degrees west."""\n\n'
         f"STEP = {STEP}  # degrees per character\n\n"
         f"MAP = (\n{lines}\n)\n",
         encoding="utf-8",
