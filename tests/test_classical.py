@@ -102,10 +102,20 @@ def test_the_rainbow_shows_each_order_with_its_number_and_a_bow():
         assert len(set(edge) - {OFF, WHITE}) >= 4  # a bow of several colours
 
 
-def test_doppler_colours_the_pitch_higher_ahead_and_lower_behind():
-    ahead, behind, side = (c.pitch_colour(0.5, a) for a in (1, -1, 0))
-    assert ahead == c.render.hue(240)  # a whole octave up: blue
-    assert behind != ahead and side == c.render.hue(-60)  # unchanged: magenta
+def test_doppler_waves_crowd_ahead_and_stretch_out_behind():
+    # Half the speed of sound, the source in the middle: a pixel's step ahead spans
+    # three times as much of the waves (a shorter wavelength) as one behind.
+    now, speed = 40.0, 0.5 * c.SOUND
+    start = c.CENTRE - speed * now
+
+    def sent(dx):
+        return c.emitted_at(c.CENTRE + dx, c.CENTRE, now, start, speed)
+
+    ahead, behind = sent(5) - sent(6), sent(-5) - sent(-6)
+    assert ahead == pytest.approx(3 * behind, rel=0.05)
+    assert c.emitted_at(0, 0, 1.0, start, speed) is None  # no wave there yet
+    grid = c.doppler(c.LOOP / 6)
+    assert {p for row in grid for p in row} <= {c.OFF, c.WHITE, *map(c.hue, c.PHASE_HUES)}
 
 
 def test_lens_equation():

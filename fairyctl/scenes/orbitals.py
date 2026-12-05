@@ -21,7 +21,7 @@ from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE, hue, ramp
 
 SIZE = curtain.CURTAIN_COLUMNS
-CENTRE = (SIZE - 1) / 2
+CENTRE = (SIZE - 1) / 2 + 1  # the nucleus a pixel right and down, clear of the name
 Frames = Iterator[curtain.Grid]
 
 ORBITALS = (  # (n, l, m): 1s, 2s, 2p, 3s, 3p, 3d z^2, 3d xz, 4f z^3, 4f xz^2

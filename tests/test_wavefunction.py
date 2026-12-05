@@ -37,9 +37,9 @@ def test_free_packet_moves_along_its_wave_vector():
         return sum((i % w.N) * p for i, p in enumerate(density)) / sum(density)
 
     before = mean_x()
-    for _ in range(5):
-        b.step()  # 5 frames, 8.75 time units: about 5 cells at a speed of sin(0.6)
-    assert 3.5 < mean_x() - before < 6.5
+    for _ in range(8):
+        b.step()  # 8 frames, 8 time units: about 4.5 cells at a speed of sin(0.6)
+    assert 3 < mean_x() - before < 6
 
 
 def test_a_high_wall_reflects_the_packet():
@@ -52,10 +52,9 @@ def test_a_high_wall_reflects_the_packet():
     assert beyond < 0.02
 
 
-def test_phase_shades_from_cyan_crests_to_violet_troughs():
-    crest, trough, between = w.wave_colour(1, 0), w.wave_colour(-1, 0), w.wave_colour(0, 1)
-    assert crest == w.render.hue(w.WAVE_HUES[0]) and trough == w.render.hue(w.WAVE_HUES[1])
-    assert between == w.render.hue(sum(w.WAVE_HUES) / 2)
+def test_phase_goes_round_the_colour_wheel():
+    assert w.wave_colour(1, 0) == w.hue(0) and w.wave_colour(-1, 0) == w.hue(180)
+    assert w.wave_colour(0, 1) == w.hue(90) and w.wave_colour(0, -2) == w.hue(-90)
 
 
 def test_measurement_finds_the_particle_where_it_is():

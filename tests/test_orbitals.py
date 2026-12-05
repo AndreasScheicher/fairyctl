@@ -35,7 +35,7 @@ def test_the_2p_cloud_is_dark_in_its_nodal_plane():
     def rows(top, bottom):
         return sum(density[top * o.SIZE : bottom * o.SIZE])
 
-    assert rows(9, 11) < rows(4, 6) / 5
+    assert rows(10, 12) < rows(5, 7) / 5  # the nucleus is between rows 10 and 11
 
 
 def test_each_frame_measures_a_few_times():

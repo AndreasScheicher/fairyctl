@@ -15,7 +15,7 @@ from functools import cache
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF, RGB, WHITE, hue, ramp
+from fairyctl.render import OFF, WHITE, hue, ramp
 from fairyctl.scenes import ambient
 
 SIZE = curtain.CURTAIN_COLUMNS
@@ -154,48 +154,52 @@ SPEEDS = (0.5, 1.0, 1.6)  # as fractions of the speed of sound
 SOUND = 0.6  # pixels per step
 WAVE_GAP = 6  # steps between wavefronts
 CROSSING = 60  # steps for each run, so the source crosses the picture
-DOTS = 20  # points per wavefront
-# Each point of a wavefront is coloured by the pitch heard in its direction: red
-# (lower) behind, magenta unchanged, blue (higher) ahead. Only that part of the
-# colour wheel, so the waves stay calm to look at.
-PITCH_HUES = (0, -120)  # red, through magenta, to blue
-OCTAVE_SPAN = 1.0  # a pitch this many octaves up or down takes the end hue
+# The air is coloured by the phase of the wave there, in three bands a wavelength from
+# a calm part of the colour wheel, so the waves are bands of colour that crowd
+# together ahead of the source (a higher pitch) and stretch out behind (lower).
+# Three bands, not a smooth ramp, so each pixel changes only a few times a wave.
+PHASE_HUES = (190, 230, 270)  # cyan, blue, violet
 
 
-def pitch_colour(mach: float, ahead: float) -> RGB:
-    """The colour for the pitch heard where a source moving at `mach` times the
-    speed of sound sent a wave, `ahead` the cosine of the angle from its path: the
-    frequency is 1 / (1 - mach x ahead) times its own (as much as the colours go
-    where that blows up, at and past the speed of sound)."""
-    squeeze = 1 - mach * ahead
-    octaves = math.log2(1 / squeeze) if squeeze > 0 else OCTAVE_SPAN
-    return render.ramp(*PITCH_HUES, 0.5 + octaves / (2 * OCTAVE_SPAN))
+def emitted_at(x: float, y: float, now: float, start: float, speed: float) -> float | None:
+    """When the wave now passing (x, y) left the source (the latest such moment, so
+    the nearest wave past the speed of sound), or None if no wave has reached it."""
+
+    def gap(when: float) -> float:  # how far the wave sent then has passed the point
+        return SOUND * (now - when) - math.hypot(x - start - speed * when, y - CENTRE)
+
+    rate = SOUND + speed  # the gap changes no faster than this, so no wave is skipped
+    late, behind = now, gap(now)
+    while behind < 0:
+        if late <= 0:
+            return None
+        early = max(min(late + behind / rate, late - 1e-3), 0.0)
+        late, behind = early, gap(early)
+    low, high = late, min(late + 1.0, now)
+    for _ in range(8):  # the moment between, where the wave is exactly at the point
+        middle = (low + high) / 2
+        low, high = (middle, high) if gap(middle) >= 0 else (low, middle)
+    return low
 
 
 def doppler(t: float) -> curtain.Grid:
     """The Doppler effect and the sound barrier: a source (white) moving at half the
-    speed of sound, at it, then faster. Its wavefronts crowd together ahead of it
-    and spread out behind, coloured by the pitch heard there: blue (higher) ahead,
-    red (lower) behind. At the speed of sound they pile into a wall, and faster than
-    sound they trail behind in a Mach cone."""
+    speed of sound, at it, then faster, the air coloured by the wave's phase. The
+    bands crowd together ahead of it and stretch out behind: a higher pitch ahead, a
+    lower one behind. At the speed of sound they pile into a wall, and faster than
+    sound they trail behind in a Mach cone, the air ahead of it still."""
     share = _share(t) * len(SPEEDS)
     run = math.floor(share)
     now = (share % 1) * CROSSING
     speed = SPEEDS[run] * SOUND
     start = CENTRE - speed * CROSSING / 2
     canvas = render.Canvas()
-    emitted = 0.0
-    while emitted <= now:
-        radius = SOUND * (now - emitted)
-        cx = start + speed * emitted
-        for k in range(DOTS):
-            a = math.tau * k / DOTS
-            canvas.set(
-                round(cx + radius * math.cos(a)),
-                round(CENTRE + radius * math.sin(a)),
-                pitch_colour(SPEEDS[run], math.cos(a)),
-            )
-        emitted += WAVE_GAP
+    for y in range(SIZE):
+        for x in range(SIZE):
+            when = emitted_at(x, y, now, start, speed)
+            if when is not None:
+                band = math.floor(when / WAVE_GAP * len(PHASE_HUES)) % len(PHASE_HUES)
+                canvas.set(x, y, hue(PHASE_HUES[band]))
     canvas.set(round(start + speed * now), round(CENTRE), WHITE)
     return canvas.grid()
 

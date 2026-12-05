@@ -122,8 +122,8 @@ def galton(rng: random.Random, knobs: Settings | None = None) -> Frames:
     pegs (blue) and pile up in bins (yellow) in the shape of a bell curve. A pixel
     of a bin is eight balls: while one fills, it shades from crimson through red and
     orange, a step with every ball. The white dots are where the binomial
-    distribution says the piles should reach. A turn of the odds empties the board
-    and starts again."""
+    distribution says the piles should reach, until a pile gets there. A turn of
+    the odds empties the board and starts again."""
     knobs = knobs or Settings()
     pegs = [(START - (row - 1) + 2 * i, row) for row in range(1, PEG_ROWS + 1) for i in range(row)]
     while True:
@@ -163,8 +163,10 @@ def galton(rng: random.Random, knobs: Settings | None = None) -> Frames:
                 lands = (x - START + PEG_ROWS) // 2
                 chance = comb(PEG_ROWS, lands) * p**lands * (1 - p) ** (PEG_ROWS - lands)
                 expected = dropped * chance / PER_PIXEL
-                if expected >= 0.5:
-                    canvas.set(x, max(SIZE - round(expected), BIN_TOP), WHITE)
+                mark = max(SIZE - round(expected), BIN_TOP)
+                top = SIZE - height - (1 if filling else 0)  # the pile's top row
+                if expected >= 0.5 and mark < top:  # once the pile is there, it shows
+                    canvas.set(x, mark, WHITE)
             for x, y, _ in balls:
                 canvas.set(x, y, WHITE)
             yield canvas.grid()

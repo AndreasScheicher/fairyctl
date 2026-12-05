@@ -19,23 +19,20 @@ import math
 import random
 from collections.abc import Iterator
 
-from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF, RGB, WHITE
+from fairyctl.render import OFF, RGB, WHITE, hue
 
 SIZE = curtain.CURTAIN_COLUMNS
 CELLS = 2  # grid cells along each side of a pixel
 N = SIZE * CELLS
 DT = 0.25  # stable while DT * (4 + highest potential) < 2
-STEPS = 7  # time steps per frame
+STEPS = 4  # time steps per frame
 HILLS = (4, 7)  # how many hills and wells a landscape has
 HEIGHT = (-0.22, 0.5)  # their heights; the walls (outlines) are those above the energy
 SIGMA = 5.0  # cells: the width of a fresh packet
 WAVENUMBER = (0.5, 0.7)  # radians per cell: wavelengths of 9 to 12 cells, 4 to 6 pixels
-# Phase as colour, the way water waves look: cyan at the crests (psi real and
-# positive), through blue, to violet in the troughs, shading finely between.
-WAVE_HUES = (182, 278)
-SPREAD = 0.4  # share of the box the particle can be found in before it is measured
+SPREAD = 0.45  # share of the box the particle can be found in before it is measured:
+# runs of 5 to 40 s
 MAX_FRAMES = 400  # measure anyway after this long: 40 s at 10 fps
 SHOWN = 0.12  # a pixel lights up above this share of the densest pixel
 FLASH_FRAMES = 4  # how long a measurement's white dot shows
@@ -182,10 +179,10 @@ def _walls(potential: list[float], energy: float) -> set[tuple[int, int]]:
 
 
 def wave_colour(re: float, im: float) -> RGB:
-    """The colour for psi's phase: cyan where it is real and positive (a crest),
-    violet where real and negative (a trough), and blue half way."""
-    size = math.hypot(re, im) or 1.0
-    return render.ramp(*WAVE_HUES, (1 - re / size) / 2)
+    """The colour for psi's phase, round the whole colour wheel: red where it is
+    real and positive. The waves are 4 to 6 pixels long, so the hues run through
+    them in fine steps."""
+    return hue(math.degrees(math.atan2(im, re)))
 
 
 def _draw(box: Box, walls: set[tuple[int, int]], t: float) -> curtain.Grid:
