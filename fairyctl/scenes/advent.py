@@ -69,18 +69,20 @@ def doors_open(today: date) -> int:
 # The ring of fir seen from a little above, with gold baubles. Candles stand on it:
 # the outer two on the front, the inner two further back, so they stand higher.
 RING = (
-    ".....ggyggggggyg....",
-    "..ggygg......ggygg..",
+    "....ggyggggggygg....",
+    "..gggggyggggyggggg..",
+    ".gygg..........ggyg.",
     ".gyg............gyg.",
     ".gggy..........yggg.",
     "..gggyggggggggyggg..",
     "....gggyggggyggg....",
 )
-RING_TOP = 13
+RING_TOP = 12
+RING_BACK = 2  # rows of the ring behind the candles; the rest is in front of their feet
 CANDLE_WIDTH = 3
 CANDLE_HEIGHT = 6  # a new candle; each Sunday it has burned takes a row off
 # (left column, bottom row) of each candle, lit in this order: round the wreath.
-CANDLE_SPOTS = ((1, 14), (6, 13), (11, 13), (16, 14))
+CANDLE_SPOTS = ((1, 14), (6, 12), (11, 12), (16, 14))
 STARS = ((1, 2), (5, 0), (9, 1), (14, 2), (18, 0), (3, 5), (17, 5))
 
 # The flame's tip moves at most one column and its height one row per frame.
@@ -111,15 +113,16 @@ def wreath_frame(lit: int, step: int, flames: list[tuple[int, int]] | None = Non
 
 
 def draw_candles(canvas: render.Canvas, lit: int, flames: list[tuple[int, int]]) -> None:
-    """The candles, burned down by the Sundays they've been lit, their flames, and the
-    ring in front of their feet."""
+    """The back of the ring, the candles on it, burned down by the Sundays they've
+    been lit, their flames, and the front of the ring before their feet."""
+    canvas.bitmap(0, RING_TOP, RING[:RING_BACK], PALETTE)
     for index, (left, bottom) in enumerate(CANDLE_SPOTS):
         height = candle_height(index, lit)
         top = bottom - height + 1
         canvas.fill(left, top, CANDLE_WIDTH, height, RED)
         if index < lit:
             draw_flame(canvas, left + 1, top, *flames[index])
-    canvas.bitmap(0, RING_TOP, RING, PALETTE)
+    canvas.bitmap(0, RING_TOP + RING_BACK, RING[RING_BACK:], PALETTE)
 
 
 def draw_flame(canvas: render.Canvas, centre: int, top: int, lean: int, height: int) -> None:
