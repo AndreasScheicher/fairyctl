@@ -19,18 +19,22 @@ import math
 import random
 from collections.abc import Iterator
 
+from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF, RGB, WHITE, hue
+from fairyctl.render import OFF, RGB, WHITE
 
 SIZE = curtain.CURTAIN_COLUMNS
 CELLS = 2  # grid cells along each side of a pixel
 N = SIZE * CELLS
 DT = 0.25  # stable while DT * (4 + highest potential) < 2
-STEPS = 4  # time steps per frame
+STEPS = 7  # time steps per frame
 HILLS = (4, 7)  # how many hills and wells a landscape has
-HEIGHT = (-0.6, 1.4)  # their heights; the walls (outlines) are those above the energy
-SIGMA = 3.5  # cells: the width of a fresh packet
-WAVENUMBER = (0.8, 1.2)  # radians per cell: wavelengths of 5 to 8 cells
+HEIGHT = (-0.22, 0.5)  # their heights; the walls (outlines) are those above the energy
+SIGMA = 5.0  # cells: the width of a fresh packet
+WAVENUMBER = (0.5, 0.7)  # radians per cell: wavelengths of 9 to 12 cells, 4 to 6 pixels
+# Phase as colour, the way water waves look: cyan at the crests (psi real and
+# positive), through blue, to violet in the troughs, shading finely between.
+WAVE_HUES = (182, 278)
 SPREAD = 0.4  # share of the box the particle can be found in before it is measured
 MAX_FRAMES = 400  # measure anyway after this long: 40 s at 10 fps
 SHOWN = 0.12  # a pixel lights up above this share of the densest pixel
@@ -177,9 +181,16 @@ def _walls(potential: list[float], energy: float) -> set[tuple[int, int]]:
     }
 
 
+def wave_colour(re: float, im: float) -> RGB:
+    """The colour for psi's phase: cyan where it is real and positive (a crest),
+    violet where real and negative (a trough), and blue half way."""
+    size = math.hypot(re, im) or 1.0
+    return render.ramp(*WAVE_HUES, (1 - re / size) / 2)
+
+
 def _draw(box: Box, walls: set[tuple[int, int]], t: float) -> curtain.Grid:
-    """Phase as colour where the particle is likely to be, relative to the overall
-    rotation e^(-iEt), which no measurement could ever see."""
+    """Phase as colour (wave_colour) where the particle is likely to be, relative to
+    the overall rotation e^(-iEt), which no measurement could ever see."""
     turn = box.energy * t
     cos, sin = math.cos(turn), math.sin(turn)
     pixels = []
@@ -200,7 +211,7 @@ def _draw(box: Box, walls: set[tuple[int, int]], t: float) -> curtain.Grid:
         for px in range(SIZE):
             weight, re, im = pixels[py * SIZE + px]
             if weight > SHOWN * densest:
-                row.append(hue(math.degrees(math.atan2(im, re))))
+                row.append(wave_colour(re, im))
             else:
                 row.append(WHITE if (px, py) in walls else OFF)
         grid.append(row)
@@ -401,7 +412,7 @@ def _draw_line(line: Line, rows: list[int], scale: float, t: float) -> curtain.G
     grid = [[OFF] * SIZE for _ in range(SIZE)]
     for x, (amplitude, re, im) in enumerate(line.columns()):
         height = min(round(amplitude * scale), ENERGY_ROW + 1)
-        colour = hue(math.degrees(math.atan2(re * sin + im * cos, re * cos - im * sin)))
+        colour = wave_colour(re * cos - im * sin, re * sin + im * cos)
         for y in range(ENERGY_ROW - height + 1, ENERGY_ROW + 1):
             grid[y][x] = colour
     return _draw_potential(rows, grid)

@@ -9,7 +9,7 @@ from fairyctl.scenes import wavefunction as w
 
 def box(seed=1, potential=None):
     b = w.Box(potential or w.landscape(random.Random(seed)))
-    b.launch(20, 20, 1.0, 0.4)
+    b.launch(20, 20, 0.6, 0.25)
     return b
 
 
@@ -30,7 +30,7 @@ def test_probability_and_energy_are_conserved():
 
 def test_free_packet_moves_along_its_wave_vector():
     b = w.Box([0.0] * (w.N * w.N))
-    b.launch(12, 20, 1.0, 0.0)  # moving right
+    b.launch(12, 20, 0.6, 0.0)  # moving right
 
     def mean_x():
         density = b.density()
@@ -38,18 +38,24 @@ def test_free_packet_moves_along_its_wave_vector():
 
     before = mean_x()
     for _ in range(5):
-        b.step()  # 5 frames, 5 time units: about 5 cells at a speed of k = 1
+        b.step()  # 5 frames, 8.75 time units: about 5 cells at a speed of sin(0.6)
     assert 3.5 < mean_x() - before < 6.5
 
 
 def test_a_high_wall_reflects_the_packet():
     potential = [w.HEIGHT[1] if 26 <= i % w.N <= 29 else 0.0 for i in range(w.N * w.N)]
     b = w.Box(potential)
-    b.launch(14, 20, 1.0, 0.0)  # energy about 0.5, far below the wall
+    b.launch(14, 20, 0.6, 0.0)  # energy about 0.18, far below the wall
     for _ in range(25):
         b.step()
     beyond = sum(p for i, p in enumerate(b.density()) if i % w.N > 29)
     assert beyond < 0.02
+
+
+def test_phase_shades_from_cyan_crests_to_violet_troughs():
+    crest, trough, between = w.wave_colour(1, 0), w.wave_colour(-1, 0), w.wave_colour(0, 1)
+    assert crest == w.render.hue(w.WAVE_HUES[0]) and trough == w.render.hue(w.WAVE_HUES[1])
+    assert between == w.render.hue(sum(w.WAVE_HUES) / 2)
 
 
 def test_measurement_finds_the_particle_where_it_is():
@@ -57,7 +63,7 @@ def test_measurement_finds_the_particle_where_it_is():
     rng = random.Random(2)
     for _ in range(20):
         x, y = b.measure(rng)
-        assert abs(x - 20) < 12 and abs(y - 20) < 12
+        assert abs(x - 20) < 16 and abs(y - 20) < 16  # within about three widths
 
 
 def test_walls_outline_what_the_energy_cannot_reach():
