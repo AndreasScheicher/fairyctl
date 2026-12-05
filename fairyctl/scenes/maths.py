@@ -97,6 +97,8 @@ PEG_ROWS = 9
 START = 10  # the column balls are dropped in
 BIN_TOP = PEG_ROWS + 2  # the bins' top row
 PER_PIXEL = 8  # balls a pixel of a bin stands for
+BIN = 45  # the hue of a bin's full pixels
+FILLING = (-30, 35)  # hues of a bin's top pixel from its first ball to its last: every ball shows
 BALLS = 300  # balls before it starts again
 DROP_EVERY = 2  # frames between balls
 
@@ -117,9 +119,11 @@ GALTON_KNOBS = (
 
 def galton(rng: random.Random, knobs: Settings | None = None) -> Frames:
     """A Galton board: balls (white) bounce left or right at random off each row of
-    pegs (blue) and pile up in bins (yellow) in the shape of a bell curve. The white
-    dots are where the binomial distribution says the piles should reach. A turn of
-    the odds empties the board and starts again."""
+    pegs (blue) and pile up in bins (yellow) in the shape of a bell curve. A pixel
+    of a bin is eight balls: while one fills, it shades from crimson through red and
+    orange, a step with every ball. The white dots are where the binomial
+    distribution says the piles should reach. A turn of the odds empties the board
+    and starts again."""
     knobs = knobs or Settings()
     pegs = [(START - (row - 1) + 2 * i, row) for row in range(1, PEG_ROWS + 1) for i in range(row)]
     while True:
@@ -151,8 +155,11 @@ def galton(rng: random.Random, knobs: Settings | None = None) -> Frames:
             for x, y in pegs:
                 canvas.set(x, y, hue(230))
             for x in range(1, SIZE, 2):
-                height = bins[x] // PER_PIXEL
-                canvas.fill(x - 1, SIZE - height, 2, height, hue(45))
+                height, filling = divmod(bins[x], PER_PIXEL)
+                canvas.fill(x - 1, SIZE - height, 2, height, hue(BIN))
+                if filling:
+                    shade = render.ramp(*FILLING, (filling - 1) / (PER_PIXEL - 1))
+                    canvas.fill(x - 1, SIZE - height - 1, 2, 1, shade)
                 lands = (x - START + PEG_ROWS) // 2
                 chance = comb(PEG_ROWS, lands) * p**lands * (1 - p) ** (PEG_ROWS - lands)
                 expected = dropped * chance / PER_PIXEL
@@ -175,15 +182,23 @@ def galton(rng: random.Random, knobs: Settings | None = None) -> Frames:
 
 DARTS = 6  # a frame
 THROWS = 300  # frames before it starts again
-INSIDE, OUTSIDE = hue(120), hue(220)
+# Hues for a pixel hit once, shading to the second as more darts land there.
+INSIDE, OUTSIDE = (150, 75), (250, 190)  # deep green to yellow-green, deep blue to cyan
+CROWDED = 8  # darts on a pixel from which it takes the last hue: 4.5 on average by the end
+
+
+def dart_colour(inside: bool, darts: int) -> render.RGB:
+    """A pixel's colour for the darts that have landed on it."""
+    return render.ramp(*(INSIDE if inside else OUTSIDE), (darts - 1) / (CROWDED - 1))
 
 
 def monte_carlo(rng: random.Random) -> Frames:
     """Pi by chance: darts land at random in the square, green inside the quarter
-    circle and blue outside. Four times the share inside is an estimate of pi,
-    shown below as it settles towards 3.14."""
+    circle and blue outside, each pixel shading lighter the more darts it has had.
+    Four times the share inside is an estimate of pi, shown in the bottom-left
+    corner (well inside the circle) as it settles towards 3.14."""
     while True:
-        landed: dict[tuple[int, int], render.RGB] = {}
+        landed: dict[tuple[int, int], tuple[bool, int]] = {}  # inside, darts
         inside = thrown = 0
         for _ in range(THROWS):
             new = []
@@ -193,17 +208,17 @@ def monte_carlo(rng: random.Random) -> Frames:
                 inside += hit
                 thrown += 1
                 spot = (math.floor(x * SIZE), SIZE - 1 - math.floor(y * SIZE))
-                landed[spot] = INSIDE if hit else OUTSIDE
+                landed[spot] = (hit, landed.get(spot, (hit, 0))[1] + 1)
                 new.append(spot)
             shown = render.Canvas()
-            for spot, colour in landed.items():
-                shown.set(*spot, colour)
+            for spot, (hit, darts) in landed.items():
+                shown.set(*spot, dart_colour(hit, darts))
             for spot in new:
                 shown.set(*spot, WHITE)
             estimate = f"{4 * inside / thrown:.2f}"
             width = render.SMALL.width(estimate)
-            shown.fill(SIZE - width - 2, SIZE - 7, width + 2, 7, OFF)
-            shown.text_right(SIZE - 1, SIZE - 6, estimate, WHITE)
+            shown.fill(0, SIZE - 7, width + 2, 7, OFF)
+            shown.text(1, SIZE - 6, estimate, WHITE)
             yield shown.grid()
         for _ in range(40):
             yield shown.grid()

@@ -35,9 +35,15 @@ def test_galton_board_piles_up_highest_in_the_middle():
 
 def test_monte_carlo_hits_the_quarter_circle_in_proportion():
     *_, last = itertools.islice(m.monte_carlo(random.Random(3)), m.THROWS)
-    inside = sum(p == m.INSIDE for row in last for p in row)
-    outside = sum(p == m.OUTSIDE for row in last for p in row)
-    assert inside > 2.5 * outside  # pi / 4 of the square, less the box for the digits
+    greens = {m.dart_colour(True, n) for n in range(1, 40)}
+    blues = {m.dart_colour(False, n) for n in range(1, 40)}
+    assert not greens & blues
+    inside = sum(p in greens for row in last for p in row)
+    outside = sum(p in blues for row in last for p in row)
+    assert inside > 2 * outside  # pi / 4 of the square, less the box for the digits in it
+    assert len({p for row in last for p in row} & greens) >= 5  # shaded by darts per pixel
+    corner = [row[:4] for row in last[-6:-1]]
+    assert any(m.WHITE in row for row in corner)  # the estimate, bottom left
 
 
 def test_the_sieve_leaves_exactly_the_primes():
