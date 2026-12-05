@@ -414,7 +414,9 @@ def earth(rng: random.Random) -> Frames:
 
 # The Earth at night ----------------------------------------------------------------
 
-CITY_LIGHTS = hue(30)
+CITY_LIGHTS = WHITE  # bright against the night, and unlike any land by day
+NIGHT_SEA = hue(245)  # deep indigo, apart from the day's azure
+NIGHT_LAND = (270, 310)  # hues of land at night, from forest (violet) to desert (magenta)
 NIGHT_TURN = 1.0  # degrees per frame that we fly round the Earth: once in 36 s at 10 fps
 # Some of the world's largest metropolitan areas, (latitude, longitude), rounded.
 CITIES = (
@@ -453,11 +455,20 @@ def city_pixel(place: daynight.Point, centre: float) -> tuple[int, int] | None:
     return math.floor(SIZE / 2 + u * EARTH_RADIUS), math.floor(SIZE / 2 - v * EARTH_RADIUS)
 
 
+def night_colour(kind: str) -> RGB:
+    """A surface on the night side: indigo sea, land by how green it is, ice violet."""
+    if kind == ".":
+        return NIGHT_SEA
+    green = int(kind) / 9 if kind.isdigit() else 1.0  # ice and tundra as forest
+    return render.ramp(*NIGHT_LAND, 1 - green)
+
+
 def night_earth(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames:
     """The Earth lit by the real Sun right now, as a spacecraft flying round it sees
-    it: the day side in its colours, the night side purple with the lights of the
-    biggest cities, and the dark sea black. Between them, shading from gold through
-    red to violet, the twilight of everywhere the Sun is setting or rising now."""
+    it: the day side in its colours, the night side in night ones, the sea indigo
+    and the land from violet forest to magenta desert, with the white lights of the
+    biggest cities. The line between them is where the Sun is setting or rising at
+    this moment."""
     rng = random.Random()
     space = [i for i, s in enumerate(_earth_samples()) if not s]
     stars: dict[int, int] = {}
@@ -473,7 +484,7 @@ def night_earth(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames
             if not isinstance(p, str):  # space, or the rim, which is lit only by day
                 frame.append(WHITE if i in stars else p if altitude > 0 else OFF)
             else:
-                frame.append(daynight.lit(p, altitude))
+                frame.append(EARTH_COLOURS[p] if altitude > 0 else night_colour(p))
         grid = [frame[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
         for city in CITIES:
             spot = city_pixel(city, centre)

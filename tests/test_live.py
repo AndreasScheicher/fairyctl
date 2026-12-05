@@ -8,7 +8,7 @@ import pytest
 from fairyctl import streaming
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, WHITE
-from fairyctl.scenes import ambient, daynight, live
+from fairyctl.scenes import ambient, live
 
 RANDOM = [name for name, scene in live.SCENES.items() if not (scene.clock or scene.feed)]
 CONTINUOUS = [name for name in RANDOM if isinstance(live.SCENES[name].frames, live.Continuous)]
@@ -233,10 +233,11 @@ def test_night_side_is_lit_by_the_real_sun():
     from datetime import UTC, datetime
 
     frames = take("nightside", 5, now=lambda: datetime(2026, 12, 21, 12, tzinfo=UTC))
-    # It starts over midnight: the side facing us is dark but for the city lights...
+    # It starts over midnight: the side facing us is in night colours and lights...
     middle = {p for row in frames[0][4:16] for p in row[4:16]}
-    assert middle <= {OFF, daynight.NIGHT_LAND, live.CITY_LIGHTS}
-    assert daynight.NIGHT_LAND in middle
+    night = {live.night_colour(k) for k in ".it0123456789"}
+    assert middle <= night | {live.CITY_LIGHTS}
+    assert {live.NIGHT_SEA, live.CITY_LIGHTS} <= middle
     # ...while the South Pole, in December, has the Sun all day.
     assert any(p != OFF for p in frames[0][-1])
 
