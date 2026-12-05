@@ -33,7 +33,10 @@ SATELLITES_URL = "https://celestrak.org/NORAD/elements/gp.php"
 SATELLITES_REFRESH = 12 * 3600  # seconds; CelesTrak asks for no more than every two hours
 FPS = 10
 SPEED = 30.0  # seconds of orbit a frame: 300 times faster than life at 10 fps
-STATIONS = ("ISS (ZARYA)", "CSS (TIANHE)")  # the crewed stations, by their names
+ISS = "ISS (ZARYA)"
+STATIONS = (ISS, "CSS (TIANHE)")  # the crewed stations, by their names
+PATH = 92 * 60  # seconds of a station's path ahead to draw: an orbit
+PATH_STEP = 20.0  # seconds between the points drawn along it
 NEAR = (10.0, 10.0, 8.4)  # the globe filling the curtain, the shells just round it
 FAR = (10.0, 10.0, 2.2)  # small enough for GPS's orbits round it
 # Satellites shine only in sunlight: lit ones white (GPS yellow, to tell them apart
@@ -171,6 +174,17 @@ def draw(
         else:
             colour = GPS if o.group == "gps-ops" else STARLINK
         grid[spot[1]][spot[0]] = colour
+
+
+def station(orbits: tuple[Orbit, ...], name: str = ISS) -> Orbit | None:
+    """A satellite's orbit by its name, or None if it isn't among them."""
+    return next((o for o in orbits if o.name == name), None)
+
+
+def path(o: Orbit, when: float, ahead: float = PATH, step: float = PATH_STEP) -> list:
+    """Where a satellite will be from `when` on (Earth-fixed points, in Earth radii),
+    `ahead` seconds of it: as the Earth turns beneath, its ground track."""
+    return [position(o, when + i * step) for i in range(int(ahead / step) + 1)]
 
 
 def in_shadow(point: earthview.Vector, towards_sun: earthview.Vector) -> bool:

@@ -29,7 +29,6 @@ from fairyctl.scenes import (
     notes,
     quakes,
     satellites,
-    sky,
     tides,
     tram,
     weather,
@@ -84,8 +83,6 @@ _menu_zone: tzinfo = UTC
 _reader = remote.Reader()  # presses on the light's remote, read while the menu streams
 # The weather the page fetched last, and its flag, for the live weather scene.
 _weather: dict[str, weather.Weather | str | None] = {"now": None, "flag": None}
-# The space station's track the page fetched last, for the ISS scene.
-_iss: dict[str, sky.Track | None] = {"track": None}
 # The sea levels the page fetched last, for the tide scene.
 _tide: dict[str, tides.Tide | None] = {"levels": None}
 # The weather all over the Earth the page fetched last, for the globe.
@@ -235,7 +232,6 @@ def _timeline(name: str, seed: int, home: str, utc_offset: int) -> live.Timeline
         now=lambda: datetime.now(zone),
         weather=lambda: _weather["now"],
         flag=_weather["flag"],
-        iss=lambda: _iss["track"],
         tide=lambda: _tide["levels"],
         world_weather=lambda: _world["weather"],
         earthquakes=lambda: _quakes["list"],
@@ -262,16 +258,6 @@ def live_knobs(name: str) -> str:
     untouched knob's moving on its own shows here)."""
     settings = _settings_of(name)
     return json.dumps({"chosen": settings.chosen, "used": settings.used})
-
-
-def iss_request(now: float) -> str:
-    """The URL for the space station's positions from `now` (seconds since 1970)."""
-    return f"{sky.ISS_URL}?{urlencode(sky.iss_query(now))}"
-
-
-def iss_update(data: str) -> None:
-    """The positions the page fetched from that URL, for the ISS scene."""
-    _iss["track"] = sky.parse_track(json.loads(data))
 
 
 def tide_request(latitude: float, longitude: float) -> str:

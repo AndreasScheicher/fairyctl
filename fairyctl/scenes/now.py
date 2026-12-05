@@ -1,6 +1,6 @@
 """The Earth now: one big globe turning east, lit by the Sun where it is now, with
-the live layers in turn: the cities' lights, the clouds, rain and snow, the
-temperature, the winds and the satellites.
+the live layers in turn: the cities' lights, the clouds, rain and snow, the winds
+and the space station with its path.
 
 The globe keeps turning through every change of layer, so it never jumps: a new
 layer sweeps in from west to east, the way the Earth turns. A small icon in the
@@ -15,8 +15,8 @@ from collections.abc import Callable, Iterator
 from datetime import datetime
 
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import OFF, WHITE, hue
-from fairyctl.scenes import daynight, earthview, globe, satellites, weather
+from fairyctl.render import OFF, RED, WHITE, hue
+from fairyctl.scenes import daynight, earthview, globe, satellites
 from fairyctl.scenes.knobs import Knob, Settings
 
 SIZE = curtain.CURTAIN_COLUMNS
@@ -26,19 +26,18 @@ Point = daynight.Point
 FPS = 10
 HOLD = 150  # frames each layer shows: 15 s
 WIPE = 12  # frames a new layer takes to sweep across the globe
-SATELLITE_TIME = satellites.SPEED  # seconds of orbit a frame, from where they are now
+STATION_TIME = satellites.SPEED  # seconds of orbit a frame: once round in 18 s
 
 # Each layer: its icon (3 x 3, in the top-left corner) and the icon's colour.
 ICONS = {
     "lights": (("yy.", "y..", "yy."), hue(50)),  # the Moon: night
     "clouds": ((".ww", "www", "..."), WHITE),
     "rain": (("c.c", "...", ".c."), globe.RAIN),
-    "temperature": ((".r.", ".r.", "rrr"), hue(0)),  # a thermometer
     "wind": (("ttt", "...", "tt."), globe.WIND),
-    "satellites": (("w.w", ".w.", "w.w"), WHITE),
+    "iss": (("r.r", "rrr", "r.r"), RED),  # the station: solar panels either side
 }
 LAYERS = tuple(ICONS)
-WEATHER_LAYERS = {"clouds", "rain", "temperature", "wind"}  # from the world's weather
+WEATHER_LAYERS = {"clouds", "rain", "wind"}  # from the world's weather
 KNOBS = (
     Knob(
         "layer",
@@ -46,8 +45,7 @@ KNOBS = (
         0,
         len(LAYERS) - 1,
         1,
-        hint="Hold one: 0 city lights, 1 clouds, 2 rain and snow, 3 temperature, "
-        "4 winds, 5 satellites.",
+        hint="Hold one: 0 city lights, 1 clouds, 2 rain and snow, 3 winds, 4 the space station.",
         auto="takes each in turn",
     ),
     *earthview.VIEW_KNOBS,
@@ -73,21 +71,30 @@ def draw(
     wind: earthview.Drift,
     frame: int,
 ) -> curtain.Grid:
-    """One layer over the lit Earth, `frame` frames into it (the satellites move on
-    from where they were at `when`)."""
+    """One layer over the lit Earth, `frame` frames into it (the station moves on
+    from where it was at `when`)."""
     grid = lit(view, sun)
     if layer == "lights":
         for city in daynight.CITIES:
             spot = view.pixel(*city)
             if spot and daynight.sun_altitude(city, sun) < 0:
                 grid[spot[1]][spot[0]] = daynight.CITY_LIGHTS
-    elif layer == "satellites":
-        satellites.draw(grid, view, orbits, when + frame * SATELLITE_TIME, sun, frame)
+    elif layer == "iss":
+        found = satellites.station(orbits)
+        if found:
+            moment = when + frame * STATION_TIME
+            for point in satellites.path(found, moment):
+                spot = view.above(point)
+                if spot:
+                    grid[spot[1]][spot[0]] = WHITE
+            spot = view.above(satellites.position(found, moment))
+            if spot and frame % 6 < 3:
+                grid[spot[1]][spot[0]] = RED
     elif world is not None:
         sample = earthview.sample
         cloud = globe.smoothed(world.field("cloud", when))
         rain = world.field("rain", when)
-        temperature = world.field("temperature", when)
+        temperature = world.field("temperature", when)  # rain or snow
         for spot in view.spots:
             lat, lon = spot.lat, spot.lon
             colour = None
@@ -96,8 +103,6 @@ def draw(
             elif layer == "rain" and sample(rain, lat, lon) >= globe.WET:
                 cold = sample(temperature, lat, lon) <= 0
                 colour = globe.SNOW if cold else globe.RAIN
-            elif layer == "temperature":
-                colour = weather.temperature_colour(sample(temperature, lat, lon))
             if colour is not None:
                 grid[spot.y][spot.x] = colour
         if layer == "wind":
@@ -136,7 +141,8 @@ def earth_now(
         ready = [
             name
             for name in LAYERS
-            if (name not in WEATHER_LAYERS or world is not None) and (name != "satellites" or known)
+            if (name not in WEATHER_LAYERS or world is not None)
+            and (name != "iss" or satellites.station(known))
         ]
         held = knobs("layer", LAYERS.index(layer))
         if "layer" in knobs.chosen:
@@ -150,7 +156,7 @@ def earth_now(
             started = when
         view = turning.view(knobs)
         sun = daynight.sun_position(clock)
-        start = started if layer == "satellites" else when
+        start = started if layer == "iss" else when
         grid = draw(layer, view, start, sun, world, known, wind, shown)
         if previous is not None and wiped < WIPE:
             # The new layer sweeps in from the west: the columns it hasn't reached yet

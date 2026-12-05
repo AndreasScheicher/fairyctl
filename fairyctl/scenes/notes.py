@@ -35,10 +35,10 @@ BACKGROUND: dict[str, str] = {
     ),
     "live/now": (
         "Everything here is happening as you watch: the cities' lights come on as the "
-        "line of sunset sweeps west over them, the clouds and rain are the models' "
-        "picture of this hour, and the satellites are where their orbits put them now. "
-        "Some 8,000 Starlinks circle 550 km up; they shine only while the Sun reaches "
-        "them, which is why they are seen just after dusk and before dawn."
+        "line of sunset sweeps west over them, and the clouds and rain are the "
+        "models' picture of this hour. The space station starts where it is now and "
+        "races round 300 times faster than life, ahead along its path: it comes round "
+        "every 92 minutes, and the Earth turns beneath, so each pass is further west."
     ),
     "live/clouds": (
         "At any moment about two thirds of the Earth is under cloud. Clouds reflect "

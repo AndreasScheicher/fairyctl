@@ -441,8 +441,8 @@ def city_pixel(place: daynight.Point, centre: float) -> tuple[int, int] | None:
 
 def night_earth(_: daynight.Point | None, now: Callable[[], datetime]) -> Frames:
     """The Earth lit by the real Sun right now, as a spacecraft flying round it sees
-    it: the day side in its colours, the night side in night ones, the sea indigo
-    and the land from violet forest to magenta desert, with the white lights of the
+    it: the day side in its colours, the night side in night ones, the sea black
+    and the land from violet forest to magenta desert, with the street-light orange of the
     biggest cities. The line between them is where the Sun is setting or rising at
     this moment."""
     rng = random.Random()
@@ -784,8 +784,8 @@ SCENES: dict[str, LiveScene] = {
         now.earth_now,
         now.FPS,
         "Earth",
-        "The Earth now: lights, clouds, rain, heat, wind, satellites",
-        feed="globe+satellites",
+        "The Earth now: city lights, clouds, rain, wind, the ISS",
+        feed="globe+stations",
         knobs=now.KNOBS,
     ),
     "earth": LiveScene(
@@ -826,7 +826,7 @@ SCENES: dict[str, LiveScene] = {
         "Earth",
         "The space station now, lighting up when it passes home",
         clock=True,
-        feed="iss",
+        feed="stations",
     ),
     "moon": LiveScene(
         sky.moon, 2, "Earth", "Tonight's Moon in its phase, and where it is in your sky", clock=True
@@ -996,7 +996,7 @@ SCENES: dict[str, LiveScene] = {
         classical.chladni, 10, "Physics", "Sand on a vibrating plate finding the still lines"
     ),
     "doppler": LiveScene(
-        smooth(classical.doppler, 360),
+        smooth(classical.doppler, 480),
         12,
         "Physics",
         "The Doppler effect, the sound barrier and a Mach cone",
@@ -1348,7 +1348,6 @@ def frames(
     now: Callable[[], datetime] = daynight.now,
     weather: Callable[[], weather_live.Weather | None] = lambda: None,
     flag: str | None = None,
-    iss: Callable[[], sky.Track | None] = lambda: None,
     tide: Callable[[], tides.Tide | None] = lambda: None,
     world_weather: Callable[[], globe.Globe | None] = lambda: None,
     earthquakes: Callable[[], tuple[quakes.Quake, ...] | None] = lambda: None,
@@ -1358,13 +1357,13 @@ def frames(
 ) -> Frames:
     """A scene's frames: random ones from `seed`, clock ones lit for `home` at `now`.
     The feeds return their latest data at each frame, or None while it isn't known:
-    `weather` (shown with `flag`), `iss`, the space station's track, `tide`, the
+    `weather` (shown with `flag`), `tide`, the
     sea levels nearest home, `world_weather`, the weather all over the Earth,
     `earthquakes`, the last month's, `ocean`, the sea's currents, and `orbits`,
-    the satellites'. A scene with knobs reads them from `settings`,
-    which may be turned while it runs."""
+    the satellites' (only the stations' for the feed `stations`). A scene with
+    knobs reads them from `settings`, which may be turned while it runs."""
     scene = SCENES[name]
-    if scene.feed == "globe+satellites":  # the Earth now
+    if scene.feed == "globe+stations":  # the Earth now
         rng = random.Random(seed)
         return scene.frames(home, now, world_weather, orbits, rng, settings or Settings())
     if scene.feed == "globe":  # the world's weather: the timelapse or the clouds now
@@ -1379,8 +1378,8 @@ def frames(
         return scene.frames(random.Random(seed), settings or Settings())
     if scene.feed == "weather":
         return scene.frames(weather, random.Random(seed), flag)
-    if scene.feed == "iss":
-        return scene.frames(home, now, iss)
+    if scene.feed == "stations":  # the space station
+        return scene.frames(home, now, orbits)
     if scene.feed == "tide":
         return scene.frames(home, now, tide)
     return scene.frames(home, now) if scene.clock else scene.frames(random.Random(seed))

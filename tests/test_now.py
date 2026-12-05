@@ -6,10 +6,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from fairyctl.scenes import earthview, globe, now
+from fairyctl.render import RED, WHITE
+from fairyctl.scenes import earthview, globe, now, satellites
 from fairyctl.scenes.knobs import Settings
 
 START = datetime(2026, 12, 3, 12, tzinfo=UTC)
+ISS = {"OBJECT_NAME": "ISS (ZARYA)", "EPOCH": "2026-12-03T00:00:00", "MEAN_MOTION": 15.5,
+       "ECCENTRICITY": 0.0005, "INCLINATION": 51.6, "RA_OF_ASC_NODE": 0.0,
+       "ARG_OF_PERICENTER": 0.0, "MEAN_ANOMALY": 0.0}  # fmt: skip
 
 
 def reply(hours=2, cloud=0):
@@ -46,9 +50,19 @@ def test_without_data_it_stays_on_the_lights():
 
 def test_with_the_worlds_weather_the_layers_come_in_turn():
     world = globe.parse_globe(reply(hours=2))
-    grids, _ = run(now.HOLD * 5 + 5, world=world)
+    grids, _ = run(now.HOLD * 4 + 5, world=world)
     order = [k for k, _ in itertools.groupby(shown_icon(g) for g in grids)]
-    assert order == ["lights", "clouds", "rain", "temperature", "wind", "lights"]
+    assert order == ["lights", "clouds", "rain", "wind", "lights"]
+
+
+def test_the_space_station_blinks_red_ahead_of_its_white_path():
+    (iss,) = satellites.parse_orbits([ISS], "stations")
+    grids, _ = run(now.HOLD, orbits=(iss,), settings=Settings(layer=now.LAYERS.index("iss")))
+    assert shown_icon(grids[0]) == "iss"
+    below = [[p for row in g[3:] for p in row] for g in grids]
+    assert any(WHITE in pixels for pixels in below)  # the path
+    shown = [RED in pixels for pixels in below]
+    assert any(shown) and not all(shown)  # it blinks, and goes round behind the Earth
 
 
 def test_the_globe_turns_east_steadily_through_every_change():

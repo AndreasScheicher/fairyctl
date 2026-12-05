@@ -351,24 +351,6 @@ function liveOpen(key, item) {
 const WEATHER_REFRESH = 15 * 60 * 1000;
 let weatherFetched = 0;
 
-// The space station's next 90 minutes, fetched again every half hour (it only
-// sends the service a list of times).
-const ISS_REFRESH = 30 * 60 * 1000;
-let issFetched = 0;
-
-async function freshenIss() {
-  if (Date.now() - issFetched < ISS_REFRESH) return;
-  issFetched = Date.now();
-  try {
-    const response = await fetch(bridge.iss_request(Date.now() / 1000));
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    bridge.iss_update(await response.text());
-  } catch (error) {
-    issFetched = Date.now() - ISS_REFRESH + 60000; // try again in a minute
-    toast(`Could not get the space station: ${errorText(error)}`, true);
-  }
-}
-
 // The sea levels nearest the weather's place, for two days: fetched again every
 // six hours while the tide runs. It sends the service only that place.
 const TIDE_REFRESH = 6 * 60 * 60 * 1000;
@@ -445,20 +427,38 @@ async function freshenCurrents() {
 }
 
 // The satellites' orbits from CelesTrak, which serves each group to an address only
-// once every two hours: fetch twice a day.
+// once every two hours: fetch twice a day. The orbits stay good for days, so the
+// small groups (the space stations, GPS) are kept in the browser too, and the next
+// visit shows them at once; Starlink's thousands are too big to keep.
 const SATELLITES_REFRESH = 12 * 60 * 60 * 1000;
-let satellitesFetched = 0;
+const SATELLITES_KEPT = 200000; // characters: a reply up to this size is kept
+const satellitesFetched = {}; // by group
 
-async function freshenSatellites() {
-  if (Date.now() - satellitesFetched < SATELLITES_REFRESH) return;
-  satellitesFetched = Date.now();
+async function freshenSatellites(only = null) {
   for (const [group, url] of JSON.parse(bridge.satellites_requests())) {
+    if (only && !only.includes(group)) continue;
+    if (!(group in satellitesFetched)) {
+      const kept = load(`orbits.${group}`, null);
+      if (kept && Date.now() - kept.at < SATELLITES_REFRESH) {
+        try {
+          bridge.satellites_update(group, kept.text);
+          satellitesFetched[group] = kept.at;
+        } catch {
+          // a reply kept by an older version: fetch it again
+        }
+      }
+    }
+    if (Date.now() - (satellitesFetched[group] || 0) < SATELLITES_REFRESH) continue;
+    satellitesFetched[group] = Date.now();
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      bridge.satellites_update(group, await response.text());
+      const text = await response.text();
+      bridge.satellites_update(group, text);
+      if (text.length <= SATELLITES_KEPT) save(`orbits.${group}`, { at: Date.now(), text });
     } catch (error) {
-      satellitesFetched = Date.now() - SATELLITES_REFRESH + 2 * 60 * 60000; // in two hours
+      // CelesTrak serves a group again only after two hours
+      satellitesFetched[group] = Date.now() - SATELLITES_REFRESH + 2 * 60 * 60000;
       toast(`Could not get the ${group} orbits: ${errorText(error)}`, true);
     }
   }
@@ -469,12 +469,12 @@ async function freshenSatellites() {
 function freshenFeed(item, quiet = false) {
   for (const feed of (item.feed || "").split("+")) {  // a scene may need several
     if (feed === "weather") freshenWeather(quiet);
-    if (feed === "iss") freshenIss();
     if (feed === "tide") freshenTide(quiet);
     if (feed === "globe") freshenGlobe();
     if (feed === "quakes") freshenQuakes();
     if (feed === "currents") freshenCurrents();
     if (feed === "satellites") freshenSatellites();
+    if (feed === "stations") freshenSatellites(["stations"]);
   }
 }
 

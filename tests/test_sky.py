@@ -6,8 +6,7 @@ from datetime import UTC, datetime
 import pytest
 
 from fairyctl.render import OFF, WHITE
-from fairyctl.scenes import daynight, sky
-from fairyctl.web import FetchError
+from fairyctl.scenes import daynight, earthview, satellites, sky
 
 HOME = (52.0, 5.0)  # made up
 
@@ -43,48 +42,25 @@ def test_moon_scene_shows_the_moon_and_the_horizon():
     assert any(sky.LIT in grid[y] for y in range(*sky.SKY_ROWS))
 
 
-TRACK_DATA = [
-    {
-        "timestamp": 1000 + 600 * i,
-        "latitude": 50 * ((i % 4) - 1.5) / 1.5,
-        "longitude": -150 + 40 * i,
-    }
-    for i in range(10)
-]
-
-
-def test_track_follows_great_circles_between_positions():
-    track = sky.parse_track(TRACK_DATA)
-    assert track.at(1000) == pytest.approx(track.points[0])
-    middle = track.at(1300)
-    assert track.points[0][1] < middle[1] < track.points[1][1]
-    assert track.at(999) is None and track.at(1000 + 600 * 9 + 1) is None
-
-
-def test_track_rejects_unexpected_data():
-    with pytest.raises(FetchError):
-        sky.parse_track([{"latitude": 1}])
-
-
-def test_iss_query_asks_for_an_orbit_of_times():
-    times = sky.iss_query(1000.5)["timestamps"].split(",")
-    assert len(times) == sky.ISS_POINTS and times[0] == "1000"
+ISS = {"OBJECT_NAME": "ISS (ZARYA)", "EPOCH": "2026-12-03T00:00:00", "MEAN_MOTION": 15.5,
+       "ECCENTRICITY": 0.0005, "INCLINATION": 51.6, "RA_OF_ASC_NODE": 0.0,
+       "ARG_OF_PERICENTER": 0.0, "MEAN_ANOMALY": 0.0}  # fmt: skip
+ORBITS = satellites.parse_orbits([ISS], "stations")
+EPOCH = datetime(2026, 12, 3, tzinfo=UTC)
 
 
 def test_iss_scene_draws_the_station_and_its_path():
-    track = sky.parse_track(TRACK_DATA)
-    when = datetime.fromtimestamp(1100, UTC)
-    frames = list(itertools.islice(sky.iss(None, lambda: when, lambda: track), 2))
-    assert any(sky.TRACK in row for row in frames[0])
-    assert frames[0] != frames[1]  # it blinks
-    waiting = next(sky.iss(None, lambda: when, lambda: None))
-    assert not any(sky.TRACK in row for row in waiting)
+    frames = list(itertools.islice(sky.iss(None, lambda: EPOCH, lambda: ORBITS), 2))
+    assert sum(row.count(sky.TRACK) for row in frames[0][: daynight.MAP_ROWS]) > 10
+    assert any(sky.STATION in row for row in frames[0])
+    assert not any(sky.STATION in row for row in frames[1])  # it blinks
+    waiting = next(sky.iss(None, lambda: EPOCH, lambda: None))
+    assert waiting == daynight.draw(EPOCH, None, True)
 
 
 def test_iss_near_home_lights_the_clock():
-    track = sky.parse_track(TRACK_DATA)
-    when = datetime.fromtimestamp(1000, UTC)
-    near = next(sky.iss(track.points[0], lambda: when, lambda: track))
+    below = earthview.place_of(satellites.position(ORBITS[0], EPOCH.timestamp()))
+    near = next(sky.iss(below, lambda: EPOCH, lambda: ORBITS))
     clock = [p for row in near[daynight.MAP_ROWS + 1 :] for p in row if p != OFF]
     assert clock and set(clock) == {WHITE}
 

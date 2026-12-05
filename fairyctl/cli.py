@@ -45,7 +45,6 @@ from fairyctl.scenes import (
     live,
     quakes,
     satellites,
-    sky,
     tides,
     tram,
     weather,
@@ -341,8 +340,6 @@ def stream_source(
         settings = knob_settings(scene, knobs or [])
         feeds = {}
         wanted = set(scene.feed.split("+"))
-        if "iss" in wanted:
-            feeds["iss"] = Refreshing(fetch_iss, sky.ISS_REFRESH)
         if "tide" in wanted and home is not None:
             feeds["tide"] = Refreshing(lambda: fetch_tide(home), tides.TIDE_REFRESH)
         if "weather" in wanted and home is not None:
@@ -353,8 +350,11 @@ def stream_source(
             feeds["earthquakes"] = Refreshing(fetch_quakes, quakes.QUAKES_REFRESH)
         if "currents" in wanted:
             feeds["ocean"] = Refreshing(fetch_currents, currents.CURRENTS_REFRESH)
-        if "satellites" in wanted:
-            feeds["orbits"] = Refreshing(fetch_orbits, satellites.SATELLITES_REFRESH)
+        if wanted & {"satellites", "stations"}:
+            groups = satellites.GROUPS if "satellites" in wanted else ("stations",)
+            feeds["orbits"] = Refreshing(
+                lambda: fetch_orbits(groups), satellites.SATELLITES_REFRESH
+            )
         timeline = live.timeline(name, home=home, settings=settings, **feeds)
         return timeline, scene.fps, scene.brightness
     item = catalog.ITEMS.get(item_id)
@@ -381,11 +381,6 @@ def knob_settings(scene: live.LiveScene, turned: list[str]) -> Settings:
     return settings
 
 
-def fetch_iss() -> sky.Track:
-    """The space station's positions from now on, from wheretheiss.at."""
-    return sky.parse_track(fetch_json(sky.ISS_URL, sky.iss_query(time.time())))
-
-
 def fetch_tide(home: tuple[float, float]) -> tides.Tide:
     """Sea levels at the sea nearest home, from Open-Meteo's marine forecast."""
     return tides.parse_tide(fetch_json(tides.TIDE_URL, tides.tide_query(*home)))
@@ -406,11 +401,11 @@ def fetch_currents() -> currents.Currents:
     return currents.parse_currents(fetch_json(currents.CURRENTS_URL, currents.currents_query()))
 
 
-def fetch_orbits() -> tuple[satellites.Orbit, ...]:
-    """The orbits of the stations, Starlink and GPS, from CelesTrak."""
+def fetch_orbits(groups: tuple[str, ...] = satellites.GROUPS) -> tuple[satellites.Orbit, ...]:
+    """The orbits of CelesTrak's `groups`: the stations, Starlink and GPS."""
     return tuple(
         orbit
-        for group in satellites.GROUPS
+        for group in groups
         for orbit in satellites.parse_orbits(
             fetch_json(satellites.SATELLITES_URL, satellites.satellites_query(group)), group
         )
