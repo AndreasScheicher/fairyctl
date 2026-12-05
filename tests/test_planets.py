@@ -29,7 +29,7 @@ def test_every_map_is_whole_and_every_kind_has_a_colour():
         rows = planet_maps.MAPS[planet.name]
         assert len(rows) == 180 // planet_maps.STEP
         assert {len(row) for row in rows} == {360 // planet_maps.STEP}
-        assert set("".join(rows)) <= set(planet.colours)
+        assert set("".join(rows)) <= set("0123456789") | set(planet.special)
 
 
 def test_the_globe_fills_a_disc():
@@ -40,9 +40,15 @@ def test_the_globe_fills_a_disc():
 
 
 def test_jupiter_shows_the_great_red_spot_as_it_comes_round():
-    spot = planets.JUPITER.colours["s"]
+    spot = planets.JUPITER.special["s"]
     frames = [planets.jupiter(t / 4) for t in range(32)]
     assert any(spot in row for grid in frames for row in grid)
+
+
+def test_each_planet_shades_through_many_hues():
+    for name, planet in planets.PLANETS.items():
+        shown = {p for t in range(8) for row in planets.globe(planet, t) for p in row}
+        assert len(shown - {OFF, WHITE}) >= 6, name
 
 
 def test_saturns_rings_pass_in_front_of_the_globe_and_behind_it():

@@ -6,8 +6,9 @@ Every planet gets the same treatment: an orthographic view of a sphere (squashed
 by its real flattening), its north pole leaning towards us or to the side by its
 real tilt, and for Saturn and Uranus the rings in the equator's plane, in front of
 the globe or hidden behind it. The colours are chosen per planet: the curtain
-shows only full hues and white, so each kind of ground or cloud gets a hue near
-its real colour, far enough from its neighbours to show the bands and spots.
+shows only full hues and white, so the map's grades of brightness run from a dark
+hue to a light one near the planet's own colours, and a pixel takes the average
+grade of its samples, so bands shade smoothly and drift smoothly as it turns.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import math
 from dataclasses import dataclass, field
 from functools import cache
 
+from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
 from fairyctl.scenes import ambient, planet_maps
@@ -23,6 +25,8 @@ from fairyctl.scenes import ambient, planet_maps
 SIZE = curtain.CURTAIN_COLUMNS
 LOOP = ambient.FRAMES  # a draw function's moments run from 0 to this, then repeat
 SAMPLES = 4  # per side of a pixel, so the edges of bands and spots move smoothly
+CONTRAST = 1.8  # how far a pixel's average grade is pushed from the middle: averaging
+# a pixel's samples evens out the light and dark between them
 STAR_CHANCE = 7  # in 1000, that a pixel of sky shows a star at any moment
 TWINKLES = 12  # times per loop... per eighth of a turn, that the stars change
 
@@ -37,7 +41,9 @@ class Ring:
 @dataclass(frozen=True)
 class Planet:
     name: str
-    colours: dict[str, RGB]  # the map's kinds of ground or cloud
+    shades: tuple[float, float]  # hues of the map's darkest grade ("0") and brightest ("9")
+    white: float = 10.0  # the grade from which a pixel is white (pale zones, rays)
+    special: dict[str, RGB] = field(default_factory=dict)  # the map's letters
     radius: float = SIZE / 2 - 0.5  # pixels, at the equator
     tilt: float = 0.0  # degrees the north pole leans towards us
     roll: float = 0.0  # degrees the north pole leans to the left on the screen
@@ -46,33 +52,33 @@ class Planet:
     rings: tuple[Ring, ...] = field(default=())
 
 
-# Each colour is close to the planet's own, with neighbours told apart by hue.
+# Each runs from dark to light close to the planet's own colours.
 MERCURY = Planet(
     "mercury",
-    # Grey in truth: shown as dark old ground, cratered plains and the bright rays
-    # of young craters.
-    {"d": hue(28), "m": hue(45), "b": WHITE},
+    (22, 52),  # grey in truth: dark old ground to bright plains,
+    white=8.8,  # and the rays of young craters
 )
 VENUS = Planet(
     "venus",
-    {"d": hue(32), "l": hue(50)},  # the sulphuric acid clouds and their darker swirls
+    (26, 56),  # the sulphuric acid clouds, from their darker swirls to the palest
     backwards=True,  # it turns the other way from all the planets but Uranus
 )
 MARS = Planet(
     "mars",
-    {"r": hue(20), "d": hue(352), "i": WHITE},  # red dust, dark rock, polar ice
+    (-12, 28),  # dark rock (Syrtis Major and friends) to the brightest red dust
+    special={"i": WHITE},  # polar ice
     tilt=25.0,  # its axis is tipped like the Earth's: here in northern summer
 )
 JUPITER = Planet(
     "jupiter",
-    # Pale zones, orange and brown belts, the polar haze and the Great Red Spot.
-    {"z": WHITE, "o": hue(32), "b": hue(15), "p": hue(40), "s": hue(0)},
+    (6, 56),  # brown and orange belts to the pale yellow zones
+    special={"s": hue(350)},  # the Great Red Spot
     tilt=3.0,
     flattening=0.065,
 )
 SATURN = Planet(
     "saturn",
-    {"a": hue(30), "b": hue(38), "c": hue(46), "d": hue(54)},  # bands, dark to light
+    (26, 58),  # its bands, dark to light
     radius=4.2,
     tilt=26.7,  # its rings as open as they get, at a solstice; edge on at an equinox
     flattening=0.098,
@@ -83,7 +89,7 @@ SATURN = Planet(
 )
 URANUS = Planet(
     "uranus",
-    {"l": hue(178), "d": hue(190)},  # the paler polar collar
+    (198, 170),  # the methane haze, to the paler polar collar
     radius=4.5,
     tilt=60.0,  # on its side, and near its solstice: the north pole faces the Sun
     roll=80.0,
@@ -91,7 +97,8 @@ URANUS = Planet(
 )
 NEPTUNE = Planet(
     "neptune",
-    {"d": hue(240), "m": hue(228), "l": hue(215), "c": WHITE},  # and white clouds
+    (250, 205),  # its deep blue bands
+    special={"c": WHITE},  # and white clouds
     tilt=-20.0,  # its south pole turned towards us, as Voyager 2 saw it
     flattening=0.017,
 )
@@ -144,11 +151,19 @@ def _sample(planet: Planet, u: float, v: float, tilt: float) -> Sample:
     return math.degrees(math.asin(north)), math.degrees(math.atan2(u, front))
 
 
-def _ground(planet: Planet, lat: float, lon: float) -> RGB:
+def _ground(planet: Planet, lat: float, lon: float) -> str:
+    """The map's grade or letter at a place."""
     rows = planet_maps.MAPS[planet.name]
     row = min(int((90 - lat) / planet_maps.STEP), len(rows) - 1)
     column = int((lon + 180) % 360 / planet_maps.STEP)
-    return planet.colours[rows[row][column]]
+    return rows[row][column]
+
+
+def shade(planet: Planet, grade: float) -> RGB:
+    """The colour for a grade of brightness, 0 to 9 and anything between."""
+    if grade >= planet.white:
+        return WHITE
+    return render.ramp(*planet.shades, grade / 9)
 
 
 def _star(pixel: int, t: float) -> bool:
@@ -163,16 +178,29 @@ def globe(planet: Planet, t: float) -> curtain.Grid:
     centre = turn if planet.backwards else -turn  # the longitude facing us
     frame: list[RGB] = []
     for i, samples in enumerate(_samples(planet.name)):
-        counts: dict[RGB, int] = {}
+        # What the samples show: a ring's colour, a letter, or a grade of ground.
+        counts: dict[object, int] = {}
+        grades: list[int] = []
         for s in samples:
             if s is None:
                 continue
-            colour = _ground(planet, s[0], centre + s[1]) if len(s) == 2 else s
-            counts[colour] = counts.get(colour, 0) + 1  # type: ignore[index]
+            if len(s) == 3:
+                counts[s] = counts.get(s, 0) + 1
+                continue
+            kind = _ground(planet, s[0], centre + s[1])
+            if kind.isdigit():
+                grades.append(int(kind))
+                kind = "graded"
+            counts[kind] = counts.get(kind, 0) + 1
         if sum(counts.values()) * 2 < len(samples):  # mostly space
             frame.append(WHITE if _star(i, t) else OFF)
+            continue
+        most = max(counts, key=lambda c: counts[c])
+        if most == "graded":
+            mean = sum(grades) / len(grades)
+            frame.append(shade(planet, min(max(4.5 + (mean - 4.5) * CONTRAST, 0.0), 9.0)))
         else:
-            frame.append(max(counts, key=lambda c: counts[c]))
+            frame.append(planet.special[most] if isinstance(most, str) else most)
     return [frame[y * SIZE : (y + 1) * SIZE] for y in range(SIZE)]
 
 

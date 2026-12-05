@@ -171,8 +171,9 @@ fairyctl stream live/boids -k align=0 -k gather=2
 ### Space
 
 The other planets as the Earth scene shows ours: globes turning as seen from the Sun,
-from Solar System Scope's maps (CC BY 4.0, made from NASA mission images), each sorted
-into a few kinds of ground or cloud and coloured near its own colours. They're tilted
+from Solar System Scope's maps (CC BY 4.0, made from NASA mission images), graded by
+brightness and shaded from a dark hue to a light one near the planet's own colours,
+with Mars's ice, the Great Red Spot and Neptune's clouds picked out. They're tilted
 and flattened as the real planets are, with stars twinkling round them.
 
 | Name       | What you see |

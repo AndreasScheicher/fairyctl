@@ -181,7 +181,8 @@ good docs, and avoid over-engineering.
 - `fairyctl/scenes/daynight.py`: a world map lit by the real Sun (almanac formulas),
   with twilight, the subsolar point, a clock and the config's home blinking.
 - `fairyctl/scenes/planets.py`: the other planets turning like `earth`, each a
-  `Planet` (colours per kind of ground, tilt, roll, flattening, rings) drawn from
+  `Planet` (a dark-to-light hue ramp for its map's brightness grades 0-9, special
+  kinds such as ice, tilt, roll, flattening, rings) drawn from
   `planet_maps.py`, which `scripts/make_planet_maps.py` writes from Solar System
   Scope's textures (CC BY 4.0; needs Pillow, not a dependency).
 - `fairyctl/scenes/galaxy.py`: the Milky Way from above, a `Continuous` timeline:
