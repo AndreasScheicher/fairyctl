@@ -1,6 +1,6 @@
 """The ocean's surface currents, from the last week's flow at every sea pixel of the
-map: particles drifting with them, the sea coloured by how fast it moves, and the
-land left dark.
+map: particles drifting with them, each with a tail showing where it came from, the
+sea shaded by how fast it moves, and the land plain green.
 
 Open-Meteo's marine forecast gives the current each hour (Mercator Ocean's global
 model, tides included). Averaging a week of hours cancels out the tides and most
@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import math
 import random
+from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
 from fairyctl.render import OFF, RGB, WHITE, hue
 from fairyctl.scenes import daynight, earthview
@@ -34,9 +36,11 @@ CURRENTS_REFRESH = 6 * 3600  # seconds; a week's average barely changes
 FPS = 10
 PARTICLES = 40
 DRIFT_TIME = 1_200_000.0  # seconds of real flow a frame: two weeks
-# The sea in three colours by its mean speed, (from m/s, colour): few enough to tell
-# apart, and the turning globe changes fewer pixels than a smooth shading would.
-SPEEDS = ((0.0, hue(240)), (0.1, hue(205)), (0.25, hue(175)))
+SPEED_HUES = (245, 180)  # still water deep blue, the fastest cyan
+FAST = 0.5  # m/s from which the sea is all cyan; most is under 0.4
+TAIL = 8  # frames of each particle's path drawn behind it
+TAIL_COLOUR = hue(310)  # magenta, unlike the sea and the land
+LAND = hue(115)  # one plain green, so the eye stays on the sea
 KNOBS = earthview.VIEW_KNOBS
 
 # The sea pixels of the map, row by row: the places fetched.
@@ -104,19 +108,22 @@ def _at_sea(lat: float, lon: float) -> bool:
 
 
 def draw(data: Currents | None, view: earthview.View) -> curtain.Grid:
-    """The sea coloured by speed (all one blue while none is known), the land dark."""
+    """The sea shaded by speed (all deep blue while none is known), the land green."""
     grid = [[OFF] * SIZE for _ in range(SIZE)]
     speed = data.speed() if data else None
     for spot in view.spots:
         if spot.kind == ".":
             fast = earthview.sample(speed, spot.lat, spot.lon) if speed else 0.0
             grid[spot.y][spot.x] = speed_colour(fast)
+        else:
+            grid[spot.y][spot.x] = LAND
     return grid
 
 
 def speed_colour(speed: float) -> RGB:
-    """Deep blue for slow water, then blue, then turquoise for the fastest."""
-    return [colour for low, colour in SPEEDS if speed >= low][-1]
+    """Deep blue for still water, through blue and azure, to cyan for the fastest.
+    The square root spreads the many slow currents over more of the shades."""
+    return render.ramp(*SPEED_HUES, math.sqrt(min(speed / FAST, 1.0)))
 
 
 def currents(
@@ -127,14 +134,22 @@ def currents(
     knobs: Settings,
 ) -> Frames:
     """The oceans on a big turning globe (or the flat map), white particles riding
-    the currents."""
+    the currents with magenta tails behind them."""
     turning = earthview.Turning(-30.0, earthview.LARGE)  # the Atlantic first
     drift = earthview.Drift(PARTICLES, DRIFT_TIME, rng, _at_sea)
+    paths: dict[int, deque[Point]] = {}  # by particle, where it has been
     while True:
         data = feed()
         view = turning.view(knobs)
         grid = draw(data, view)
         if data is not None:
             drift.step(data.flow)
+            paths = {id(p): paths.get(id(p), deque(maxlen=TAIL)) for p in drift.particles}
+            for p in drift.particles:
+                for lat, lon in paths[id(p)]:
+                    spot = view.pixel(lat, lon)
+                    if spot:
+                        grid[spot[1]][spot[0]] = TAIL_COLOUR
+                paths[id(p)].append((p.lat, p.lon))
             drift.draw(grid, view, WHITE)
         yield grid

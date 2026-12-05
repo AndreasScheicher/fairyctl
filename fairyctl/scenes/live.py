@@ -848,7 +848,7 @@ SCENES: dict[str, LiveScene] = {
         currents.currents,
         currents.FPS,
         "Earth",
-        "The ocean's currents, the land left dark",
+        "The ocean's currents: specks drift with the water, the sea cyan where it's fast",
         feed="currents",
         knobs=currents.KNOBS,
     ),
