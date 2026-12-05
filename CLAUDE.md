@@ -141,10 +141,11 @@ good docs, and avoid over-engineering.
   from random measurements.
 - `fairyctl/scenes/daylight.py`: today's arc of the Sun at home and day lengths
   through the year. `fairyctl/scenes/tides.py`: the tide nearest home (Open-Meteo's
-  marine API, feed `tide`, fetched like `iss`).
+  marine API, feed `tide`, fetched like `weather`).
 - `fairyctl/scenes/sky.py`: the Moon tonight (almanac formulas) and the space station
-  (`iss`, positions from wheretheiss.at, the scene's `feed`: the CLI fetches with
-  `web.Refreshing`, the web app fetches itself and hands the reply to the bridge).
+  (`iss`, from CelesTrak's elements for the stations: the scene's `feed` is
+  `stations`. The CLI fetches with `web.Refreshing`; the web app fetches itself,
+  keeps small CelesTrak replies in the browser and hands them to the bridge).
 - `fairyctl/scenes/extras.py`: the orrery (planets today from JPL's approximate
   elements), sorting algorithms, snowfall on a village, a Christmas countdown, Fourier
   epicycles and Mandelbrot dives.
@@ -156,11 +157,12 @@ good docs, and avoid over-engineering.
   plus `pixel`/`above` to put places and orbits on it. Scenes with a view take
   `VIEW_KNOBS` (flat toggle, turn: auto spins on regardless of the scene's clock,
   tilt) through `Turning`. Also `sample` (a map-pixel field at any place), `Drift`
-  (particles on a flow) and helpers for events on a dark Earth. A spinning globe
-  changes many pixels: keep colours in few distinct steps and measure.
+  (particles on a flow) and helpers for events on a plain Earth (`plain`: green
+  land, blue sea). A spinning globe changes many pixels: keep colours in few
+  distinct steps and measure.
 - `fairyctl/scenes/now.py`: the Earth now, the live layers (city lights, clouds, rain,
-  temperature, winds, satellites) in turn on one `Turning` globe, each sweeping in from
-  the west, an icon in the top-left corner. Its feed is `globe+satellites`: a scene's
+  winds, the ISS with its path) in turn on one `Turning` globe, each sweeping in from
+  the west, an icon in the top-left corner. Its feed is `globe+stations`: a scene's
   `feed` may join several with `+`. The Earth group runs from now to the years.
 - `fairyctl/scenes/globe.py`: the whole Earth's weather on the day-night map, from one
   Open-Meteo request for all 280 map pixels (it counts as 280 calls, so the feed
@@ -183,7 +185,7 @@ good docs, and avoid over-engineering.
   the land; `warming_data.py` is written by `scripts/make_warming_data.py` (run it
   each January).
 - `fairyctl/scenes/daynight.py`: a world map lit by the real Sun (almanac formulas),
-  with twilight, the subsolar point, a clock and the config's home blinking.
+  day and night split sharply, the subsolar point, a clock and the home blinking.
 - `fairyctl/scenes/planets.py`: the other planets turning like `earth`, each a
   `Planet` (a dark-to-light hue ramp for its map's brightness grades 0-9, special
   kinds such as ice, tilt, roll, flattening, rings) drawn from

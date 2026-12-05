@@ -42,17 +42,17 @@ REVISED = {
     "live/aquarium": "2026-12-04",
     # Land shaded from desert to forest, and the globes turning east.
     "live/earth": "2026-12-05",
-    "live/nightside": "2026-12-05",  # with night colours and white city lights
+    "live/nightside": "2026-12-05",  # a black sea and street-light orange cities
     "live/daynight": "2026-12-05",
     "live/daylapse": "2026-12-05",
-    "live/iss": "2026-12-05",
+    "live/iss": "2026-12-05",  # from CelesTrak's elements: at once, with a white path
     "live/globe": "2026-12-05",
     "live/clouds": "2026-12-05",  # thin clouds too
     "live/currents": "2026-12-05",  # green land, shaded sea, tails
-    "live/satellites": "2026-12-05",  # lit white, in shadow indigo
-    "live/quakes": "2026-12-05",
-    "live/warming": "2026-12-05",
-    "live/nukes": "2026-12-05",
+    "live/satellites": "2026-12-05",  # lit white, in shadow indigo, no twilight band
+    "live/quakes": "2026-12-05",  # green land, blue sea, round rings
+    "live/warming": "2026-12-05",  # green land warming to yellow, orange, red
+    "live/nukes": "2026-12-05",  # 1945 in slow motion: Trinity, Hiroshima, Nagasaki
     "live/wars": "2026-12-05",
     # The planets shaded from their dark ground to their light.
     "live/mercury": "2026-12-05",
@@ -64,14 +64,14 @@ REVISED = {
     "live/neptune": "2026-12-05",
     # One by one.
     "live/tides": "2026-12-05",  # a bigger boat with a keel
-    "live/doppler": "2026-12-05",  # waves coloured by pitch
+    "live/doppler": "2026-12-05",  # the air coloured by the wave's phase
     "live/rainbow": "2026-12-05",  # the first three rainbows
-    "live/schrodinger": "2026-12-05",  # calm waves, cyan to violet
+    "live/schrodinger": "2026-12-05",  # longer waves round the colour wheel
     "live/tunnelling": "2026-12-05",
-    "live/orbitals": "2026-12-05",  # the orbital's name in the corner
+    "live/orbitals": "2026-12-05",  # the name in the corner, the cloud clear of it
     "live/wreath": "2026-12-05",  # a thicker ring
     "advent/wreath": "2026-12-05",
-    "live/galton": "2026-12-05",  # every ball shows
+    "live/galton": "2026-12-05",  # every ball shows, the expected marks never in the way
     "live/montecarlo": "2026-12-05",  # darts per pixel, the estimate bottom left
 }
 
