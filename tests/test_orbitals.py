@@ -42,4 +42,11 @@ def test_each_frame_measures_a_few_times():
     first = next(o.orbitals(random.Random(1)))
     found = sum(p == WHITE for row in first for p in row)
     assert 1 <= found <= o.MEASUREMENTS
-    assert sum(p != OFF for row in first for p in row) == found
+    assert sum(p not in (OFF, o.LABEL) for row in first for p in row) == found
+
+
+def test_the_orbitals_name_is_in_the_corner():
+    assert [o.name(orbital) for orbital in o.ORBITALS[:3]] == ["1s", "2s", "2p"]
+    grid = o._cloud([1] * (o.SIZE * o.SIZE), [], (3, 2, 0))
+    corner = {p for row in grid[:5] for p in row[:7]}
+    assert corner == {o.LABEL, o.OFF}

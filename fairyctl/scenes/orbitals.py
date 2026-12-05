@@ -18,7 +18,7 @@ from functools import cache
 
 from fairyctl import render
 from fairyctl.drivers import hello_fairy_curtain as curtain
-from fairyctl.render import WHITE, ramp
+from fairyctl.render import OFF, WHITE, hue, ramp
 
 SIZE = curtain.CURTAIN_COLUMNS
 CENTRE = (SIZE - 1) / 2
@@ -35,6 +35,15 @@ ORBITALS = (  # (n, l, m): 1s, 2s, 2p, 3s, 3p, 3d z^2, 3d xz, 4f z^3, 4f xz^2
     (4, 3, 0),
     (4, 3, 1),
 )
+# The orbital's name in the top-left corner: its shell and its letter for l, in a
+# colour the cloud never takes.
+LETTERS = {  # 3 x 5, for l = 0, 1, 2, 3
+    "s": (".##", "#..", ".#.", "..#", "##."),
+    "p": ("##.", "#.#", "##.", "#..", "#.."),
+    "d": ("..#", "..#", ".##", "#.#", ".##"),
+    "f": (".##", "#..", "##.", "#..", "#.."),
+}
+LABEL = hue(140)
 MEASUREMENTS = 8  # a frame
 MEASURING = 100  # frames of measurements for each orbital
 SHOWING = 30  # frames to show the finished cloud
@@ -102,7 +111,8 @@ def orbitals(rng: random.Random) -> Frames:
     """Hydrogen's orbitals (1s, 2s, 2p, 3s, 3p, two 3d and two 4f) built up from
     measurements: each frame finds the electron a few times (white), each time with
     probability |psi|^2, and the dots pile up into the orbital's cloud, its nodes
-    staying dark. Colour shows how often it was found there."""
+    staying dark. Colour shows how often it was found there, and the orbital's
+    name (2p, 3d and so on) is in the top-left corner."""
     while True:
         for orbital in ORBITALS:
             weights = list(itertools.accumulate(density(*orbital)))
@@ -115,10 +125,16 @@ def orbitals(rng: random.Random) -> Frames:
                         spot = min(spot, len(counts) - 1)
                         counts[spot] += 1
                         found.append(spot)
-                yield _cloud(counts, found)
+                yield _cloud(counts, found, orbital)
 
 
-def _cloud(counts: list[int], found: list[int]) -> curtain.Grid:
+def name(orbital: tuple[int, int, int]) -> str:
+    """The orbital's usual name without its m: 1s, 2p, 3d, 4f."""
+    n, l, _ = orbital  # noqa: E741
+    return f"{n}{'spdf'[l]}"
+
+
+def _cloud(counts: list[int], found: list[int], orbital: tuple[int, int, int]) -> curtain.Grid:
     canvas = render.Canvas()
     most = max(counts) or 1
     for spot, count in enumerate(counts):
@@ -126,4 +142,8 @@ def _cloud(counts: list[int], found: list[int]) -> curtain.Grid:
             canvas.set(spot % SIZE, spot // SIZE, ramp(250, 420, math.sqrt(count / most)))
     for spot in found:
         canvas.set(spot % SIZE, spot // SIZE, WHITE)
+    shell, letter = name(orbital)
+    canvas.fill(0, 0, 8, 6, OFF)  # a dark corner, so the name stands out
+    canvas.text(0, 0, shell, LABEL)
+    canvas.bitmap(4, 0, LETTERS[letter], {"#": LABEL})
     return canvas.grid()
